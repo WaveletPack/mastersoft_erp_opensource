@@ -3,11 +3,15 @@
 //! This crate performs no I/O: no database, network, filesystem or clock
 //! access. Everything that needs the outside world receives it as an argument.
 
+pub mod admissions;
+pub mod attendance;
 pub mod error;
-pub mod ids;
-pub mod money;
+pub mod exams;
+pub mod fees;
+pub mod ids;pub mod money;
 pub mod pagination;
 pub mod rbac;
+pub mod timetable;
 
 pub use error::{DomainError, DomainResult};
 pub use ids::{EntityId, TenantId, new_id};
