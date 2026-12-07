@@ -145,7 +145,7 @@ pub fn hash_token(token: &str) -> Vec<u8> {
 }
 
 pub fn hash_password(password: &str) -> Result<String, ApiError> {
-    use argon2::password_hash::{rand_core::OsRng, SaltString};
+    use argon2::password_hash::{SaltString, rand_core::OsRng};
     use argon2::{Argon2, PasswordHasher};
     let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
@@ -247,7 +247,10 @@ pub async fn login(
 
     let email = email.trim().to_lowercase();
     if email.is_empty() || password.is_empty() {
-        return Err(ApiError::validation("email", "email and password are required"));
+        return Err(ApiError::validation(
+            "email",
+            "email and password are required",
+        ));
     }
 
     let mut conn = app.db.pool().acquire().await?;
@@ -276,8 +279,14 @@ pub async fn login(
         return Err(ApiError::RateLimited);
     }
     if !verify_password(&user.password_hash, password) {
-        auth_db::record_login_attempt(&mut conn, Some(user.institution_id), &email, ip.as_deref(), false)
-            .await?;
+        auth_db::record_login_attempt(
+            &mut conn,
+            Some(user.institution_id),
+            &email,
+            ip.as_deref(),
+            false,
+        )
+        .await?;
         let locked = auth_db::register_failed_login(
             &mut conn,
             user.id,
@@ -303,8 +312,14 @@ pub async fn login(
         }
     }
 
-    auth_db::record_login_attempt(&mut conn, Some(user.institution_id), &email, ip.as_deref(), true)
-        .await?;
+    auth_db::record_login_attempt(
+        &mut conn,
+        Some(user.institution_id),
+        &email,
+        ip.as_deref(),
+        true,
+    )
+    .await?;
     auth_db::mark_login_success(&mut conn, user.id).await?;
 
     let token = new_session_token();
@@ -461,12 +476,18 @@ pub async fn revoke_other_sessions() -> Result<u64, ApiError> {
 
 pub async fn change_password(old_password: &str, new_password: &str) -> Result<(), ApiError> {
     if new_password.chars().count() < 10 {
-        return Err(ApiError::validation("new_password", "use at least 10 characters"));
+        return Err(ApiError::validation(
+            "new_password",
+            "use at least 10 characters",
+        ));
     }
     let app = state().await?;
     let current = require_user().await?;
     if !verify_password(&current.user.password_hash, old_password) {
-        return Err(ApiError::validation("old_password", "incorrect current password"));
+        return Err(ApiError::validation(
+            "old_password",
+            "incorrect current password",
+        ));
     }
     let new_hash = hash_password(new_password)?;
     let mut conn = app.db.pool().acquire().await?;

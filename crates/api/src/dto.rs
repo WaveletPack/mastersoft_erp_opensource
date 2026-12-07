@@ -1,8 +1,7 @@
-//! Shared request/response types. Compiled for both client and server, so
-//! they must not reference server-only crates.
+//! Shared request/response types. Compiled for client and server, so they must
+//! not reference server-only crates.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 
 /// Signed-in user as seen by the UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,13 +19,15 @@ pub struct SessionUser {
     pub totp_enabled: bool,
     /// Present only for native clients that use bearer tokens.
     pub session_token: Option<String>,
-    /// Name of the administrator impersonating this user, if any.
+    /// Id of the administrator impersonating this user, if any.
     pub impersonating: Option<String>,
 }
 
 impl SessionUser {
     pub fn can(&self, permission: &str) -> bool {
-        self.is_super_admin || self.permissions.iter().any(|p| p == permission)
+        self.is_super_admin
+            || self.permissions.iter().any(|p| p == permission)
+            || self.permissions.iter().any(|p| p == "*")
     }
 
     pub fn has_role(&self, role: &str) -> bool {
@@ -53,7 +54,7 @@ pub struct SessionListEntry {
     pub impersonated: bool,
 }
 
-/// Generic list envelope with keyset pagination.
+/// Generic list envelope with keyset/offset pagination.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListResponse<T> {
     pub items: Vec<T>,
@@ -63,20 +64,24 @@ pub struct ListResponse<T> {
 
 impl<T> ListResponse<T> {
     pub fn new(items: Vec<T>, next_cursor: Option<String>, total: Option<i64>) -> Self {
-        Self { items, next_cursor, total }
+        Self {
+            items,
+            next_cursor,
+            total,
+        }
     }
 }
 
-/// Error envelope returned through `ServerFnError::ServerError.details`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiErrorBody {
     pub code: String,
     pub message: String,
     #[serde(default)]
-    pub fields: BTreeMap<String, String>,
+    pub fields: std::collections::BTreeMap<String, String>,
 }
 
-/// Dashboard summary for the current role.
+// ------------------------------------------------------------------ dashboard
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DashboardSummary {
     pub students_total: i64,
@@ -124,7 +129,252 @@ pub struct ActivityItem {
     pub at: String,
 }
 
-/// Saved list filters for the report builder.
+// ------------------------------------------------------------------- students
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StudentListItem {
+    pub id: String,
+    pub admission_number: String,
+    pub roll_number: Option<String>,
+    pub full_name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub status: String,
+    pub program_name: Option<String>,
+    pub section_name: Option<String>,
+    pub batch_name: Option<String>,
+    pub category: String,
+    pub admitted_on: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StudentQuery {
+    pub query: Option<String>,
+    pub status: Option<String>,
+    pub program_id: Option<String>,
+    pub section_id: Option<String>,
+    pub batch_id: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StudentDetail {
+    pub id: String,
+    pub admission_number: String,
+    pub roll_number: Option<String>,
+    pub full_name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub date_of_birth: Option<chrono::NaiveDate>,
+    pub gender: Option<String>,
+    pub category: String,
+    pub status: String,
+    pub admitted_on: Option<chrono::NaiveDate>,
+    pub program_id: Option<String>,
+    pub program_name: Option<String>,
+    pub batch_name: Option<String>,
+    pub section_name: Option<String>,
+    pub guardian_name: String,
+    pub guardian_phone: String,
+    pub address: serde_json::Value,
+    pub photo_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewStudentInput {
+    pub full_name: String,
+    pub admission_number: String,
+    pub roll_number: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub date_of_birth: Option<chrono::NaiveDate>,
+    pub gender: Option<String>,
+    pub category: Option<String>,
+    pub program_id: Option<String>,
+    pub batch_id: Option<String>,
+    pub section_id: Option<String>,
+    pub guardian_name: Option<String>,
+    pub guardian_phone: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LookupOption {
+    pub id: String,
+    pub label: String,
+}
+
+// ----------------------------------------------------------------------- fees
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvoiceListItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub invoice_number: String,
+    pub installment_label: String,
+    pub issued_on: chrono::NaiveDate,
+    pub due_on: chrono::NaiveDate,
+    pub total_minor: i64,
+    pub paid_minor: i64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CollectPaymentInput {
+    pub invoice_id: String,
+    pub amount_minor: i64,
+    pub method: String,
+    pub reference: Option<String>,
+    pub notes: Option<String>,
+    /// Client-generated id for offline idempotency.
+    pub client_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Receipt {
+    pub payment_id: String,
+    pub receipt_number: String,
+    pub invoice_number: String,
+    pub student_name: String,
+    pub amount_minor: i64,
+    pub method: String,
+    pub paid_at: String,
+    pub remaining_minor: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DuesSummaryView {
+    pub billed_minor: i64,
+    pub collected_minor: i64,
+    pub outstanding_minor: i64,
+    pub overdue_minor: i64,
+    pub overdue_count: i64,
+    pub defaulters: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaymentListItem {
+    pub id: String,
+    pub receipt_number: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub invoice_number: Option<String>,
+    pub amount_minor: i64,
+    pub method: String,
+    pub status: String,
+    pub paid_at: String,
+}
+
+// ----------------------------------------------------------------- attendance
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AttendanceSessionItem {
+    pub id: String,
+    pub section_id: String,
+    pub section_name: String,
+    pub subject_id: String,
+    pub subject_name: String,
+    pub faculty_name: Option<String>,
+    pub session_date: chrono::NaiveDate,
+    pub slot_start: i16,
+    pub slot_end: i16,
+    pub status: String,
+    pub marked: i64,
+    pub total_students: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RosterItem {
+    pub student_id: String,
+    pub admission_number: String,
+    pub full_name: String,
+    pub mark: Option<String>,
+    pub remarks: Option<String>,
+}
+
+// ---------------------------------------------------------------------- exams
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExamEventItem {
+    pub id: String,
+    pub name: String,
+    pub subject_name: String,
+    pub exam_date: chrono::NaiveDate,
+    pub max_marks: i32,
+    pub exam_type: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MarkRosterItem {
+    pub student_id: String,
+    pub admission_number: String,
+    pub full_name: String,
+    pub obtained: Option<f64>,
+    pub moderated: Option<f64>,
+    pub max_marks: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResultListItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub term_name: String,
+    pub sgpa_hundredths: Option<i32>,
+    pub cgpa_hundredths: Option<i32>,
+    pub status: String,
+    pub published_at: Option<String>,
+}
+
+// ------------------------------------------------------------- notifications
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotificationItem {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub category: String,
+    pub link: Option<String>,
+    pub read: bool,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditItem {
+    pub id: i64,
+    pub actor_name: Option<String>,
+    pub action: String,
+    pub entity: String,
+    pub entity_id: Option<String>,
+    pub ip: Option<String>,
+    pub occurred_at: String,
+}
+
+// ------------------------------------------------------- generic module view
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleRecord {
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub status: String,
+    pub meta: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleOverview {
+    pub module: String,
+    pub title: String,
+    pub count: i64,
+    pub records: Vec<ModuleRecord>,
+}
+
+// ---------------------------------------------------------------- saved data
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SavedReport {
     pub id: String,
@@ -133,14 +383,6 @@ pub struct SavedReport {
     pub filters: serde_json::Value,
     pub columns: Vec<String>,
     pub is_shared: bool,
-}
-
-/// Result of a sync push from an offline client.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SyncPushResult {
-    pub accepted: Vec<String>,
-    pub conflicts: Vec<SyncConflict>,
-    pub server_time: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -155,7 +397,6 @@ pub struct SyncConflict {
     pub remote_version: i64,
 }
 
-/// An outbox row from a native or web client.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncOperation {
     pub id: String,
@@ -163,4 +404,11 @@ pub struct SyncOperation {
     pub operation: String,
     pub payload: serde_json::Value,
     pub client_version: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SyncPushResult {
+    pub accepted: Vec<String>,
+    pub conflicts: Vec<SyncConflict>,
+    pub server_time: String,
 }

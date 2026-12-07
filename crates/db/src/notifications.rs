@@ -55,11 +55,7 @@ pub async fn mark_read(
     Ok(result.rows_affected() > 0)
 }
 
-pub async fn mark_all_read(
-    conn: &mut PgConnection,
-    tenant: Uuid,
-    user_id: Uuid,
-) -> DbResult<u64> {
+pub async fn mark_all_read(conn: &mut PgConnection, tenant: Uuid, user_id: Uuid) -> DbResult<u64> {
     let result = sqlx::query(
         "UPDATE notifications SET read_at = now()
          WHERE institution_id = $1 AND recipient_user_id = $2 AND read_at IS NULL",

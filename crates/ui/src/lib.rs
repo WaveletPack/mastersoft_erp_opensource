@@ -12,6 +12,7 @@ use dioxus::prelude::*;
 pub const APP_CSS: &str = include_str!("../../../assets/main.css");
 
 /// Injects the stylesheet once at the root of the app.
+#[allow(non_snake_case)]
 pub fn Stylesheet() -> Element {
     rsx! {
         style { {APP_CSS} }
@@ -179,12 +180,13 @@ pub fn Avatar(name: String, #[props(default = false)] large: bool) -> Element {
 }
 
 #[component]
-pub fn Skeleton(#[props(default = 14)] height: u32, #[props(default)] width: Option<String>) -> Element {
+pub fn Skeleton(
+    #[props(default = 14)] height: u32,
+    #[props(default)] width: Option<String>,
+) -> Element {
+    let width = width.unwrap_or_else(|| "100%".into());
     rsx! {
-        div {
-            class: "skeleton",
-            style: "height:{height}px; width:{width.unwrap_or_else(|| \"100%\".into())}",
-        }
+        div { class: "skeleton", style: "height:{height}px; width:{width}" }
     }
 }
 

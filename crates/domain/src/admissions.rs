@@ -72,7 +72,10 @@ pub struct ScoredApplicant {
 }
 
 /// Weighted merit score, rounded to the nearest basis point.
-pub fn merit_score(applicant: &Applicant, weights: &MeritWeights) -> Result<BasisPoints, DomainError> {
+pub fn merit_score(
+    applicant: &Applicant,
+    weights: &MeritWeights,
+) -> Result<BasisPoints, DomainError> {
     weights.validate()?;
     let total = i128::from(applicant.academic_percent.get()) * i128::from(weights.academic.get())
         + i128::from(applicant.entrance_percent.get()) * i128::from(weights.entrance.get())
@@ -101,8 +104,16 @@ pub fn rank_merit(
     scored.sort_by(|a, b| {
         b.score
             .cmp(&a.score)
-            .then(b.applicant.entrance_percent.cmp(&a.applicant.entrance_percent))
-            .then(b.applicant.academic_percent.cmp(&a.applicant.academic_percent))
+            .then(
+                b.applicant
+                    .entrance_percent
+                    .cmp(&a.applicant.entrance_percent),
+            )
+            .then(
+                b.applicant
+                    .academic_percent
+                    .cmp(&a.applicant.academic_percent),
+            )
             .then(a.applicant.application_no.cmp(&b.applicant.application_no))
     });
     Ok(scored)
@@ -205,7 +216,13 @@ pub fn allocate_seats(
 mod tests {
     use super::*;
 
-    fn applicant(no: &str, academic: i32, entrance: i32, interview: i32, category: ReservationCategory) -> Applicant {
+    fn applicant(
+        no: &str,
+        academic: i32,
+        entrance: i32,
+        interview: i32,
+        category: ReservationCategory,
+    ) -> Applicant {
         Applicant {
             id: Uuid::new_v4(),
             application_no: no.into(),
@@ -229,7 +246,10 @@ mod tests {
     fn merit_score_is_weighted_and_validated() {
         let a = applicant("A1", 8_000, 6_000, 9_000, ReservationCategory::General);
         // 80*40 + 60*40 + 90*20 = 3200+2400+1800 = 7400
-        assert_eq!(merit_score(&a, &weights()).unwrap(), BasisPoints::new(7_400));
+        assert_eq!(
+            merit_score(&a, &weights()).unwrap(),
+            BasisPoints::new(7_400)
+        );
         let bad = MeritWeights {
             academic: BasisPoints::new(5_000),
             entrance: BasisPoints::new(5_000),
@@ -257,11 +277,17 @@ mod tests {
         let mut reserved = std::collections::BTreeMap::new();
         reserved.insert(ReservationCategory::Sc, 30);
         reserved.insert(ReservationCategory::Obc, 40);
-        let matrix = SeatMatrix { total: 100, reserved };
+        let matrix = SeatMatrix {
+            total: 100,
+            reserved,
+        };
         matrix.validate().unwrap();
         assert_eq!(matrix.open_seats(), 30);
 
-        let bad = SeatMatrix { total: 10, reserved: [(ReservationCategory::Sc, 11)].into() };
+        let bad = SeatMatrix {
+            total: 10,
+            reserved: [(ReservationCategory::Sc, 11)].into(),
+        };
         assert!(bad.validate().is_err());
     }
 
@@ -288,9 +314,18 @@ mod tests {
 
     #[test]
     fn unfilled_reserved_seats_are_reported() {
-        let list = vec![applicant("1", 8_000, 8_000, 8_000, ReservationCategory::General)];
+        let list = vec![applicant(
+            "1",
+            8_000,
+            8_000,
+            8_000,
+            ReservationCategory::General,
+        )];
         let ranked = rank_merit(&list, &weights()).unwrap();
-        let matrix = SeatMatrix { total: 10, reserved: [(ReservationCategory::St, 4)].into() };
+        let matrix = SeatMatrix {
+            total: 10,
+            reserved: [(ReservationCategory::St, 4)].into(),
+        };
         let (outcome, unfilled) = allocate_seats(&ranked, &matrix).unwrap();
         assert_eq!(outcome.admitted.len(), 1);
         assert_eq!(unfilled, 9);

@@ -1,11 +1,1039 @@
-//! Screens and routing shared by web, desktop and mobile targets.
+//! CampusRS application shell, routing and screens.
 
+#![allow(non_snake_case)] // Dioxus components are PascalCase
+#![allow(unreachable_code)] // generated router code
+
+use api::{
+    DashboardSummary, ListResponse, LoginRequest, NewStudentInput, SessionListEntry, SessionUser,
+    StudentDetail as StudentDetailDto, StudentListItem, StudentQuery,
+};
+use campus_domain::Money;
+use campus_ui as ui;
 use dioxus::prelude::*;
 
-/// Root application component.
-#[component]
+// ---------------------------------------------------------------------------
+// Session context
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Default)]
+#[allow(clippy::large_enum_variant)]
+pub enum SessionState {
+    Loading,
+    // Render the sign-in screen immediately (including during SSR); the
+    // session check upgrades to the shell when a cookie is present.
+    #[default]
+    SignedOut,
+    SignedIn(SessionUser),
+}
+
+#[derive(Clone, Copy)]
+struct SessionCtx(Signal<SessionState>);
+
+#[derive(Clone, Copy)]
+struct Prefs {
+    theme: Signal<bool>, // true = dark
+    dense: Signal<bool>,
+}
+
+impl Prefs {
+    fn theme(&self) -> bool {
+        (self.theme)()
+    }
+
+    fn dense(&self) -> bool {
+        (self.dense)()
+    }
+}
+
+fn use_session() -> Signal<SessionState> {
+    use_context::<SessionCtx>().0
+}
+
+fn use_prefs() -> Prefs {
+    use_context::<Prefs>()
+}
+
+// ---------------------------------------------------------------------------
+// Root
+// ---------------------------------------------------------------------------
+
+#[allow(non_snake_case)]
 pub fn App() -> Element {
+    let session = use_signal(SessionState::default);
+    let theme = use_signal(|| false);
+    let dense = use_signal(|| false);
+    use_context_provider(|| SessionCtx(session));
+    use_context_provider(|| Prefs { theme, dense });
+
+    use_effect(move || {
+        spawn(async move {
+            let mut session = session;
+            match api::current_user().await {
+                Ok(Some(user)) => session.set(SessionState::SignedIn(user)),
+                _ => session.set(SessionState::SignedOut),
+            }
+        });
+    });
+
+    let current = session();
+    let body = match current {
+        SessionState::Loading => rsx! {
+            div { class: "app-boot",
+                div { class: "boot-mark", "C" }
+                div { "Loading CampusRS…" }
+            }
+        },
+        SessionState::SignedOut => rsx! { LoginScreen {} },
+        SessionState::SignedIn(_) => rsx! { Router::<Route> {} },
+    };
+
     rsx! {
-        div { class: "app-root", "CampusRS" }
+        ui::Stylesheet {}
+        div {
+            "data-theme": if theme() { "dark" } else { "light" },
+            "data-density": if dense() { "compact" } else { "comfortable" },
+            {body}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Login
+// ---------------------------------------------------------------------------
+
+#[component]
+fn LoginScreen() -> Element {
+    let mut session = use_session();
+    let mut email = use_signal(|| "admin@demo.campusrs.test".to_string());
+    let mut password = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            let request = LoginRequest {
+                email: email(),
+                password: password(),
+                totp_code: None,
+                remember_me: true,
+            };
+            match api::login(request).await {
+                Ok(user) => session.set(SessionState::SignedIn(user)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "login-page",
+            div { class: "login-card",
+                div { class: "login-brand",
+                    div { class: "rail-mark", "C" }
+                    div {
+                        div { style: "font-weight:700;letter-spacing:-0.03em", "CampusRS" }
+                        div { class: "xs muted", "Ink & Paper Education ERP" }
+                    }
+                }
+                h1 { class: "login-title", "Sign in" }
+                p { class: "login-sub", "Use your institution account to continue." }
+                form { class: "login-form", onsubmit: submit,
+                    ui::Field { label: "Email", required: true,
+                        ui::TextInput {
+                            value: "{email}",
+                            kind: "email",
+                            autocomplete: "username",
+                            oninput: move |value| email.set(value),
+                        }
+                    }
+                    ui::Field { label: "Password", required: true,
+                        ui::TextInput {
+                            value: "{password}",
+                            kind: "password",
+                            autocomplete: "current-password",
+                            oninput: move |value| password.set(value),
+                        }
+                    }
+                    if let Some(message) = error() {
+                        div { class: "badge badge-danger", role: "alert", "{message}" }
+                    }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(),
+                        if busy() { "Signing in…" } else { "Sign in" }
+                    }
+                }
+                div { class: "login-hint",
+                    div { style: "font-weight:600;color:var(--ink-soft);margin-bottom:4px", "Demo accounts · password Campus@123" }
+                    div { "admin · registrar · accountant · exam · hod · faculty · librarian · warden · transport · hr · student · parent · applicant" }
+                    div { "@demo.campusrs.test" }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------------------
+
+#[derive(Routable, Clone, PartialEq, Debug)]
+#[allow(clippy::unreachable)]
+#[rustfmt::skip]
+pub enum Route {
+    #[layout(Shell)]
+    #[route("/")]
+    Dashboard {},
+    #[route("/students")]
+    Students {},
+    #[route("/students/:id")]
+    StudentDetail { id: String },
+    #[route("/settings")]
+    Settings {},
+    #[route("/:..segments")]
+    NotFound { segments: Vec<String> },
+}
+
+#[derive(Clone, PartialEq)]
+struct NavItem {
+    label: &'static str,
+    route: Route,
+    permission: &'static str,
+    glyph: &'static str,
+}
+
+#[derive(Clone, PartialEq)]
+struct NavGroup {
+    label: &'static str,
+    items: Vec<NavItem>,
+}
+
+fn nav_groups() -> Vec<NavGroup> {
+    vec![
+        NavGroup {
+            label: "Overview",
+            items: vec![NavItem {
+                label: "Dashboard",
+                route: Route::Dashboard {},
+                permission: "dashboard:view",
+                glyph: "▦",
+            }],
+        },
+        NavGroup {
+            label: "Academics",
+            items: vec![NavItem {
+                label: "Students",
+                route: Route::Students {},
+                permission: "students:view",
+                glyph: "◉",
+            }],
+        },
+        NavGroup {
+            label: "Account",
+            items: vec![NavItem {
+                label: "Settings",
+                route: Route::Settings {},
+                permission: "settings:view",
+                glyph: "⚙",
+            }],
+        },
+    ]
+}
+
+fn permitted_groups(user: &SessionUser) -> Vec<NavGroup> {
+    nav_groups()
+        .into_iter()
+        .map(|group| NavGroup {
+            label: group.label,
+            items: group
+                .items
+                .into_iter()
+                .filter(|item| user.can(item.permission))
+                .collect(),
+        })
+        .filter(|group| !group.items.is_empty())
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Shell
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Shell() -> Element {
+    let mut session = use_session();
+    let prefs = use_prefs();
+    let mut palette_open = use_signal(|| false);
+    let navigator = use_navigator();
+    let state = session();
+    let SessionState::SignedIn(user) = state else {
+        return rsx! { LoginScreen {} };
+    };
+    let groups = permitted_groups(&user);
+    let palette_items: Vec<ui::PaletteItem> = groups
+        .iter()
+        .flat_map(|group| {
+            group.items.iter().map(|item| ui::PaletteItem {
+                id: item.label.to_string(),
+                label: item.label.to_string(),
+                group: group.label.to_string(),
+                hint: None,
+            })
+        })
+        .chain(std::iter::once(ui::PaletteItem {
+            id: "Sign out".to_string(),
+            label: "Sign out".to_string(),
+            group: "Account".to_string(),
+            hint: None,
+        }))
+        .collect();
+    let palette_routes: Vec<(String, Route)> = groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .items
+                .iter()
+                .map(|item| (item.label.to_string(), item.route.clone()))
+        })
+        .collect();
+    let user_name = user.display_name.clone();
+    let user_email = user.email.clone();
+    let institution = user.institution_name.clone();
+
+    rsx! {
+        div {
+            class: "app-shell",
+            tabindex: "0",
+            onkeydown: move |event: KeyboardEvent| {
+                if event.modifiers().contains(Modifiers::CONTROL)
+                    && event.key() == Key::Character("k".to_string())
+                {
+                    palette_open.set(true);
+                }
+                if event.key() == Key::Escape {
+                    palette_open.set(false);
+                }
+            },
+            aside { class: "rail",
+                div { class: "rail-brand",
+                    div { class: "rail-mark", "C" }
+                    span { "CampusRS" }
+                }
+                for group in groups {
+                    div { key: "{group.label}", class: "rail-group-label", "{group.label}" }
+                    for item in group.items {
+                        Link {
+                            key: "{item.label}",
+                            to: item.route,
+                            class: "rail-link",
+                            active_class: "active",
+                            span { style: "width:18px;text-align:center", "{item.glyph}" }
+                            span { "{item.label}" }
+                        }
+                    }
+                }
+            }
+            div { class: "main-column",
+                header { class: "topbar",
+                    button {
+                        class: "btn btn-ghost btn-sm hide-mobile",
+                        r#type: "button",
+                        onclick: move |_| palette_open.set(true),
+                        span { class: "muted", "Jump to…" }
+                        span { class: "kbd", "Ctrl K" }
+                    }
+                    div { class: "topbar-spacer" }
+                    span { class: "topbar-title hide-mobile", "{institution}" }
+                    button {
+                        class: "btn btn-icon btn-ghost",
+                        title: "Toggle theme",
+                        r#type: "button",
+                        onclick: move |_| {
+                            let mut theme = prefs.theme;
+                            theme.toggle();
+                        },
+                        if prefs.theme() { "☀" } else { "☾" }
+                    }
+                    button {
+                        class: "btn btn-icon btn-ghost",
+                        title: "Toggle density",
+                        r#type: "button",
+                        onclick: move |_| {
+                            let mut dense = prefs.dense;
+                            dense.toggle();
+                        },
+                        "≡"
+                    }
+                    div { class: "row-tight",
+                        ui::Avatar { name: user_name.clone() }
+                        div { class: "hide-mobile",
+                            div { class: "small", style: "font-weight:600", "{user_name}" }
+                            div { class: "xs muted", "{user_email}" }
+                        }
+                    }
+                    button {
+                        class: "btn btn-ghost btn-sm",
+                        r#type: "button",
+                        onclick: move |_| {
+                            spawn(async move {
+                                let _ = api::logout().await;
+                                session.set(SessionState::SignedOut);
+                            });
+                        },
+                        span { class: "hide-mobile", "Sign out" }
+                        span { "⏻" }
+                    }
+                }
+                main { id: "main", Outlet::<Route> {} }
+            }
+            nav { class: "mobile-tabs", "aria-label": "Primary",
+                Link { to: Route::Dashboard {}, class: "mobile-tab", active_class: "active",
+                    span { "▦" }
+                    span { "Home" }
+                }
+                Link { to: Route::Students {}, class: "mobile-tab", active_class: "active",
+                    span { "◉" }
+                    span { "Students" }
+                }
+                Link { to: Route::Settings {}, class: "mobile-tab", active_class: "active",
+                    span { "⚙" }
+                    span { "Settings" }
+                }
+            }
+        }
+        ui::CommandPalette {
+            open: palette_open(),
+            items: palette_items,
+            onselect: move |id: String| {
+                palette_open.set(false);
+                if id == "Sign out" {
+                    spawn(async move {
+                        let _ = api::logout().await;
+                        session.set(SessionState::SignedOut);
+                    });
+                    return;
+                }
+                if let Some((_, route)) = palette_routes.iter().find(|(label, _)| *label == id) {
+                    navigator.push(route.clone());
+                }
+            },
+            onclose: move |_| palette_open.set(false),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Dashboard() -> Element {
+    let mut summary = use_signal(|| None::<DashboardSummary>);
+    let mut error = use_signal(|| None::<String>);
+    use_effect(move || {
+        spawn(async move {
+            match api::dashboard_summary().await {
+                Ok(data) => summary.set(Some(data)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let body = match summary() {
+        None => rsx! {
+            div { class: "bento",
+                div { class: "span-3", ui::Skeleton { height: 96 } }
+                div { class: "span-3", ui::Skeleton { height: 96 } }
+                div { class: "span-3", ui::Skeleton { height: 96 } }
+                div { class: "span-3", ui::Skeleton { height: 96 } }
+                div { class: "span-8", ui::Skeleton { height: 240 } }
+                div { class: "span-4", ui::Skeleton { height: 240 } }
+            }
+        },
+        Some(data) => {
+            let fee_spark: Vec<i64> = data.collection_trend.iter().map(|p| p.value).collect();
+            let bar_data: Vec<(String, i64)> = data
+                .collection_trend
+                .iter()
+                .map(|p| (p.label.clone(), p.value))
+                .collect();
+            rsx! {
+                div { class: "bento",
+                    ui::StatTile {
+                        label: "Students",
+                        value: format!("{}", data.students_total),
+                        hint: Some(format!("{} active", data.students_active)),
+                    }
+                    ui::StatTile {
+                        label: "Fees collected",
+                        value: Money::from_minor(data.fee_collected_minor).format_inr(),
+                        hint: Some(format!("{} overdue invoices", data.overdue_invoices)),
+                        spark: fee_spark,
+                    }
+                    ui::StatTile {
+                        label: "Outstanding",
+                        value: Money::from_minor(data.fee_outstanding_minor).format_inr(),
+                        hint: Some("Across all open invoices".into()),
+                    }
+                    ui::StatTile {
+                        label: "Attendance today",
+                        value: data
+                            .attendance_today_bp
+                            .map(|bp| format!("{:.1}%", f64::from(bp) / 100.0))
+                            .unwrap_or_else(|| "No sessions".into()),
+                        hint: Some(format!("{} exams upcoming", data.upcoming_exams)),
+                    }
+                    div { class: "card span-8",
+                        div { class: "card-header", h3 { class: "card-title", "Fee collection · last 6 months" } }
+                        if bar_data.is_empty() {
+                            ui::EmptyState { title: "No collections yet".to_string(), body: Some("Payments recorded by the accounts desk appear here.".to_string()) }
+                        } else {
+                            ui::BarChart { data: bar_data }
+                        }
+                    }
+                    div { class: "card span-4",
+                        div { class: "card-header", h3 { class: "card-title", "Admission funnel" } }
+                        div { class: "stack",
+                            for stage in data.admission_funnel.clone() {
+                                div { key: "{stage.stage}", class: "row",
+                                    span { class: "small", style: "text-transform:capitalize", "{stage.stage}" }
+                                    span { class: "spacer" }
+                                    span { class: "badge", "{stage.count}" }
+                                }
+                            }
+                            if data.admission_funnel.is_empty() {
+                                div { class: "muted small", "No applications yet." }
+                            }
+                        }
+                    }
+                    div { class: "card span-8",
+                        div { class: "card-header", h3 { class: "card-title", "Attendance · last 14 days" } }
+                        div { class: "row", style: "gap:4px",
+                            for cell in data.attendance_heatmap {
+                                div {
+                                    key: "{cell.date}",
+                                    title: "{cell.date}: {cell.value}%",
+                                    style: "flex:1;height:40px;border-radius:3px;border:1px solid var(--rule);background:color-mix(in srgb, var(--accent) {cell.value}%, var(--paper-raised))",
+                                }
+                            }
+                        }
+                    }
+                    div { class: "card span-4",
+                        div { class: "card-header", h3 { class: "card-title", "At a glance" } }
+                        dl { class: "kv",
+                            dt { "Staff" } dd { class: "num", "{data.staff_total}" }
+                            dt { "Library issued" } dd { class: "num", "{data.library_issued}" }
+                            dt { "Open tickets" } dd { class: "num", "{data.open_tickets}" }
+                            dt { "Unread" } dd { class: "num", "{data.unread_notifications}" }
+                            dt { "Admissions open" } dd { class: "num", "{data.admissions_open}" }
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Overview",
+                title: "Dashboard",
+                subtitle: Some("What needs attention across the institution today.".into()),
+            }
+            if let Some(message) = error() {
+                div { class: "card", style: "border-color:var(--danger);margin-bottom:16px",
+                    div { class: "badge badge-danger", "Could not load dashboard" }
+                    div { class: "small muted", style: "margin-top:8px", "{message}" }
+                }
+            }
+            {body}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Students
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Students() -> Element {
+    let mut query = use_signal(String::new);
+    let mut status = use_signal(String::new);
+    let mut offset = use_signal(|| 0i64);
+    let mut revision = use_signal(|| 0u64);
+    let mut data = use_signal(|| None::<ListResponse<StudentListItem>>);
+    let mut error = use_signal(|| None::<String>);
+    let mut show_new = use_signal(|| false);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let result = api::students_list(StudentQuery {
+                query: {
+                    let q = query();
+                    (!q.is_empty()).then_some(q)
+                },
+                status: {
+                    let s = status();
+                    (!s.is_empty()).then_some(s)
+                },
+                limit: Some(25),
+                offset: Some(offset()),
+                ..Default::default()
+            })
+            .await;
+            match result {
+                Ok(page) => data.set(Some(page)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let rows = match data() {
+        None => rsx! { tr { td { colspan: "6", ui::Skeleton { height: 32 } } } },
+        Some(page) if page.items.is_empty() => rsx! {
+            tr { td { colspan: "6",
+                ui::EmptyState { title: "No students match".to_string(), body: Some("Adjust the search or add a student.".to_string()) }
+            } }
+        },
+        Some(page) => rsx! {
+            for student in page.items {
+                tr { key: "{student.id}",
+                    td { Link { to: Route::StudentDetail { id: student.id.clone() }, "{student.admission_number}" } }
+                    td {
+                        div { style: "font-weight:600", "{student.full_name}" }
+                        div { class: "xs muted", "{student.email.clone().unwrap_or_default()}" }
+                    }
+                    td { "{student.program_name.clone().unwrap_or_default()}" }
+                    td { "{student.section_name.clone().unwrap_or_default()}" }
+                    td { span { class: "badge", "{student.status}" } }
+                    td { class: "right",
+                        Link { to: Route::StudentDetail { id: student.id.clone() }, class: "btn btn-sm", "Open" }
+                    }
+                }
+            }
+        },
+    };
+    let total = data().and_then(|p| p.total);
+    let page_no = offset() / 25 + 1;
+    let has_next = total.map(|t| offset() + 25 < t).unwrap_or(false);
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Academics",
+                title: "Students",
+                subtitle: Some("Directory of enrolled students.".into()),
+                actions: Some(rsx! {
+                    ui::Button {
+                        variant: ui::ButtonVariant::Primary,
+                        onclick: move |_| show_new.set(true),
+                        "New student"
+                    }
+                }),
+            }
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
+            }
+            ui::Table {
+                headers: vec!["Admission no".into(), "Student".into(), "Program".into(), "Section".into(), "Status".into(), "".into()],
+                toolbar: Some(rsx! {
+                    input {
+                        class: "input",
+                        placeholder: "Search name, admission no, email…",
+                        value: "{query}",
+                        oninput: move |event| query.set(event.value()),
+                        onkeydown: move |event: KeyboardEvent| {
+                            if event.key() == Key::Enter {
+                                offset.set(0);
+                                revision += 1;
+                            }
+                        },
+                    }
+                    select {
+                        class: "select",
+                        style: "max-width:180px",
+                        value: "{status}",
+                        onchange: move |event| {
+                            status.set(event.value());
+                            offset.set(0);
+                            revision += 1;
+                        },
+                        option { value: "", "Any status" }
+                        option { value: "active", "Active" }
+                        option { value: "withdrawn", "Withdrawn" }
+                        option { value: "graduated", "Graduated" }
+                        option { value: "suspended", "Suspended" }
+                    }
+                    ui::Button { small: true, onclick: move |_| { offset.set(0); revision += 1; }, "Search" }
+                }),
+                footer: Some(rsx! {
+                    div { class: "pagination",
+                        span { "Page {page_no}" }
+                        if let Some(total) = total { span { class: "muted", "· {total} records" } }
+                        span { class: "spacer" }
+                        ui::Button { small: true, disabled: offset() == 0,
+                            onclick: move |_| { offset.set((offset() - 25).max(0)); revision += 1; },
+                            "Previous"
+                        }
+                        ui::Button { small: true, disabled: !has_next,
+                            onclick: move |_| { offset.set(offset() + 25); revision += 1; },
+                            "Next"
+                        }
+                    }
+                }),
+                {rows}
+            }
+            if show_new() {
+                NewStudentModal {
+                    on_close: move |_| show_new.set(false),
+                    on_created: move |_| { show_new.set(false); offset.set(0); revision += 1; },
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> Element {
+    let mut name = use_signal(String::new);
+    let mut admission = use_signal(String::new);
+    let mut email = use_signal(String::new);
+    let mut phone = use_signal(String::new);
+    let mut guardian = use_signal(String::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+    let mut program = use_signal(String::new);
+    let mut programs = use_signal(Vec::<api::LookupOption>::new);
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::master_programs().await {
+                programs.set(list);
+            }
+        });
+    });
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            let input = NewStudentInput {
+                full_name: name(),
+                admission_number: admission(),
+                roll_number: None,
+                email: {
+                    let value = email();
+                    (!value.is_empty()).then_some(value)
+                },
+                phone: {
+                    let value = phone();
+                    (!value.is_empty()).then_some(value)
+                },
+                date_of_birth: None,
+                gender: None,
+                category: None,
+                program_id: {
+                    let value = program();
+                    (!value.is_empty()).then_some(value)
+                },
+                batch_id: None,
+                section_id: None,
+                guardian_name: {
+                    let value = guardian();
+                    (!value.is_empty()).then_some(value)
+                },
+                guardian_phone: None,
+            };
+            match api::student_create(input).await {
+                Ok(_) => on_created.call(()),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            busy.set(false);
+        });
+    };
+
+    let program_options = programs()
+        .into_iter()
+        .map(|p| (p.id, p.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        ui::Modal { title: "New student", open: true, onclose: move |_| on_close.call(()),
+            form { onsubmit: submit,
+                div { class: "form-row",
+                    ui::Field { label: "Full name", required: true,
+                        ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
+                    }
+                    ui::Field { label: "Admission number", required: true,
+                        ui::TextInput { value: "{admission}", oninput: move |v| admission.set(v) }
+                    }
+                    ui::Field { label: "Email",
+                        ui::TextInput { value: "{email}", kind: "email", oninput: move |v| email.set(v) }
+                    }
+                    ui::Field { label: "Phone",
+                        ui::TextInput { value: "{phone}", oninput: move |v| phone.set(v) }
+                    }
+                    ui::Field { label: "Program",
+                        ui::SelectInput {
+                            value: "{program}",
+                            options: program_options,
+                            onchange: move |v| program.set(v),
+                        }
+                    }
+                    ui::Field { label: "Guardian name",
+                        ui::TextInput { value: "{guardian}", oninput: move |v| guardian.set(v) }
+                    }
+                }
+                if let Some(message) = error() {
+                    div { class: "badge badge-danger", style: "margin-top:12px", "{message}" }
+                }
+                div { class: "row", style: "justify-content:flex-end;margin-top:16px",
+                    ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create student" }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Student detail
+// ---------------------------------------------------------------------------
+
+#[component]
+fn StudentDetail(id: String) -> Element {
+    let mut detail = use_signal(|| None::<Option<StudentDetailDto>>);
+    let mut error = use_signal(|| None::<String>);
+    let mut revision = use_signal(|| 0u64);
+    let student_id = id.clone();
+
+    use_effect(move || {
+        let _ = revision();
+        let id = student_id.clone();
+        spawn(async move {
+            match api::student_get(id).await {
+                Ok(value) => detail.set(Some(value)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let body = match detail() {
+        None => rsx! { ui::Skeleton { height: 200 } },
+        Some(None) => {
+            rsx! { ui::EmptyState { title: "Student not found".to_string(), body: None } }
+        }
+        Some(Some(student)) => rsx! {
+            div { class: "split",
+                div { class: "card",
+                    div { class: "row", style: "gap:12px;align-items:flex-start",
+                        ui::Avatar { name: student.full_name.clone(), large: true }
+                        div {
+                            h2 { "{student.full_name}" }
+                            div { class: "muted small", "{student.admission_number} · {student.roll_number.clone().unwrap_or_default()}" }
+                            div { style: "margin-top:6px", span { class: "badge", "{student.status}" } }
+                        }
+                    }
+                    hr { class: "divider" }
+                    dl { class: "kv",
+                        dt { "Program" } dd { "{student.program_name.clone().unwrap_or_default()}" }
+                        dt { "Section" } dd { "{student.section_name.clone().unwrap_or_default()}" }
+                        dt { "Batch" } dd { "{student.batch_name.clone().unwrap_or_default()}" }
+                        dt { "Category" } dd { "{student.category}" }
+                        dt { "Email" } dd { "{student.email.clone().unwrap_or_default()}" }
+                        dt { "Phone" } dd { "{student.phone.clone().unwrap_or_default()}" }
+                        dt { "Guardian" } dd { "{student.guardian_name} · {student.guardian_phone}" }
+                        dt { "Admitted" } dd { {student.admitted_on.map(|d| d.to_string()).unwrap_or_default()} }
+                    }
+                    hr { class: "divider" }
+                    div { class: "row",
+                        ui::Button { small: true,
+                            onclick: {
+                                let id = student.id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        let _ = api::student_change_status(id, "suspended".into(), "Administrative review".into()).await;
+                                        revision += 1;
+                                    });
+                                }
+                            },
+                            "Suspend"
+                        }
+                        ui::Button { small: true,
+                            onclick: {
+                                let id = student.id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        let _ = api::student_change_status(id, "active".into(), "Reinstated".into()).await;
+                                        revision += 1;
+                                    });
+                                }
+                            },
+                            "Reactivate"
+                        }
+                    }
+                }
+                div { class: "stack",
+                }
+            }
+        },
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Student record",
+                title: "Student detail",
+                actions: Some(rsx! {
+                    Link { to: Route::Students {}, class: "btn", "Back to students" }
+                }),
+            }
+            if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
+            {body}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Settings() -> Element {
+    let prefs = use_prefs();
+    let mut sessions = use_signal(Vec::<SessionListEntry>::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+    let mut old_password = use_signal(String::new);
+    let mut new_password = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::my_sessions().await {
+                Ok(rows) => sessions.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let change = move |_| {
+        spawn(async move {
+            match api::change_password(old_password(), new_password()).await {
+                Ok(()) => {
+                    message.set(Some(
+                        "Password changed. Other sessions were signed out.".into(),
+                    ));
+                    old_password.set(String::new());
+                    new_password.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Account", title: "Settings", subtitle: Some("Appearance, security and active sessions.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "bento",
+                div { class: "card span-6",
+                    div { class: "card-header", h3 { class: "card-title", "Appearance" } }
+                    div { class: "form-row",
+                        ui::Field { label: "Theme",
+                            ui::SelectInput {
+                                value: (if prefs.theme() { "dark" } else { "light" }).to_string(),
+                                options: vec![("light".into(), "Light · Paper".into()), ("dark".into(), "Dark · Graphite".into())],
+                                onchange: move |value| {
+                                    let mut theme = prefs.theme;
+                                    theme.set(value == "dark");
+                                },
+                            }
+                        }
+                        ui::Field { label: "Density",
+                            ui::SelectInput {
+                                value: (if prefs.dense() { "compact" } else { "comfortable" }).to_string(),
+                                options: vec![("comfortable".into(), "Comfortable".into()), ("compact".into(), "Compact".into())],
+                                onchange: move |value| {
+                                    let mut dense = prefs.dense;
+                                    dense.set(value == "compact");
+                                },
+                            }
+                        }
+                    }
+                }
+                div { class: "card span-6",
+                    div { class: "card-header", h3 { class: "card-title", "Change password" } }
+                    div { class: "stack",
+                        ui::Field { label: "Current password",
+                            ui::TextInput { value: "{old_password}", kind: "password", oninput: move |v| old_password.set(v) }
+                        }
+                        ui::Field { label: "New password", hint: Some("At least 10 characters".into()),
+                            ui::TextInput { value: "{new_password}", kind: "password", oninput: move |v| new_password.set(v) }
+                        }
+                        div { ui::Button { variant: ui::ButtonVariant::Primary, onclick: change, "Update password" } }
+                    }
+                }
+                div { class: "card span-12",
+                    div { class: "card-header", h3 { class: "card-title", "Active sessions" } }
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr { th { "Session" } th { "Kind" } th { "Expires" } th { "" } } }
+                            tbody {
+                                for session in sessions() {
+                                    tr { key: "{session.id}",
+                                        td { class: "mono small", "{session.id}" }
+                                        td { span { class: "badge", "{session.kind}" } }
+                                        td { class: "xs muted", "{session.expires_at}" }
+                                        td { class: "right",
+                                            ui::Button { small: true, onclick: {
+                                                let id = session.id.clone();
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    spawn(async move {
+                                                        let _ = api::revoke_session(id).await;
+                                                        revision += 1;
+                                                    });
+                                                }
+                                            }, "Revoke" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Not found
+// ---------------------------------------------------------------------------
+
+#[component]
+fn NotFound(segments: Vec<String>) -> Element {
+    rsx! {
+        div { class: "page",
+            ui::EmptyState {
+                title: "Page not found".to_string(),
+                body: Some(format!("/{} does not exist.", segments.join("/"))),
+                action: Some(rsx! { Link { to: Route::Dashboard {}, class: "btn btn-primary", "Go to dashboard" } }),
+            }
+        }
     }
 }

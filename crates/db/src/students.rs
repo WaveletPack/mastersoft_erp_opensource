@@ -183,16 +183,17 @@ pub async fn create_student(
     input: &NewStudent<'_>,
 ) -> DbResult<Uuid> {
     if input.full_name.trim().is_empty() {
-        return Err(DbError::Domain(campus_domain::DomainError::field_validation(
-            "full_name",
-            "name is required",
-        )));
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation("full_name", "name is required"),
+        ));
     }
     if input.admission_number.trim().is_empty() {
-        return Err(DbError::Domain(campus_domain::DomainError::field_validation(
-            "admission_number",
-            "admission number is required",
-        )));
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation(
+                "admission_number",
+                "admission number is required",
+            ),
+        ));
     }
     let row: (Uuid,) = sqlx::query_as(
         r#"INSERT INTO students
@@ -347,7 +348,10 @@ pub async fn list_documents(
 }
 
 /// Headcount grouped by status for the dashboard.
-pub async fn count_by_status(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<(String, i64)>> {
+pub async fn count_by_status(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+) -> DbResult<Vec<(String, i64)>> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
         "SELECT status, count(*)::bigint FROM students
          WHERE institution_id = $1 AND deleted_at IS NULL GROUP BY status ORDER BY status",

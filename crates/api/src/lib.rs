@@ -12,8 +12,7 @@ pub mod server;
 
 pub mod server_fns;
 
-pub use dto::{ListResponse, SessionUser};
+pub use dto::*;
 pub use error::ApiError;
 
-#[cfg(feature = "server")]
-pub use server_fns::*;
+pub use server_fns::{auth::*, data::*};

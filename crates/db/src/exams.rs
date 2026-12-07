@@ -20,7 +20,7 @@ pub struct EventRow {
 pub async fn list_events(
     conn: &mut PgConnection,
     tenant: Uuid,
-    term_id: Option<Uuid>,
+    _term_id: Option<Uuid>,
     limit: i64,
 ) -> DbResult<Vec<EventRow>> {
     sqlx::query_as::<_, EventRow>(
@@ -95,10 +95,12 @@ pub async fn save_marks(
         if let Some(value) = obtained
             && (*value < 0.0 || *value > f64::from(max_marks))
         {
-            return Err(DbError::Domain(campus_domain::DomainError::field_validation(
-                "obtained",
-                "marks must be between 0 and the maximum",
-            )));
+            return Err(DbError::Domain(
+                campus_domain::DomainError::field_validation(
+                    "obtained",
+                    "marks must be between 0 and the maximum",
+                ),
+            ));
         }
         let result = sqlx::query(
             r#"INSERT INTO marks (institution_id, exam_event_id, student_id, component, obtained, max_marks, entered_by)

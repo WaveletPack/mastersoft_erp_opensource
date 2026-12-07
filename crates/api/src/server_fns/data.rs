@@ -1,0 +1,359 @@
+//! Core data server functions: dashboard, students, master data, fees,
+//! attendance, examinations, notifications and audit.
+
+use dioxus::prelude::*;
+
+use crate::dto::*;
+use crate::server_fns::api_err;
+
+// ------------------------------------------------------------------ helpers
+
+#[cfg(feature = "server")]
+pub(crate) async fn tenant_tx(
+    context: &crate::server::auth::AuthContext,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ServerFnError> {
+    use crate::server::state;
+    let app = state::state().await?;
+    app.db
+        .begin_tenant(context.institution.id)
+        .await
+        .map_err(api_err)
+}
+
+#[cfg(feature = "server")]
+fn parse_id(value: &str) -> Result<uuid::Uuid, ServerFnError> {
+    uuid::Uuid::parse_str(value).map_err(|_| ServerFnError::new("invalid identifier"))
+}
+
+#[cfg(feature = "server")]
+fn parse_opt_id(value: Option<String>) -> Result<Option<uuid::Uuid>, ServerFnError> {
+    value.as_deref().map(parse_id).transpose()
+}
+
+// ---------------------------------------------------------------- dashboard
+
+#[server]
+pub async fn dashboard_summary() -> Result<DashboardSummary, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Dashboard, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let data = campus_db::dashboard::summary(&mut tx, context.institution.id, context.user.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(DashboardSummary {
+        students_total: data.students_total,
+        students_active: data.students_active,
+        staff_total: data.staff_total,
+        admissions_open: data.admissions_open,
+        fee_billed_minor: data.fee_billed_minor,
+        fee_collected_minor: data.fee_collected_minor,
+        fee_outstanding_minor: data.fee_outstanding_minor,
+        overdue_invoices: data.overdue_invoices,
+        library_issued: data.library_issued,
+        open_tickets: data.open_tickets,
+        unread_notifications: data.unread_notifications,
+        upcoming_exams: data.upcoming_exams,
+        attendance_today_bp: data.attendance_today_bp,
+        collection_trend: data
+            .fee_trend
+            .into_iter()
+            .map(|(label, value)| TrendPoint { label, value })
+            .collect(),
+        admission_funnel: data
+            .admission_funnel
+            .into_iter()
+            .map(|(stage, count)| FunnelStage { stage, count })
+            .collect(),
+        attendance_heatmap: data
+            .attendance_heatmap
+            .into_iter()
+            .map(|(date, value)| HeatmapCell {
+                date: date.format("%d %b").to_string(),
+                value: value.unwrap_or(0),
+            })
+            .collect(),
+        recent_activity: Vec::new(),
+    })
+}
+
+// ----------------------------------------------------------------- students
+
+#[server]
+pub async fn students_list(
+    query: StudentQuery,
+) -> Result<ListResponse<StudentListItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let filter = campus_db::students::StudentFilter {
+        query: query.query,
+        status: query.status,
+        program_id: parse_opt_id(query.program_id)?,
+        section_id: parse_opt_id(query.section_id)?,
+        batch_id: parse_opt_id(query.batch_id)?,
+    };
+    let limit = query.limit.unwrap_or(50);
+    let offset = query.offset.unwrap_or(0);
+    let mut tx = tenant_tx(&context).await?;
+    let (rows, total) = campus_db::students::list_students(
+        &mut tx,
+        context.institution.id,
+        &filter,
+        limit,
+        offset,
+        true,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(ListResponse::new(
+        rows.into_iter()
+            .map(|r| StudentListItem {
+                id: r.id.to_string(),
+                admission_number: r.admission_number,
+                roll_number: r.roll_number,
+                full_name: r.full_name,
+                email: r.email,
+                phone: r.phone,
+                status: r.status,
+                program_name: r.program_name,
+                section_name: r.section_name,
+                batch_name: r.batch_name,
+                category: r.category,
+                admitted_on: r.admitted_on,
+            })
+            .collect(),
+        None,
+        total,
+    ))
+}
+
+#[server]
+pub async fn student_get(id: String) -> Result<Option<StudentDetail>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let student_id = parse_id(&id)?;
+    let mut tx = tenant_tx(&context).await?;
+    let detail = campus_db::students::get_student(&mut tx, context.institution.id, student_id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(detail.map(|s| StudentDetail {
+        id: s.id.to_string(),
+        admission_number: s.admission_number,
+        roll_number: s.roll_number,
+        full_name: s.full_name,
+        email: s.email,
+        phone: s.phone,
+        date_of_birth: s.date_of_birth,
+        gender: s.gender,
+        category: s.category,
+        status: s.status,
+        admitted_on: s.admitted_on,
+        program_id: s.program_id.map(|id| id.to_string()),
+        program_name: s.program_name,
+        batch_name: s.batch_name,
+        section_name: s.section_name,
+        guardian_name: s.guardian_name,
+        guardian_phone: s.guardian_phone,
+        address: s.address,
+        photo_url: s.photo_url,
+    }))
+}
+
+#[server]
+pub async fn student_create(input: NewStudentInput) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Create)).await?;
+    if input.full_name.trim().is_empty() {
+        return Err(ServerFnError::new("full name is required"));
+    }
+    let dob = input.date_of_birth;
+    let mut tx = tenant_tx(&context).await?;
+    let id = campus_db::students::create_student(
+        &mut tx,
+        context.institution.id,
+        &campus_db::students::NewStudent {
+            full_name: &input.full_name,
+            admission_number: &input.admission_number,
+            roll_number: input.roll_number.as_deref(),
+            email: input.email.as_deref(),
+            phone: input.phone.as_deref(),
+            date_of_birth: dob,
+            gender: input.gender.as_deref(),
+            category: input.category.as_deref().unwrap_or("general"),
+            program_id: parse_opt_id(input.program_id)?,
+            batch_id: parse_opt_id(input.batch_id)?,
+            section_id: parse_opt_id(input.section_id)?,
+            admitted_on: chrono::Utc::now().date_naive(),
+            guardian_name: input.guardian_name.as_deref().unwrap_or(""),
+            guardian_phone: input.guardian_phone.as_deref().unwrap_or(""),
+        },
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn student_change_status(
+    id: String,
+    status: String,
+    reason: String,
+) -> Result<(), ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Update)).await?;
+    let student_id = parse_id(&id)?;
+    let mut tx = tenant_tx(&context).await?;
+    campus_db::students::update_student_status(
+        &mut tx,
+        context.institution.id,
+        student_id,
+        &status,
+        &reason,
+        chrono::Utc::now().date_naive(),
+        Some(context.user.id),
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "status_change",
+        "student",
+        Some(&student_id.to_string()),
+        None,
+        Some(&serde_json::json!({ "status": status, "reason": reason })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(())
+}
+
+#[server]
+pub async fn student_lookup(query: Option<String>) -> Result<Vec<LookupOption>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows =
+        campus_db::students::student_lookup(&mut tx, context.institution.id, query.as_deref(), 50)
+            .await
+            .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| LookupOption {
+            id: r.id.to_string(),
+            label: r.label,
+        })
+        .collect())
+}
+
+// -------------------------------------------------------------- master data
+
+#[server]
+pub async fn master_programs() -> Result<Vec<LookupOption>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Academic, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows = campus_db::academic::program_lookup(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| LookupOption {
+            id: r.id.to_string(),
+            label: r.label,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn master_sections() -> Result<Vec<LookupOption>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Academic, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows = campus_db::academic::section_lookup(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| LookupOption {
+            id: r.id.to_string(),
+            label: r.label,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn master_subjects() -> Result<Vec<LookupOption>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Academic, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows = campus_db::academic::subject_lookup(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| LookupOption {
+            id: r.id.to_string(),
+            label: r.label,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn master_terms() -> Result<Vec<LookupOption>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Academic, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows = campus_db::academic::list_terms(&mut tx, context.institution.id, None)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| LookupOption {
+            id: r.id.to_string(),
+            label: format!("{} · {}", r.name, r.starts_on),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn master_academic_years() -> Result<Vec<LookupOption>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Academic, Action::View)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows = campus_db::academic::list_academic_years(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| LookupOption {
+            id: r.id.to_string(),
+            label: r.label,
+        })
+        .collect())
+}

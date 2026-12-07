@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 default = ["server"]
-server = ["app/server", "dioxus/server"]
+server = ["app/server", "api/server", "dioxus/server"]
 web = ["app/web", "dioxus/web"]
 
 [[bin]]
@@ -15,5 +15,7 @@ name = "campusrs"
 path = "src/main.rs"
 
 [dependencies]
+api = { package = "campus-api", path = "../../crates/api", default-features = false }
+anyhow = { workspace = true }
 app = { package = "campus-app", path = "../../crates/app", default-features = false }
 dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks", "launch", "fullstack", "router"] }

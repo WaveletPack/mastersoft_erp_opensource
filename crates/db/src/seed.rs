@@ -14,8 +14,7 @@ use crate::error::DbResult;
 pub const DEMO_SLUG: &str = "campusrs-demo";
 pub const DEMO_PASSWORD: &str = "Campus@123";
 pub const DEMO_EMAIL_DOMAIN: &str = "demo.campusrs.test";
-pub const DEMO_INSTITUTION_ID: Uuid =
-    Uuid::from_u128(0xaaaa_aaaa_0000_4000_8000_0000_0000_0001);
+pub const DEMO_INSTITUTION_ID: Uuid = Uuid::from_u128(0xaaaa_aaaa_0000_4000_8000_0000_0000_0001);
 
 const DEMO_SQL: &str = include_str!("../../../seed/demo.sql");
 
@@ -28,11 +27,10 @@ pub struct SeedSummary {
 
 /// Creates the demo institution when absent. Safe to call on every startup.
 pub async fn ensure_demo_data(conn: &mut PgConnection) -> DbResult<SeedSummary> {
-    let existing: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM institutions WHERE slug = $1")
-            .bind(DEMO_SLUG)
-            .fetch_optional(&mut *conn)
-            .await?;
+    let existing: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM institutions WHERE slug = $1")
+        .bind(DEMO_SLUG)
+        .fetch_optional(&mut *conn)
+        .await?;
     let institution_id = match existing {
         Some((id,)) => id,
         None => {

@@ -128,10 +128,12 @@ pub async fn save_records(
 ) -> DbResult<u64> {
     for (_, mark) in records {
         if !MARKS.contains(&mark.as_str()) {
-            return Err(DbError::Domain(campus_domain::DomainError::field_validation(
-                "mark",
-                "must be present, absent, late or excused",
-            )));
+            return Err(DbError::Domain(
+                campus_domain::DomainError::field_validation(
+                    "mark",
+                    "must be present, absent, late or excused",
+                ),
+            ));
         }
     }
     let mut written = 0u64;

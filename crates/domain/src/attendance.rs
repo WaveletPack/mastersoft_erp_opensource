@@ -105,7 +105,9 @@ impl LeaveBalance {
 }
 
 /// Buckets records by month for a heatmap (`YYYY-MM` -> attendance bp).
-pub fn monthly_heatmap(records: &[AttendanceRecord]) -> std::collections::BTreeMap<String, BasisPoints> {
+pub fn monthly_heatmap(
+    records: &[AttendanceRecord],
+) -> std::collections::BTreeMap<String, BasisPoints> {
     use std::collections::BTreeMap;
     let mut buckets: BTreeMap<String, Vec<AttendanceRecord>> = BTreeMap::new();
     for record in records {
@@ -150,8 +152,14 @@ mod tests {
 
     #[test]
     fn shortage_threshold() {
-        assert!(is_shortage(BasisPoints::new(7_400), BasisPoints::new(7_500)));
-        assert!(!is_shortage(BasisPoints::new(7_500), BasisPoints::new(7_500)));
+        assert!(is_shortage(
+            BasisPoints::new(7_400),
+            BasisPoints::new(7_500)
+        ));
+        assert!(!is_shortage(
+            BasisPoints::new(7_500),
+            BasisPoints::new(7_500)
+        ));
     }
 
     #[test]
@@ -168,7 +176,10 @@ mod tests {
 
     #[test]
     fn leave_balance_is_enforced() {
-        let mut balance = LeaveBalance { entitled: 5, used: 2 };
+        let mut balance = LeaveBalance {
+            entitled: 5,
+            used: 2,
+        };
         assert_eq!(balance.available(), 3);
         assert!(balance.can_apply(3));
         assert!(!balance.can_apply(4));
@@ -180,7 +191,10 @@ mod tests {
     fn monthly_heatmap_buckets() {
         use AttendanceMark::*;
         let mut r = records(&[Present, Absent]);
-        r.push(AttendanceRecord { date: date(2026, 2, 1), mark: Present });
+        r.push(AttendanceRecord {
+            date: date(2026, 2, 1),
+            mark: Present,
+        });
         let map = monthly_heatmap(&r);
         assert_eq!(map["2026-01"], BasisPoints::new(5_000));
         assert_eq!(map["2026-02"], BasisPoints::new(10_000));

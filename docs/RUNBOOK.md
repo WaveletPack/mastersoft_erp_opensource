@@ -1,0 +1,102 @@
+# Runbook
+
+## Environment
+
+| Variable | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | yes | – | `postgres://campus:campus@127.0.0.1:5433/campus` |
+| `CAMPUS_ENV` | no | development | `production` enables secure defaults |
+| `CAMPUS_ENCRYPTION_KEY` | in production | dev key | base64 of 32 random bytes |
+| `CAMPUS_COOKIE_SECURE` | no | prod: true | `true` behind HTTPS |
+| `CAMPUS_SESSION_HOURS` | no | 12 | Session lifetime |
+| `CAMPUS_REMEMBER_DAYS` | no | 30 | Remember-me lifetime |
+| `CAMPUS_MAX_LOGIN_ATTEMPTS` | no | 8 | Per window |
+| `CAMPUS_SEED_DEMO` | no | dev: true | Seeds the demo institution when absent |
+| `CAMPUS_ALLOWED_ORIGIN` | no | – | Extra allowed origin for cookie calls |
+| `IP` / `PORT` | no | 127.0.0.1:8080 | Listen address |
+
+Generate a key: `head -c 32 /dev/urandom | base64`.
+
+## Local start
+
+```bash
+docker compose up -d postgres
+export DATABASE_URL=postgres://campus:campus@127.0.0.1:5433/campus
+sqlx migrate run --source migrations
+cargo run -p campus-db --example seed_demo
+cargo run -p campus-web --features server
+```
+
+The server also migrates and seeds automatically on start when
+`CAMPUS_SEED_DEMO` is enabled.
+
+## Production-ish start
+
+```bash
+docker compose up -d --build
+```
+
+Compose runs Postgres and the app. For a real deployment set a real
+`CAMPUS_ENCRYPTION_KEY`, `CAMPUS_COOKIE_SECURE=true` behind TLS, and disable
+demo seeding.
+
+### Database role
+
+RLS only protects when the app connects as a non-owner role:
+
+```sql
+CREATE ROLE campus_app LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
+GRANT CONNECT ON DATABASE campus TO campus_app;
+GRANT USAGE ON SCHEMA public TO campus_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO campus_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO campus_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO campus_app;
+```
+
+Migrations/seed run as the owner; the app uses `campus_app` in `DATABASE_URL`.
+
+## Health and observability
+
+- `GET /health` → `ok` or `unavailable` (database ping).
+- `GET /metrics` → Prometheus text (`campusrs_up`, `campusrs_db_up`).
+- Structured `tracing` logs on stdout.
+
+## Demo credentials
+
+Password `Campus@123` for `admin`, `registrar`, `accountant`, `exam`, `hod`,
+`faculty`, `librarian`, `warden`, `transport`, `hr`, `student`, `parent`,
+`applicant` at `@demo.campusrs.test`.
+
+## Backup and restore
+
+```bash
+# backup
+docker exec campusrs-postgres pg_dump -U campus -Fc campus > campus-$(date +%F).dump
+# restore into an empty database
+docker exec -i campusrs-postgres pg_restore -U campus -d campus --clean --if-exists < campus-2026-12-07.dump
+```
+
+Uploaded documents live on the file store, not in the database; back them up
+too. Soft-deleted records are retained for the institution's retention period
+and purged by a maintenance job.
+
+## Common issues
+
+- **`Couldn't read public directory at target/debug/public`**: Dioxus expects a
+  static assets directory when running the server binary directly. Create it
+  (`mkdir -p target/debug/public`) or use `dx serve`.
+- **`migration N was previously applied but has been modified`**: never edit an
+  applied migration. Restore it, or reset a dev database with
+  `sqlx database drop -y && sqlx database create && sqlx migrate run`.
+- **Empty lists**: ensure the connection runs with `app.tenant_id` set (tenant
+  transaction) and the seed rows exist.
+- **Login fails for demo users**: the demo users are only created when the
+  institution is absent; re-create the database to re-seed.
+
+## Key rotation
+
+Sensitive fields are encrypted with `CAMPUS_ENCRYPTION_KEY`. Rotate by
+decrypting with the old key and re-encrypting with the new one in one
+maintenance script, then deploy the new key. Never rotate without
+re-encrypting first.

@@ -7,9 +7,13 @@ use crate::dto::{LoginRequest, SessionListEntry, SessionUser};
 /// Signs in with email, password and (when enabled) a TOTP code.
 #[server]
 pub async fn login(request: LoginRequest) -> Result<SessionUser, ServerFnError> {
-    crate::server::auth::login(&request.email, &request.password, request.totp_code.as_deref())
-        .await
-        .map_err(Into::into)
+    crate::server::auth::login(
+        &request.email,
+        &request.password,
+        request.totp_code.as_deref(),
+    )
+    .await
+    .map_err(Into::into)
 }
 
 /// Returns the current session, or `None` when signed out.
@@ -43,8 +47,8 @@ pub async fn my_sessions() -> Result<Vec<SessionListEntry>, ServerFnError> {
 
 #[server]
 pub async fn revoke_session(session_id: String) -> Result<bool, ServerFnError> {
-    let id = uuid::Uuid::parse_str(&session_id)
-        .map_err(|_| ServerFnError::new("invalid session id"))?;
+    let id =
+        uuid::Uuid::parse_str(&session_id).map_err(|_| ServerFnError::new("invalid session id"))?;
     crate::server::auth::revoke_session(id)
         .await
         .map_err(Into::into)

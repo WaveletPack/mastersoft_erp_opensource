@@ -27,15 +27,30 @@ impl AppState {
     pub async fn get() -> Result<&'static AppState, ApiError> {
         STATE
             .get_or_try_init(|| async {
-                let url = std::env::var("DATABASE_URL").map_err(|_| {
-                    ApiError::Internal("DATABASE_URL is not configured".into())
-                })?;
+                let url = std::env::var("DATABASE_URL")
+                    .map_err(|_| ApiError::Internal("DATABASE_URL is not configured".into()))?;
                 let db = Db::connect(&url, 20)
                     .await
                     .map_err(|e| ApiError::Internal(format!("database connection failed: {e}")))?;
                 Ok(AppState::new(db, Config::from_env()))
             })
             .await
+    }
+
+    /// Runs migrations and (when enabled) the idempotent demo seed. Called by
+    /// the server entrypoint.
+    pub async fn bootstrap(&self) -> Result<(), ApiError> {
+        self.db
+            .migrate()
+            .await
+            .map_err(|e| ApiError::Internal(format!("migration failed: {e}")))?;
+        if self.config.seed_demo {
+            let mut conn = self.db.pool().acquire().await?;
+            campus_db::seed::ensure_demo_data(&mut conn)
+                .await
+                .map_err(|e| ApiError::Internal(format!("demo seed failed: {e}")))?;
+        }
+        Ok(())
     }
 
     /// Injects state for tests. Only the first call in a process wins.

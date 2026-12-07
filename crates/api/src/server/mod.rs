@@ -1,10 +1,13 @@
 //! Server-side runtime services for CampusRS.
 
 pub mod auth;
+pub mod bootstrap;
 pub mod config;
 pub mod crypto;
+pub mod request;
 pub mod state;
 pub mod totp;
 
+pub use bootstrap::bootstrap;
 pub use config::Config;
 pub use state::{AppState, init_state, state};

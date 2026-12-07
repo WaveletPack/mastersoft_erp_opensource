@@ -11,6 +11,8 @@ pub struct Config {
     /// Optional origin allowed for cookie-authenticated requests.
     pub allowed_origin: Option<String>,
     pub environment: String,
+    /// Seeds the demo institution on first run (development default).
+    pub seed_demo: bool,
     /// 32-byte key (base64) for AES-GCM encryption of sensitive fields.
     pub encryption_key: Vec<u8>,
 }
@@ -29,14 +31,18 @@ impl Config {
             .filter(|k| k.len() == 32)
             .unwrap_or_else(|| {
                 if production {
-                    panic!("CAMPUS_ENCRYPTION_KEY must be a base64-encoded 32-byte key in production");
+                    panic!(
+                        "CAMPUS_ENCRYPTION_KEY must be a base64-encoded 32-byte key in production"
+                    );
                 }
                 // Development-only deterministic key. Never used in production.
                 b"campusrs-dev-key-32-bytes-long!!".to_vec()
             });
         Self {
             cookie_secure: production
-                || std::env::var("CAMPUS_COOKIE_SECURE").map(|v| v == "true").unwrap_or(false),
+                || std::env::var("CAMPUS_COOKIE_SECURE")
+                    .map(|v| v == "true")
+                    .unwrap_or(false),
             session_hours: std::env::var("CAMPUS_SESSION_HOURS")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -51,7 +57,14 @@ impl Config {
                 .unwrap_or(8),
             login_window_minutes: 15,
             allowed_origin: std::env::var("CAMPUS_ALLOWED_ORIGIN").ok(),
-            environment: if production { "production".into() } else { "development".into() },
+            environment: if production {
+                "production".into()
+            } else {
+                "development".into()
+            },
+            seed_demo: std::env::var("CAMPUS_SEED_DEMO")
+                .map(|v| v != "0")
+                .unwrap_or(!production),
             encryption_key,
         }
     }
@@ -67,6 +80,7 @@ impl Default for Config {
             login_window_minutes: 15,
             allowed_origin: None,
             environment: "development".into(),
+            seed_demo: true,
             encryption_key: b"campusrs-dev-key-32-bytes-long!!".to_vec(),
         }
     }

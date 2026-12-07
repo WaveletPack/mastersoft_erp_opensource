@@ -47,7 +47,10 @@ pub struct SessionWithUser {
     pub impersonated_by: Option<Uuid>,
 }
 
-pub async fn find_user_by_email(conn: &mut PgConnection, email: &str) -> DbResult<Option<UserAccount>> {
+pub async fn find_user_by_email(
+    conn: &mut PgConnection,
+    email: &str,
+) -> DbResult<Option<UserAccount>> {
     sqlx::query_as::<_, UserAccount>(
         r#"SELECT id, institution_id, email, display_name, password_hash, is_super_admin,
                   status, must_change_password, totp_enabled, totp_secret_encrypted, locked_until
@@ -207,7 +210,11 @@ pub async fn touch_session(conn: &mut PgConnection, session_id: Uuid) -> DbResul
     Ok(())
 }
 
-pub async fn revoke_session(conn: &mut PgConnection, user_id: Uuid, session_id: Uuid) -> DbResult<bool> {
+pub async fn revoke_session(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    session_id: Uuid,
+) -> DbResult<bool> {
     let result = sqlx::query(
         "UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
     )

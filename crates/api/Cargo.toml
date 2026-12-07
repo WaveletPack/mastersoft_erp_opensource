@@ -22,12 +22,7 @@ server = [
     "dep:base64",
     "dep:aes-gcm",
     "dep:async-trait",
-    "dep:chrono",
-    "dep:uuid",
     "dep:tracing",
-    "dep:rust_xlsxwriter",
-    "dep:calamine",
-    "dep:csv",
 ]
 web = ["dioxus/web"]
 
@@ -51,12 +46,9 @@ data-encoding = { version = "2", optional = true }
 base64 = { version = "0.22", optional = true }
 aes-gcm = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
-chrono = { workspace = true, optional = true }
-uuid = { workspace = true, optional = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
 tracing = { workspace = true, optional = true }
-rust_xlsxwriter = { workspace = true, optional = true }
-calamine = { workspace = true, optional = true }
-csv = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

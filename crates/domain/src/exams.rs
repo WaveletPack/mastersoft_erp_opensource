@@ -60,9 +60,9 @@ pub fn aggregate_components(components: &[ExamComponent]) -> DomainResult<BasisP
     }
     let mut total: i128 = 0;
     for component in components {
-        let obtained = component
-            .obtained
-            .ok_or_else(|| DomainError::validation(format!("marks missing for {}", component.name)))?;
+        let obtained = component.obtained.ok_or_else(|| {
+            DomainError::validation(format!("marks missing for {}", component.name))
+        })?;
         if obtained > component.max_marks {
             return Err(DomainError::field_validation(
                 &component.name,
@@ -79,7 +79,9 @@ pub fn aggregate_components(components: &[ExamComponent]) -> DomainResult<BasisP
             .checked_mul(i128::from(component.weight.get()))
             .and_then(|v| v.checked_div(i128::from(component.max_marks)))
             .ok_or(DomainError::Overflow)?;
-        total = total.checked_add(contribution).ok_or(DomainError::Overflow)?;
+        total = total
+            .checked_add(contribution)
+            .ok_or(DomainError::Overflow)?;
     }
     // Weights sum to 100%, so the weighted sum is already in basis points.
     i32::try_from(total)
@@ -138,9 +140,11 @@ impl GradingScale {
     /// Creates a scale, validating full coverage and descending order.
     pub fn new(name: impl Into<String>, mut bands: Vec<GradeBand>) -> DomainResult<Self> {
         if bands.is_empty() {
-            return Err(DomainError::validation("grading scale needs at least one band"));
+            return Err(DomainError::validation(
+                "grading scale needs at least one band",
+            ));
         }
-        bands.sort_by(|a, b| b.min_percentage.cmp(&a.min_percentage));
+        bands.sort_by_key(|b| std::cmp::Reverse(b.min_percentage));
         if bands[0].min_percentage.get() > 10_000 {
             return Err(DomainError::validation("grade minimum exceeds 100%"));
         }
@@ -295,12 +299,12 @@ pub fn can_publish(
             "only approved results can be published",
         ));
     }
-    if let Some(until) = embargo_until {
-        if now < until {
-            return Err(DomainError::conflict(
-                "result is under embargo and cannot be published yet",
-            ));
-        }
+    if let Some(until) = embargo_until
+        && now < until
+    {
+        return Err(DomainError::conflict(
+            "result is under embargo and cannot be published yet",
+        ));
     }
     Ok(())
 }
@@ -355,7 +359,10 @@ mod tests {
     #[test]
     fn aggregation_weights_components() {
         // 24/30 = 80% * 25% + 56/70 = 80% * 75% = 80% overall
-        assert_eq!(aggregate_components(&components()).unwrap(), BasisPoints::new(8_000));
+        assert_eq!(
+            aggregate_components(&components()).unwrap(),
+            BasisPoints::new(8_000)
+        );
     }
 
     #[test]
@@ -376,10 +383,23 @@ mod tests {
 
     #[test]
     fn moderation_is_clamped() {
-        assert_eq!(moderate(38, 100, Moderation::Grace { marks: 5 }).unwrap(), 43);
-        assert_eq!(moderate(98, 100, Moderation::Grace { marks: 5 }).unwrap(), 100);
         assert_eq!(
-            moderate(60, 100, Moderation::Scale { factor: BasisPoints::new(15_000) }).unwrap(),
+            moderate(38, 100, Moderation::Grace { marks: 5 }).unwrap(),
+            43
+        );
+        assert_eq!(
+            moderate(98, 100, Moderation::Grace { marks: 5 }).unwrap(),
+            100
+        );
+        assert_eq!(
+            moderate(
+                60,
+                100,
+                Moderation::Scale {
+                    factor: BasisPoints::new(15_000)
+                }
+            )
+            .unwrap(),
             90
         );
         assert!(moderate(101, 100, Moderation::None).is_err());
@@ -389,7 +409,10 @@ mod tests {
     fn grading_scale_bands() {
         let scale = GradingScale::cbcs_10_point();
         assert_eq!(scale.grade_for(BasisPoints::new(9_500)).unwrap().grade, "O");
-        assert_eq!(scale.grade_for(BasisPoints::new(8_500)).unwrap().grade, "A+");
+        assert_eq!(
+            scale.grade_for(BasisPoints::new(8_500)).unwrap().grade,
+            "A+"
+        );
         assert_eq!(scale.grade_for(BasisPoints::new(3_500)).unwrap().grade, "P");
         assert_eq!(scale.grade_for(BasisPoints::new(3_499)).unwrap().grade, "F");
         assert!(scale.is_pass(BasisPoints::new(4_000)));
@@ -413,9 +436,24 @@ mod tests {
     #[test]
     fn gpa_math() {
         let results = vec![
-            CourseResult { course_code: "CS101".into(), credits: 4, grade_points: 9, passed: true },
-            CourseResult { course_code: "CS102".into(), credits: 3, grade_points: 8, passed: true },
-            CourseResult { course_code: "CS103".into(), credits: 3, grade_points: 0, passed: false },
+            CourseResult {
+                course_code: "CS101".into(),
+                credits: 4,
+                grade_points: 9,
+                passed: true,
+            },
+            CourseResult {
+                course_code: "CS102".into(),
+                credits: 3,
+                grade_points: 8,
+                passed: true,
+            },
+            CourseResult {
+                course_code: "CS103".into(),
+                credits: 3,
+                grade_points: 0,
+                passed: false,
+            },
         ];
         // (4*9 + 3*8) / 7 = 60/7 = 8.571 -> 857 (hundredths)
         assert_eq!(sgpa(&results), Some(857));
@@ -437,10 +475,20 @@ mod tests {
         let now = Utc::now();
         assert!(can_publish(ResultStatus::Approved, None, now).is_ok());
         assert!(
-            can_publish(ResultStatus::Approved, Some(now + chrono::Duration::hours(1)), now).is_err()
+            can_publish(
+                ResultStatus::Approved,
+                Some(now + chrono::Duration::hours(1)),
+                now
+            )
+            .is_err()
         );
         assert!(
-            can_publish(ResultStatus::Approved, Some(now - chrono::Duration::hours(1)), now).is_ok()
+            can_publish(
+                ResultStatus::Approved,
+                Some(now - chrono::Duration::hours(1)),
+                now
+            )
+            .is_ok()
         );
         assert!(can_publish(ResultStatus::Draft, None, now).is_err());
     }

@@ -4,7 +4,6 @@
 //! are gated behind the `server` feature.
 
 use campus_domain::DomainError;
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use crate::dto::ApiErrorBody;
@@ -146,10 +145,7 @@ mod tests {
         assert_eq!(ApiError::Unauthorized.status_code(), 401);
         assert_eq!(ApiError::Forbidden.code(), "forbidden");
         assert_eq!(ApiError::RateLimited.status_code(), 429);
-        assert_eq!(
-            ApiError::validation("email", "invalid").status_code(),
-            422
-        );
+        assert_eq!(ApiError::validation("email", "invalid").status_code(), 422);
     }
 
     #[test]

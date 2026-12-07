@@ -4,6 +4,9 @@
 //! transaction) and filters on it in SQL. Postgres row-level security is a
 //! second line of defence.
 
+#![allow(clippy::too_many_arguments)] // repository functions mirror SQL statements
+#![allow(clippy::type_complexity)]
+
 pub mod academic;
 pub mod attendance;
 pub mod audit;

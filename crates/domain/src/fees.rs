@@ -191,7 +191,9 @@ pub fn schedule_installments(
     specs: &[InstallmentSpec],
 ) -> Result<Vec<ScheduledInstallment>, DomainError> {
     if specs.is_empty() {
-        return Err(DomainError::validation("at least one installment is required"));
+        return Err(DomainError::validation(
+            "at least one installment is required",
+        ));
     }
     if total.is_negative() {
         return Err(DomainError::validation("cannot schedule a negative total"));
@@ -231,7 +233,11 @@ pub fn late_fine(due: NaiveDate, as_of: NaiveDate, rule: &FineRule) -> Money {
         .checked_mul_qty(u32::try_from(days).unwrap_or(u32::MAX))
         .unwrap_or_else(|| {
             // Saturate rather than wrap.
-            Money::from_minor(if rule.per_day.is_positive() { i64::MAX } else { i64::MIN })
+            Money::from_minor(if rule.per_day.is_positive() {
+                i64::MAX
+            } else {
+                i64::MIN
+            })
         });
     match rule.max {
         Some(max) if raw > max => max,
@@ -319,7 +325,9 @@ pub struct JournalEntry {
 /// Validates that a journal entry is a well-formed, balanced transaction.
 pub fn validate_journal(entry: &JournalEntry) -> Result<(), DomainError> {
     if entry.lines.len() < 2 {
-        return Err(DomainError::validation("journal entry needs at least two lines"));
+        return Err(DomainError::validation(
+            "journal entry needs at least two lines",
+        ));
     }
     let mut debits = Money::ZERO;
     let mut credits = Money::ZERO;
@@ -328,7 +336,9 @@ pub fn validate_journal(entry: &JournalEntry) -> Result<(), DomainError> {
             return Err(DomainError::validation("journal line account is required"));
         }
         if line.debit.is_negative() || line.credit.is_negative() {
-            return Err(DomainError::validation("journal amounts cannot be negative"));
+            return Err(DomainError::validation(
+                "journal amounts cannot be negative",
+            ));
         }
         if line.debit.is_positive() == line.credit.is_positive() {
             return Err(DomainError::validation(format!(
@@ -336,8 +346,12 @@ pub fn validate_journal(entry: &JournalEntry) -> Result<(), DomainError> {
                 line.account
             )));
         }
-        debits = debits.checked_add(line.debit).ok_or(DomainError::Overflow)?;
-        credits = credits.checked_add(line.credit).ok_or(DomainError::Overflow)?;
+        debits = debits
+            .checked_add(line.debit)
+            .ok_or(DomainError::Overflow)?;
+        credits = credits
+            .checked_add(line.credit)
+            .ok_or(DomainError::Overflow)?;
     }
     if debits != credits {
         return Err(DomainError::validation(format!(
@@ -365,14 +379,22 @@ impl AccountBalance {
 }
 
 /// Aggregates balanced entries into account balances (a trial balance).
-pub fn trial_balance(entries: &[JournalEntry]) -> Result<BTreeMap<String, AccountBalance>, DomainError> {
+pub fn trial_balance(
+    entries: &[JournalEntry],
+) -> Result<BTreeMap<String, AccountBalance>, DomainError> {
     let mut balances: BTreeMap<String, AccountBalance> = BTreeMap::new();
     for entry in entries {
         validate_journal(entry)?;
         for line in &entry.lines {
             let balance = balances.entry(line.account.clone()).or_default();
-            balance.debit = balance.debit.checked_add(line.debit).ok_or(DomainError::Overflow)?;
-            balance.credit = balance.credit.checked_add(line.credit).ok_or(DomainError::Overflow)?;
+            balance.debit = balance
+                .debit
+                .checked_add(line.debit)
+                .ok_or(DomainError::Overflow)?;
+            balance.credit = balance
+                .credit
+                .checked_add(line.credit)
+                .ok_or(DomainError::Overflow)?;
         }
     }
     Ok(balances)
@@ -383,13 +405,18 @@ pub fn trial_balance_is_balanced(balances: &BTreeMap<String, AccountBalance>) ->
     let mut debit = Money::ZERO;
     let mut credit = Money::ZERO;
     for b in balances.values() {
-        debit = debit.checked_add(b.debit).unwrap_or(Money::from_minor(i64::MAX));
-        credit = credit.checked_add(b.credit).unwrap_or(Money::from_minor(i64::MAX));
+        debit = debit
+            .checked_add(b.debit)
+            .unwrap_or(Money::from_minor(i64::MAX));
+        credit = credit
+            .checked_add(b.credit)
+            .unwrap_or(Money::from_minor(i64::MAX));
     }
     debit == credit
 }
 
 #[cfg(test)]
+#[allow(clippy::inconsistent_digit_grouping)]
 mod tests {
     use super::*;
 
@@ -402,7 +429,8 @@ mod tests {
             name: "B.Tech CSE Year 1".into(),
             components: vec![
                 FeeComponent::new("Tuition", Money::from_minor(100_000_00)),
-                FeeComponent::new("Lab", Money::from_minor(20_000_00)).taxed(BasisPoints::new(1800)),
+                FeeComponent::new("Lab", Money::from_minor(20_000_00))
+                    .taxed(BasisPoints::new(1800)),
             ],
         }
     }
@@ -447,12 +475,27 @@ mod tests {
     #[test]
     fn installments_preserve_total() {
         let specs = vec![
-            InstallmentSpec { label: "Term 1".into(), due_date: date(2026, 7, 1), weight: 40 },
-            InstallmentSpec { label: "Term 2".into(), due_date: date(2026, 11, 1), weight: 30 },
-            InstallmentSpec { label: "Term 3".into(), due_date: date(2027, 2, 1), weight: 30 },
+            InstallmentSpec {
+                label: "Term 1".into(),
+                due_date: date(2026, 7, 1),
+                weight: 40,
+            },
+            InstallmentSpec {
+                label: "Term 2".into(),
+                due_date: date(2026, 11, 1),
+                weight: 30,
+            },
+            InstallmentSpec {
+                label: "Term 3".into(),
+                due_date: date(2027, 2, 1),
+                weight: 30,
+            },
         ];
         let plan = schedule_installments(Money::from_minor(100_001), &specs).unwrap();
-        assert_eq!(Money::checked_sum(plan.iter().map(|p| p.amount)), Some(Money::from_minor(100_001)));
+        assert_eq!(
+            Money::checked_sum(plan.iter().map(|p| p.amount)),
+            Some(Money::from_minor(100_001))
+        );
         assert_eq!(plan[0].amount, Money::from_minor(40_001));
         assert!(schedule_installments(Money::ZERO, &[]).is_err());
     }
@@ -464,20 +507,46 @@ mod tests {
             per_day: Money::from_minor(100_00),
             max: Some(Money::from_minor(1_000_00)),
         };
-        assert_eq!(late_fine(date(2026, 1, 1), date(2026, 1, 3), &rule), Money::ZERO);
-        assert_eq!(late_fine(date(2026, 1, 1), date(2026, 1, 6), &rule), Money::ZERO);
-        assert_eq!(late_fine(date(2026, 1, 1), date(2026, 1, 8), &rule), Money::from_minor(200_00));
-        assert_eq!(late_fine(date(2026, 1, 1), date(2027, 1, 8), &rule), Money::from_minor(1_000_00));
+        assert_eq!(
+            late_fine(date(2026, 1, 1), date(2026, 1, 3), &rule),
+            Money::ZERO
+        );
+        assert_eq!(
+            late_fine(date(2026, 1, 1), date(2026, 1, 6), &rule),
+            Money::ZERO
+        );
+        assert_eq!(
+            late_fine(date(2026, 1, 1), date(2026, 1, 8), &rule),
+            Money::from_minor(200_00)
+        );
+        assert_eq!(
+            late_fine(date(2026, 1, 1), date(2027, 1, 8), &rule),
+            Money::from_minor(1_000_00)
+        );
     }
 
     #[test]
     fn payments_apply_oldest_first() {
         let dues = vec![
-            DueItem { id: "b".into(), due_date: date(2026, 2, 1), amount: Money::from_minor(500) },
-            DueItem { id: "a".into(), due_date: date(2026, 1, 1), amount: Money::from_minor(700) },
+            DueItem {
+                id: "b".into(),
+                due_date: date(2026, 2, 1),
+                amount: Money::from_minor(500),
+            },
+            DueItem {
+                id: "a".into(),
+                due_date: date(2026, 1, 1),
+                amount: Money::from_minor(700),
+            },
         ];
         let allocation = allocate_payment(&dues, Money::from_minor(900)).unwrap();
-        assert_eq!(allocation.applied, vec![("a".into(), Money::from_minor(700)), ("b".into(), Money::from_minor(200))]);
+        assert_eq!(
+            allocation.applied,
+            vec![
+                ("a".into(), Money::from_minor(700)),
+                ("b".into(), Money::from_minor(200))
+            ]
+        );
         assert_eq!(allocation.unapplied, Money::ZERO);
 
         let over = allocate_payment(&dues, Money::from_minor(2_000)).unwrap();

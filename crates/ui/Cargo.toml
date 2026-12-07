@@ -6,7 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-campus-domain = { workspace = true }
 dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks"] }
 serde = { workspace = true }
 

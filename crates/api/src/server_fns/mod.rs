@@ -1,3 +1,14 @@
 //! Server functions grouped by module.
 
 pub mod auth;
+pub mod data;
+
+use dioxus::prelude::ServerFnError;
+
+use crate::error::ApiError;
+
+/// Converts any API-convertible error into a `ServerFnError` so `?` works in
+/// server-function bodies.
+pub(crate) fn api_err(error: impl Into<ApiError>) -> ServerFnError {
+    ServerFnError::from(error.into())
+}
