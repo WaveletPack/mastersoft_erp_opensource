@@ -5,9 +5,14 @@
 //! second line of defence.
 
 pub mod academic;
+pub mod attendance;
 pub mod audit;
 pub mod auth;
+pub mod dashboard;
 pub mod error;
+pub mod exams;
+pub mod fees;
+pub mod notifications;
 pub mod pool;
 pub mod seed;
 pub mod students;
