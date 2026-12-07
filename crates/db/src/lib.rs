@@ -1,5 +1,38 @@
 //! SQLx persistence layer for CampusRS.
+//!
+//! Every repository function takes an explicit tenant id (or a tenant-scoped
+//! transaction) and filters on it in SQL. Postgres row-level security is a
+//! second line of defence.
 
+pub mod academic;
+pub mod audit;
+pub mod auth;
 pub mod error;
+pub mod pool;
+pub mod students;
+pub mod tenant;
 
 pub use error::{DbError, DbResult};
+pub use pool::Db;
+pub use tenant::TenantTx;
+
+/// Escapes a user-supplied search term for use inside a SQL `ILIKE` pattern.
+/// The SQL must use `ESCAPE '\'`.
+pub fn like_pattern(query: &str) -> String {
+    let escaped = query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn like_pattern_escapes_wildcards() {
+        assert_eq!(like_pattern("50%_off"), "%50\\%\\_off%");
+        assert_eq!(like_pattern("a\\b"), "%a\\\\b%");
+    }
+}

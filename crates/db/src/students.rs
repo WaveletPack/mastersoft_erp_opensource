@@ -1,0 +1,372 @@
+//! Student information system queries.
+
+use chrono::NaiveDate;
+use serde_json::Value;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::error::{DbError, DbResult};
+
+/// One row of the student directory (list view).
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct StudentListRow {
+    pub id: Uuid,
+    pub admission_number: String,
+    pub roll_number: Option<String>,
+    pub full_name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub status: String,
+    pub program_name: Option<String>,
+    pub section_name: Option<String>,
+    pub batch_name: Option<String>,
+    pub category: String,
+    pub admitted_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StudentFilter {
+    pub query: Option<String>,
+    pub status: Option<String>,
+    pub program_id: Option<Uuid>,
+    pub section_id: Option<Uuid>,
+    pub batch_id: Option<Uuid>,
+}
+
+/// Page of students plus total count (count is cheap with the directory
+/// indexes; callers may skip it by passing `with_total = false`).
+pub async fn list_students(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    filter: &StudentFilter,
+    limit: i64,
+    offset: i64,
+    with_total: bool,
+) -> DbResult<(Vec<StudentListRow>, Option<i64>)> {
+    let search = filter.query.as_ref().map(|q| crate::like_pattern(q));
+    let rows = sqlx::query_as::<_, StudentListRow>(
+        r#"SELECT s.id, s.admission_number, s.roll_number, s.full_name, s.email, s.phone,
+                  s.status, p.name AS program_name, sec.name AS section_name,
+                  b.name AS batch_name, s.category, s.admitted_on
+           FROM students s
+           LEFT JOIN programs p ON p.id = s.program_id
+           LEFT JOIN sections sec ON sec.id = s.section_id
+           LEFT JOIN batches b ON b.id = s.batch_id
+           WHERE s.institution_id = $1 AND s.deleted_at IS NULL
+             AND ($2::text IS NULL OR s.full_name ILIKE $2 ESCAPE '\'
+                  OR s.admission_number ILIKE $2 ESCAPE '\'
+                  OR coalesce(s.roll_number, '') ILIKE $2 ESCAPE '\'
+                  OR coalesce(s.email, '') ILIKE $2 ESCAPE '\')
+             AND ($3::text IS NULL OR s.status = $3)
+             AND ($4::uuid IS NULL OR s.program_id = $4)
+             AND ($5::uuid IS NULL OR s.section_id = $5)
+             AND ($6::uuid IS NULL OR s.batch_id = $6)
+           ORDER BY s.full_name, s.id
+           LIMIT $7 OFFSET $8"#,
+    )
+    .bind(tenant)
+    .bind(search.as_deref())
+    .bind(filter.status.as_deref())
+    .bind(filter.program_id)
+    .bind(filter.section_id)
+    .bind(filter.batch_id)
+    .bind(limit.clamp(1, 200))
+    .bind(offset.max(0))
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let total = if with_total {
+        let row: (i64,) = sqlx::query_as(
+            r#"SELECT count(*)::bigint FROM students s
+               WHERE s.institution_id = $1 AND s.deleted_at IS NULL
+                 AND ($2::text IS NULL OR s.full_name ILIKE $2 ESCAPE '\'
+                      OR s.admission_number ILIKE $2 ESCAPE '\'
+                      OR coalesce(s.roll_number, '') ILIKE $2 ESCAPE '\'
+                      OR coalesce(s.email, '') ILIKE $2 ESCAPE '\')
+                 AND ($3::text IS NULL OR s.status = $3)
+                 AND ($4::uuid IS NULL OR s.program_id = $4)
+                 AND ($5::uuid IS NULL OR s.section_id = $5)
+                 AND ($6::uuid IS NULL OR s.batch_id = $6)"#,
+        )
+        .bind(tenant)
+        .bind(&search)
+        .bind(filter.status.as_deref())
+        .bind(filter.program_id)
+        .bind(filter.section_id)
+        .bind(filter.batch_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        Some(row.0)
+    } else {
+        None
+    };
+    Ok((rows, total))
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct StudentDetail {
+    pub id: Uuid,
+    pub admission_number: String,
+    pub roll_number: Option<String>,
+    pub full_name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub date_of_birth: Option<NaiveDate>,
+    pub gender: Option<String>,
+    pub category: String,
+    pub status: String,
+    pub admitted_on: Option<NaiveDate>,
+    pub program_id: Option<Uuid>,
+    pub program_name: Option<String>,
+    pub batch_id: Option<Uuid>,
+    pub batch_name: Option<String>,
+    pub section_id: Option<Uuid>,
+    pub section_name: Option<String>,
+    pub guardian_name: String,
+    pub guardian_phone: String,
+    pub address: Value,
+    pub photo_url: Option<String>,
+}
+
+pub async fn get_student(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    id: Uuid,
+) -> DbResult<Option<StudentDetail>> {
+    sqlx::query_as::<_, StudentDetail>(
+        r#"SELECT s.id, s.admission_number, s.roll_number, s.full_name, s.email, s.phone,
+                  s.date_of_birth, s.gender, s.category, s.status, s.admitted_on,
+                  s.program_id, p.name AS program_name,
+                  s.batch_id, b.name AS batch_name,
+                  s.section_id, sec.name AS section_name,
+                  s.guardian_name, s.guardian_phone, s.address, s.photo_url
+           FROM students s
+           LEFT JOIN programs p ON p.id = s.program_id
+           LEFT JOIN batches b ON b.id = s.batch_id
+           LEFT JOIN sections sec ON sec.id = s.section_id
+           WHERE s.institution_id = $1 AND s.id = $2 AND s.deleted_at IS NULL"#,
+    )
+    .bind(tenant)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+#[derive(Debug, Clone)]
+pub struct NewStudent<'a> {
+    pub full_name: &'a str,
+    pub admission_number: &'a str,
+    pub roll_number: Option<&'a str>,
+    pub email: Option<&'a str>,
+    pub phone: Option<&'a str>,
+    pub date_of_birth: Option<NaiveDate>,
+    pub gender: Option<&'a str>,
+    pub category: &'a str,
+    pub program_id: Option<Uuid>,
+    pub batch_id: Option<Uuid>,
+    pub section_id: Option<Uuid>,
+    pub admitted_on: NaiveDate,
+    pub guardian_name: &'a str,
+    pub guardian_phone: &'a str,
+}
+
+pub async fn create_student(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    input: &NewStudent<'_>,
+) -> DbResult<Uuid> {
+    if input.full_name.trim().is_empty() {
+        return Err(DbError::Domain(campus_domain::DomainError::field_validation(
+            "full_name",
+            "name is required",
+        )));
+    }
+    if input.admission_number.trim().is_empty() {
+        return Err(DbError::Domain(campus_domain::DomainError::field_validation(
+            "admission_number",
+            "admission number is required",
+        )));
+    }
+    let row: (Uuid,) = sqlx::query_as(
+        r#"INSERT INTO students
+             (institution_id, full_name, admission_number, roll_number, email, phone,
+              date_of_birth, gender, category, program_id, batch_id, section_id, admitted_on,
+              guardian_name, guardian_phone)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+           RETURNING id"#,
+    )
+    .bind(tenant)
+    .bind(input.full_name.trim())
+    .bind(input.admission_number.trim())
+    .bind(input.roll_number)
+    .bind(input.email)
+    .bind(input.phone)
+    .bind(input.date_of_birth)
+    .bind(input.gender)
+    .bind(input.category)
+    .bind(input.program_id)
+    .bind(input.batch_id)
+    .bind(input.section_id)
+    .bind(input.admitted_on)
+    .bind(input.guardian_name)
+    .bind(input.guardian_phone)
+    .fetch_one(conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "student"))?;
+    Ok(row.0)
+}
+
+pub async fn update_student_status(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+    to_status: &str,
+    reason: &str,
+    effective_on: NaiveDate,
+    actor: Option<Uuid>,
+) -> DbResult<()> {
+    let current: Option<(String,)> = sqlx::query_as(
+        "UPDATE students SET status = $3, version = version + 1
+         WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL
+         RETURNING status",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(to_status)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((new_status,)) = current else {
+        return Err(DbError::NotFound);
+    };
+    sqlx::query(
+        r#"INSERT INTO student_status_history
+             (institution_id, student_id, to_status, reason, effective_on, actor_user_id)
+           VALUES ($1,$2,$3,$4,$5,$6)"#,
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(&new_status)
+    .bind(reason)
+    .bind(effective_on)
+    .bind(actor)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn soft_delete_student(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+) -> DbResult<()> {
+    let result = sqlx::query(
+        "UPDATE students SET deleted_at = now() WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .execute(conn)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct GuardianRow {
+    pub id: Uuid,
+    pub name: String,
+    pub relation: String,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub occupation: Option<String>,
+    pub is_primary: bool,
+}
+
+pub async fn list_guardians(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+) -> DbResult<Vec<GuardianRow>> {
+    sqlx::query_as::<_, GuardianRow>(
+        "SELECT id, name, relation, phone, email, occupation, is_primary
+         FROM student_guardians WHERE institution_id = $1 AND student_id = $2
+         ORDER BY is_primary DESC, name",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct DocumentRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub file_name: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub status: String,
+    pub notes: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+pub async fn list_documents(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+) -> DbResult<Vec<DocumentRow>> {
+    sqlx::query_as::<_, DocumentRow>(
+        "SELECT id, kind, file_name, content_type, size_bytes, status, notes, created_at
+         FROM student_documents WHERE institution_id = $1 AND student_id = $2
+         ORDER BY created_at DESC",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Headcount grouped by status for the dashboard.
+pub async fn count_by_status(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<(String, i64)>> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT status, count(*)::bigint FROM students
+         WHERE institution_id = $1 AND deleted_at IS NULL GROUP BY status ORDER BY status",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct StudentOption {
+    pub id: Uuid,
+    pub label: String,
+}
+
+/// Lightweight student picker used by fees, attendance, exams and hostel.
+pub async fn student_lookup(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    query: Option<&str>,
+    limit: i64,
+) -> DbResult<Vec<StudentOption>> {
+    let search = query.map(crate::like_pattern);
+    sqlx::query_as::<_, StudentOption>(
+        r#"SELECT id, full_name || ' · ' || admission_number AS label
+           FROM students
+           WHERE institution_id = $1 AND deleted_at IS NULL
+             AND ($2::text IS NULL OR full_name ILIKE $2 ESCAPE '\' OR admission_number ILIKE $2 ESCAPE '\')
+           ORDER BY full_name LIMIT $3"#,
+    )
+    .bind(tenant)
+    .bind(&search)
+    .bind(limit.clamp(1, 100))
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
