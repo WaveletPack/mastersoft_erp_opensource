@@ -1,0 +1,21 @@
+[package]
+name = "campus-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+campus-domain = { workspace = true }
+campus-ui = { workspace = true }
+campus-api = { workspace = true }
+dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks"] }
+dioxus-router = { workspace = true }
+serde = { workspace = true }
+
+[features]
+default = []
+web = ["dioxus/web", "campus-api/web"]
+server = ["dioxus/server", "campus-api/server"]
+desktop = ["dioxus/desktop"]
+mobile = ["dioxus/mobile"]

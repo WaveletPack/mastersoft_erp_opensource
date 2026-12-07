@@ -1,0 +1,15 @@
+//! Pure business logic and shared types for CampusRS.
+//!
+//! This crate performs no I/O: no database, network, filesystem or clock
+//! access. Everything that needs the outside world receives it as an argument.
+
+pub mod error;
+pub mod ids;
+pub mod money;
+pub mod pagination;
+pub mod rbac;
+
+pub use error::{DomainError, DomainResult};
+pub use ids::{EntityId, TenantId, new_id};
+pub use money::{BasisPoints, Money};
+pub use pagination::{Page, PageRequest, SortSpec};

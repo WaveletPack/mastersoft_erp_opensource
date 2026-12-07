@@ -1,0 +1,14 @@
+/target
+**/target
+/dist
+.dioxus
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+/uploads
+/data
+.DS_Store
+node_modules

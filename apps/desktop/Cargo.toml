@@ -1,0 +1,14 @@
+[package]
+name = "campusrs-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "campusrs-desktop"
+path = "src/main.rs"
+
+[dependencies]
+campus-app = { workspace = true }
+dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks", "desktop"] }
