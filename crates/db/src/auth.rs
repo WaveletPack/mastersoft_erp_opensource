@@ -385,3 +385,14 @@ pub async fn list_audit(
     .await
     .map_err(DbError::from)
 }
+
+/// Resolved permission set for a user, ready for RBAC checks.
+pub async fn permissions_for_user(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> DbResult<campus_domain::rbac::PermissionSet> {
+    let codes = permission_codes(conn, user_id).await?;
+    Ok(campus_domain::rbac::PermissionSet::new(
+        codes.iter().filter_map(|code| code.parse().ok()),
+    ))
+}

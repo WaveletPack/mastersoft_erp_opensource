@@ -9,6 +9,7 @@ pub mod audit;
 pub mod auth;
 pub mod error;
 pub mod pool;
+pub mod seed;
 pub mod students;
 pub mod tenant;
 

@@ -139,7 +139,13 @@ pub async fn get_student(
                   s.program_id, p.name AS program_name,
                   s.batch_id, b.name AS batch_name,
                   s.section_id, sec.name AS section_name,
-                  s.guardian_name, s.guardian_phone, s.address, s.photo_url
+                  coalesce((SELECT g.name FROM student_guardians g
+                            WHERE g.student_id = s.id
+                            ORDER BY g.is_primary DESC, g.name LIMIT 1), '') AS guardian_name,
+                  coalesce((SELECT g.phone FROM student_guardians g
+                            WHERE g.student_id = s.id
+                            ORDER BY g.is_primary DESC, g.name LIMIT 1), '') AS guardian_phone,
+                  s.address, s.photo_url
            FROM students s
            LEFT JOIN programs p ON p.id = s.program_id
            LEFT JOIN batches b ON b.id = s.batch_id
@@ -191,9 +197,8 @@ pub async fn create_student(
     let row: (Uuid,) = sqlx::query_as(
         r#"INSERT INTO students
              (institution_id, full_name, admission_number, roll_number, email, phone,
-              date_of_birth, gender, category, program_id, batch_id, section_id, admitted_on,
-              guardian_name, guardian_phone)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+              date_of_birth, gender, category, program_id, batch_id, section_id, admitted_on)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            RETURNING id"#,
     )
     .bind(tenant)
@@ -209,12 +214,23 @@ pub async fn create_student(
     .bind(input.batch_id)
     .bind(input.section_id)
     .bind(input.admitted_on)
-    .bind(input.guardian_name)
-    .bind(input.guardian_phone)
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await
     .map_err(|e| DbError::from_sqlx(e, "student"))?;
-    Ok(row.0)
+    let student_id = row.0;
+    if !input.guardian_name.trim().is_empty() {
+        sqlx::query(
+            "INSERT INTO student_guardians (institution_id, student_id, name, relation, phone, is_primary)
+             VALUES ($1,$2,$3,'guardian',$4,true)",
+        )
+        .bind(tenant)
+        .bind(student_id)
+        .bind(input.guardian_name)
+        .bind(if input.guardian_phone.trim().is_empty() { None } else { Some(input.guardian_phone) })
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(student_id)
 }
 
 pub async fn update_student_status(

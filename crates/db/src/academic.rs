@@ -328,3 +328,31 @@ pub async fn section_lookup(conn: &mut PgConnection, tenant: Uuid) -> DbResult<V
     .await
     .map_err(DbError::from)
 }
+
+/// Institution header used by sessions and every screen.
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct InstitutionRow {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub short_name: Option<String>,
+    pub timezone: String,
+    pub currency: String,
+    pub locale: String,
+    pub term_label: String,
+    pub is_active: bool,
+}
+
+pub async fn get_institution(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> DbResult<Option<InstitutionRow>> {
+    sqlx::query_as::<_, InstitutionRow>(
+        "SELECT id, slug, name, short_name, timezone, currency, locale, term_label, is_active
+         FROM institutions WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}

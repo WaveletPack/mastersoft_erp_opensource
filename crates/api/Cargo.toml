@@ -5,13 +5,58 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = []
+server = [
+    "dioxus/server",
+    "dep:campus-db",
+    "dep:sqlx",
+    "dep:axum",
+    "dep:tokio",
+    "dep:argon2",
+    "dep:rand",
+    "dep:sha2",
+    "dep:hmac",
+    "dep:sha1",
+    "dep:data-encoding",
+    "dep:base64",
+    "dep:aes-gcm",
+    "dep:async-trait",
+    "dep:chrono",
+    "dep:uuid",
+    "dep:tracing",
+    "dep:rust_xlsxwriter",
+    "dep:calamine",
+    "dep:csv",
+]
+web = ["dioxus/web"]
+
 [dependencies]
 campus-domain = { workspace = true }
+dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks", "fullstack"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
-[features]
-default = []
-server = []
-web = []
+campus-db = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+argon2 = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
+data-encoding = { version = "2", optional = true }
+base64 = { version = "0.22", optional = true }
+aes-gcm = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+rust_xlsxwriter = { workspace = true, optional = true }
+calamine = { workspace = true, optional = true }
+csv = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

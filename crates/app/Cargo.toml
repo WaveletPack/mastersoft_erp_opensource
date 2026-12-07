@@ -5,17 +5,18 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = []
+server = ["api/server", "dioxus/server"]
+web = ["api/web", "dioxus/web"]
+desktop = ["dioxus/desktop"]
+mobile = ["dioxus/mobile"]
+
 [dependencies]
 campus-domain = { workspace = true }
 campus-ui = { workspace = true }
-campus-api = { workspace = true }
-dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks"] }
+api = { package = "campus-api", path = "../api", default-features = false }
+dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks", "document", "launch", "fullstack", "router"] }
 dioxus-router = { workspace = true }
 serde = { workspace = true }
-
-[features]
-default = []
-web = ["dioxus/web", "campus-api/web"]
-server = ["dioxus/server", "campus-api/server"]
-desktop = ["dioxus/desktop"]
-mobile = ["dioxus/mobile"]
+serde_json = { workspace = true }

@@ -1,0 +1,476 @@
+//! Authentication: password hashing, sessions, cookie/bearer transport, RBAC
+//! guards and impersonation.
+
+use axum::http::{HeaderMap, HeaderValue, header};
+use chrono::{Duration, Utc};
+use rand::RngCore;
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use campus_db::academic::{self, InstitutionRow};
+use campus_db::auth as auth_db;
+use campus_db::auth::{SessionWithUser, UserAccount};
+use campus_domain::rbac::{Permission, PermissionSet};
+
+use crate::dto::SessionUser;
+use crate::error::ApiError;
+use crate::server::config::Config;
+use crate::server::{crypto, state, totp};
+
+pub const SESSION_COOKIE: &str = "campus_session";
+pub const CSRF_HEADER: &str = "x-campus-csrf";
+
+/// Authenticated request identity.
+#[derive(Debug, Clone)]
+pub struct AuthContext {
+    pub session_id: Uuid,
+    pub user: UserAccount,
+    pub institution: InstitutionRow,
+    pub permissions: PermissionSet,
+    pub roles: Vec<String>,
+    pub impersonated_by: Option<Uuid>,
+}
+
+impl AuthContext {
+    /// Fails unless the user has the permission. Super admins bypass checks.
+    pub fn require(&self, permission: Permission) -> Result<(), ApiError> {
+        if self.user.is_super_admin || self.permissions.contains(permission) {
+            Ok(())
+        } else {
+            Err(ApiError::Forbidden)
+        }
+    }
+
+    pub fn to_session_user(&self, token: Option<String>) -> SessionUser {
+        SessionUser {
+            user_id: self.user.id.to_string(),
+            institution_id: self.institution.id.to_string(),
+            institution_name: self.institution.name.clone(),
+            institution_slug: self.institution.slug.clone(),
+            email: self.user.email.clone(),
+            display_name: self.user.display_name.clone(),
+            roles: self.roles.clone(),
+            permissions: if self.user.is_super_admin {
+                // Super admins see every module; the UI checks this list.
+                vec!["*".into()]
+            } else {
+                self.permissions.iter().map(ToString::to_string).collect()
+            },
+            is_super_admin: self.user.is_super_admin,
+            must_change_password: self.user.must_change_password,
+            totp_enabled: self.user.totp_enabled,
+            session_token: token,
+            impersonating: self.impersonated_by.map(|id| id.to_string()),
+        }
+    }
+}
+
+/// Extracts request headers inside a server function.
+pub async fn request_headers() -> Result<HeaderMap, ApiError> {
+    use dioxus::fullstack::FullstackContext;
+    FullstackContext::extract::<HeaderMap, _>()
+        .await
+        .map_err(|e| ApiError::Internal(format!("request context unavailable: {e}")))
+}
+
+pub fn client_ip(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-real-ip")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        })
+}
+
+pub fn user_agent(headers: &HeaderMap) -> String {
+    headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .chars()
+        .take(512)
+        .collect()
+}
+
+fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    raw.split(';').find_map(|pair| {
+        let (key, value) = pair.trim().split_once('=')?;
+        (key == name).then(|| value.to_string())
+    })
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|v| v.len() >= 20)
+        .map(str::to_string)
+}
+
+/// Token plus whether it came from a cookie (browser) or Authorization header
+/// (native/API).
+pub fn session_token(headers: &HeaderMap) -> Option<(String, bool)> {
+    bearer_token(headers)
+        .map(|token| (token, false))
+        .or_else(|| cookie_value(headers, SESSION_COOKIE).map(|token| (token, true)))
+}
+
+pub fn wants_native_client(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-client-platform")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("native"))
+        .unwrap_or(false)
+}
+
+fn new_session_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+pub fn hash_token(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+pub fn hash_password(password: &str) -> Result<String, ApiError> {
+    use argon2::password_hash::{rand_core::OsRng, SaltString};
+    use argon2::{Argon2, PasswordHasher};
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|e| ApiError::Internal(format!("password hashing failed: {e}")))
+}
+
+pub fn verify_password(hash: &str, password: &str) -> bool {
+    use argon2::password_hash::PasswordHash;
+    use argon2::{Argon2, PasswordVerifier};
+    PasswordHash::new(hash)
+        .map(|parsed| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &parsed)
+                .is_ok()
+        })
+        .unwrap_or(false)
+}
+
+/// Rejects cross-site cookie-authenticated requests. Native bearer clients
+/// have no Origin header and are unaffected.
+pub fn check_origin(headers: &HeaderMap, config: &Config) -> Result<(), ApiError> {
+    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
+        return Ok(());
+    };
+    if config.allowed_origin.as_deref() == Some(origin) {
+        return Ok(());
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let origin_host = origin.split_once("://").map(|(_, rest)| rest).unwrap_or("");
+    if !host.is_empty() && origin_host.eq_ignore_ascii_case(host) {
+        return Ok(());
+    }
+    Err(ApiError::Forbidden)
+}
+
+pub fn set_session_cookie(token: &str, max_age_seconds: i64, secure: bool) {
+    let mut value = format!(
+        "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_seconds}"
+    );
+    if secure {
+        value.push_str("; Secure");
+    }
+    if let Some(context) = dioxus::fullstack::FullstackContext::current()
+        && let Ok(header_value) = HeaderValue::from_str(&value)
+    {
+        context.add_response_header(header::SET_COOKIE, header_value);
+    }
+}
+
+pub fn clear_session_cookie(secure: bool) {
+    let mut value = format!("{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+    if secure {
+        value.push_str("; Secure");
+    }
+    if let Some(context) = dioxus::fullstack::FullstackContext::current()
+        && let Ok(header_value) = HeaderValue::from_str(&value)
+    {
+        context.add_response_header(header::SET_COOKIE, header_value);
+    }
+}
+
+fn cookie_ttl(remember: bool, config: &Config) -> i64 {
+    if remember {
+        config.remember_days * 24 * 3600
+    } else {
+        config.session_hours * 3600
+    }
+}
+
+/// Verifies a TOTP code against the user's encrypted secret.
+pub fn verify_totp(config: &Config, encrypted_secret: &[u8], code: &str) -> bool {
+    let Ok(secret) = crypto::decrypt(&config.encryption_key, encrypted_secret) else {
+        return false;
+    };
+    let Ok(secret) = String::from_utf8(secret) else {
+        return false;
+    };
+    totp::verify(&secret, code, Utc::now().timestamp() as u64)
+}
+
+/// Full login flow. Returns the session user and, for native clients, the
+/// bearer token. Web clients receive an httpOnly cookie instead.
+pub async fn login(
+    email: &str,
+    password: &str,
+    totp_code: Option<&str>,
+) -> Result<SessionUser, ApiError> {
+    let app = state().await?;
+    let headers = request_headers().await?;
+    check_origin(&headers, &app.config)?;
+    let ip = client_ip(&headers);
+    let agent = user_agent(&headers);
+    let native = wants_native_client(&headers);
+
+    let email = email.trim().to_lowercase();
+    if email.is_empty() || password.is_empty() {
+        return Err(ApiError::validation("email", "email and password are required"));
+    }
+
+    let mut conn = app.db.pool().acquire().await?;
+    let failures = auth_db::recent_failures(
+        &mut conn,
+        &email,
+        ip.as_deref(),
+        app.config.login_window_minutes,
+    )
+    .await?;
+    if failures >= app.config.max_login_attempts {
+        return Err(ApiError::RateLimited);
+    }
+
+    let user = auth_db::find_user_by_email(&mut conn, &email).await?;
+    let Some(user) = user else {
+        auth_db::record_login_attempt(&mut conn, None, &email, ip.as_deref(), false).await?;
+        return Err(ApiError::Conflict("Invalid email or password".into()));
+    };
+    if user.status != "active" {
+        return Err(ApiError::Forbidden);
+    }
+    if let Some(locked) = user.locked_until
+        && locked > Utc::now()
+    {
+        return Err(ApiError::RateLimited);
+    }
+    if !verify_password(&user.password_hash, password) {
+        auth_db::record_login_attempt(&mut conn, Some(user.institution_id), &email, ip.as_deref(), false)
+            .await?;
+        let locked = auth_db::register_failed_login(
+            &mut conn,
+            user.id,
+            i32::try_from(app.config.max_login_attempts).unwrap_or(8),
+        )
+        .await?;
+        return Err(if locked {
+            ApiError::RateLimited
+        } else {
+            ApiError::Conflict("Invalid email or password".into())
+        });
+    }
+    if user.totp_enabled {
+        let code = totp_code
+            .filter(|c| !c.trim().is_empty())
+            .ok_or_else(|| ApiError::validation("totp_code", "two-factor code required"))?;
+        let secret = user
+            .totp_secret_encrypted
+            .as_deref()
+            .ok_or(ApiError::Internal("TOTP enabled without secret".into()))?;
+        if !verify_totp(&app.config, secret, code) {
+            return Err(ApiError::Conflict("Invalid two-factor code".into()));
+        }
+    }
+
+    auth_db::record_login_attempt(&mut conn, Some(user.institution_id), &email, ip.as_deref(), true)
+        .await?;
+    auth_db::mark_login_success(&mut conn, user.id).await?;
+
+    let token = new_session_token();
+    let token_hash = hash_token(&token);
+    let ttl = cookie_ttl(true, &app.config);
+    let expires_at = Utc::now() + Duration::seconds(ttl);
+    let session_id = auth_db::create_session(
+        &mut conn,
+        user.institution_id,
+        user.id,
+        &token_hash,
+        if native { "native" } else { "web" },
+        &agent,
+        ip.as_deref(),
+        None,
+        expires_at,
+    )
+    .await?;
+
+    let institution = academic::get_institution(&mut conn, user.institution_id)
+        .await?
+        .ok_or(ApiError::Internal("institution missing for user".into()))?;
+    let permissions = effective_permissions(&mut conn, &user).await?;
+    let roles = auth_db::role_names(&mut conn, user.id).await?;
+    let context = AuthContext {
+        session_id,
+        user,
+        institution,
+        permissions,
+        roles,
+        impersonated_by: None,
+    };
+    if !native {
+        set_session_cookie(&token, ttl, app.config.cookie_secure);
+        Ok(context.to_session_user(None))
+    } else {
+        Ok(context.to_session_user(Some(token)))
+    }
+}
+
+async fn effective_permissions(
+    conn: &mut PgConnection,
+    user: &UserAccount,
+) -> Result<PermissionSet, ApiError> {
+    if user.is_super_admin {
+        return Ok(PermissionSet::all());
+    }
+    Ok(campus_domain::rbac::PermissionSet::new(
+        auth_db::permission_codes(conn, user.id)
+            .await?
+            .iter()
+            .filter_map(|code| code.parse().ok()),
+    ))
+}
+
+async fn context_from_session(
+    conn: &mut PgConnection,
+    session: SessionWithUser,
+) -> Result<AuthContext, ApiError> {
+    let user = auth_db::find_user_by_id(conn, session.user_id)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    let institution = academic::get_institution(conn, session.institution_id)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    let permissions = effective_permissions(conn, &user).await?;
+    let roles = auth_db::role_names(conn, user.id).await?;
+    Ok(AuthContext {
+        session_id: session.session_id,
+        user,
+        institution,
+        permissions,
+        roles,
+        impersonated_by: session.impersonated_by,
+    })
+}
+
+/// Resolves the current request's identity, if any.
+pub async fn current() -> Result<Option<AuthContext>, ApiError> {
+    let app = state().await?;
+    let headers = request_headers().await?;
+    let Some((token, from_cookie)) = session_token(&headers) else {
+        return Ok(None);
+    };
+    if from_cookie {
+        check_origin(&headers, &app.config)?;
+    }
+    let hash = hash_token(&token);
+    let mut conn = app.db.pool().acquire().await?;
+    let Some(session) = auth_db::find_active_session(&mut conn, &hash).await? else {
+        return Ok(None);
+    };
+    auth_db::touch_session(&mut conn, session.session_id).await?;
+    context_from_session(&mut conn, session).await.map(Some)
+}
+
+/// Requires an authenticated session holding `permission`.
+pub async fn require(permission: Permission) -> Result<AuthContext, ApiError> {
+    let context = current().await?.ok_or(ApiError::Unauthorized)?;
+    context.require(permission)?;
+    Ok(context)
+}
+
+/// Requires authentication without a specific permission.
+pub async fn require_user() -> Result<AuthContext, ApiError> {
+    current().await?.ok_or(ApiError::Unauthorized)
+}
+
+pub async fn logout() -> Result<(), ApiError> {
+    let app = state().await?;
+    let headers = request_headers().await?;
+    if let Some((token, _)) = session_token(&headers) {
+        let hash = hash_token(&token);
+        let mut conn = app.db.pool().acquire().await?;
+        if let Some(session) = auth_db::find_active_session(&mut conn, &hash).await? {
+            auth_db::revoke_session(&mut conn, session.user_id, session.session_id).await?;
+        }
+    }
+    clear_session_cookie(app.config.cookie_secure);
+    Ok(())
+}
+
+/// Returns active sessions for the current user.
+pub async fn sessions() -> Result<Vec<SessionWithUser>, ApiError> {
+    let app = state().await?;
+    let current = require_user().await?;
+    let mut conn = app.db.pool().acquire().await?;
+    let rows = sqlx::query_as::<_, SessionWithUser>(
+        "SELECT s.id AS session_id, s.institution_id, s.user_id, u.email, u.display_name,
+                u.is_super_admin, u.must_change_password, u.totp_enabled, s.impersonated_by
+         FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+         ORDER BY s.last_seen_at DESC",
+    )
+    .bind(current.user.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn revoke_session(session_id: Uuid) -> Result<bool, ApiError> {
+    let app = state().await?;
+    let current = require_user().await?;
+    let mut conn = app.db.pool().acquire().await?;
+    Ok(auth_db::revoke_session(&mut conn, current.user.id, session_id).await?)
+}
+
+pub async fn revoke_other_sessions() -> Result<u64, ApiError> {
+    let app = state().await?;
+    let current = require_user().await?;
+    let mut conn = app.db.pool().acquire().await?;
+    Ok(auth_db::revoke_all_sessions(&mut conn, current.user.id, Some(current.session_id)).await?)
+}
+
+pub async fn change_password(old_password: &str, new_password: &str) -> Result<(), ApiError> {
+    if new_password.chars().count() < 10 {
+        return Err(ApiError::validation("new_password", "use at least 10 characters"));
+    }
+    let app = state().await?;
+    let current = require_user().await?;
+    if !verify_password(&current.user.password_hash, old_password) {
+        return Err(ApiError::validation("old_password", "incorrect current password"));
+    }
+    let new_hash = hash_password(new_password)?;
+    let mut conn = app.db.pool().acquire().await?;
+    auth_db::update_password(&mut conn, current.user.id, &new_hash).await?;
+    auth_db::revoke_all_sessions(&mut conn, current.user.id, Some(current.session_id)).await?;
+    Ok(())
+}

@@ -1,19 +1,19 @@
 [package]
-name = "campusrs-web"
+name = "campus-web"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = ["server"]
+server = ["app/server", "dioxus/server"]
+web = ["app/web", "dioxus/web"]
+
 [[bin]]
-name = "campusrs-web"
+name = "campusrs"
 path = "src/main.rs"
 
 [dependencies]
-campus-app = { workspace = true }
-dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks"] }
-
-[features]
-default = ["server"]
-server = ["dioxus/server", "campus-app/server"]
-web = ["dioxus/web", "campus-app/web"]
+app = { package = "campus-app", path = "../../crates/app", default-features = false }
+dioxus = { workspace = true, features = ["macro", "html", "signals", "hooks", "launch", "fullstack", "router"] }
