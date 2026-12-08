@@ -144,13 +144,16 @@ Additional working features since the first report (all committed and compiling)
 - Native desktop/mobile builds and their UI polish: the platform SDKs
   (WebKitGTK, Android NDK, Xcode) are not available in this container, so these
   targets cannot be built or verified here.
-- Deeper operations workflows (library issue/return, hostel allotment,
-  transport allocation, payroll runs, placement offers, inventory movements,
-  helpdesk resolution) beyond the implemented create flows.
-- Online-exam proctoring UI, OBE attainment screens, accreditation data pack
-  screens (schema exists).
-- Full browser push subscription (needs VAPID keys), real payment settlement.
-- Accessibility audit and full UI test automation.
+- Real payment settlement: the gateway trait, manual/sandbox providers and
+  Razorpay-style signature verification exist, but no live gateway account is
+  exercised.
+- Live browser push delivery: Web Push encryption (RFC 8291, verified against
+  the RFC test vector), VAPID JWTs, subscription UI and service-worker handlers
+  are implemented, but no browser push service is reachable from this
+  container to verify end-to-end delivery.
+- Accessibility audit with assistive technology and full browser UI test
+  automation: component-level SSR accessibility tests exist, but no screen
+  reader or real-browser run is possible here.
 
 ---
 
@@ -197,8 +200,16 @@ unless noted.
   Postgres job worker + notification/push provider hooks, offline SQLite
   outbox + server sync endpoint, service worker, i18n catalogs (en/hi/ta/ar),
   virtualized table.
-- Domain tests: 80+ unit/property tests. UI SSR tests: 7. API tests: 20+.
-  Postgres integration tests cover auth, academics, students, fees,
+- Web Push delivery: RFC 8291 payload encryption (checked against the RFC test
+  vector), VAPID ES256 JWTs, subscription card in Settings, service-worker
+  `push`/`notificationclick` handlers, VAPID keys from the environment.
+- i18n applied across every screen (titles, table headers, primary actions and
+  form labels) in English, Hindi, Tamil and Arabic with RTL.
+- CSP and hardening headers (nosniff, frame denial, referrer and permissions
+  policy, COOP) on every response; Origin validation for cookie sessions.
+- Domain tests: 76 unit/property tests. UI SSR tests: 5. App SSR tests: 5.
+  API tests: 31 (including the Postgres integration suite).
+- Postgres integration tests cover auth, academics, students, fees,
   attendance, exams, dashboard, notifications, audit, jobs, admissions,
   operations, library, hostel, transport, payroll, helpdesk, placement, OBE
   and online exams.
