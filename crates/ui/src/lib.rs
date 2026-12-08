@@ -46,6 +46,9 @@ pub fn Button(
     #[props(default)] variant: ButtonVariant,
     #[props(default = false)] disabled: bool,
     #[props(default = false)] small: bool,
+    /// Renders `type="submit"` so the button submits its surrounding form.
+    #[props(default = false)]
+    submit: bool,
     #[props(default)] onclick: Option<EventHandler<MouseEvent>>,
     children: Element,
 ) -> Element {
@@ -56,7 +59,7 @@ pub fn Button(
     rsx! {
         button {
             class,
-            r#type: "button",
+            r#type: if submit { "submit" } else { "button" },
             disabled,
             onclick: move |event| {
                 if let Some(handler) = onclick {

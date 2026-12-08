@@ -118,8 +118,9 @@ pub fn App() -> Element {
                 div { "Loading CampusRS…" }
             }
         },
-        SessionState::SignedOut => rsx! { LoginScreen {} },
-        SessionState::SignedIn(_) => rsx! { Router::<Route> {} },
+        // The router also serves public routes (application form); the
+        // shell shows the login screen for everything else when signed out.
+        SessionState::SignedOut | SessionState::SignedIn(_) => rsx! { Router::<Route> {} },
     };
 
     rsx! {
@@ -201,9 +202,12 @@ fn LoginScreen() -> Element {
                     if let Some(message) = error() {
                         div { class: "badge badge-danger", role: "alert", "{message}" }
                     }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(),
+                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(),
                         {if busy() { "Signing in…" } else { t(locale, "Sign in") }}
                     }
+                }
+                Link { to: Route::Apply {}, class: "btn btn-ghost", style: "margin-top:8px",
+                    {t(locale, "Apply for admission")}
                 }
                 div { class: "login-hint",
                     div { style: "font-weight:600;color:var(--ink-soft);margin-bottom:4px", "Demo accounts · password Campus@123" }
@@ -223,6 +227,9 @@ fn LoginScreen() -> Element {
 #[allow(clippy::unreachable)]
 #[rustfmt::skip]
 pub enum Route {
+    /// Public admission application form (no account required).
+    #[route("/apply")]
+    Apply {},
     #[layout(Shell)]
     #[route("/")]
     Dashboard {},
@@ -510,6 +517,155 @@ fn permitted_groups(user: &SessionUser) -> Vec<NavGroup> {
         })
         .filter(|group| !group.items.is_empty())
         .collect()
+}
+
+/// Public admission application form. Resolves the tenant from its
+/// institution code, so no account or session is needed.
+#[component]
+fn Apply() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut institution_code = use_signal(String::new);
+    let mut cycles = use_signal(|| None::<Vec<api::PublicAdmissionCycle>>);
+    let mut cycle = use_signal(String::new);
+    let mut full_name = use_signal(String::new);
+    let mut email = use_signal(String::new);
+    let mut phone = use_signal(String::new);
+    let mut category = use_signal(|| "general".to_string());
+    let mut statement = use_signal(String::new);
+    let mut application_no = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    let load_cycles = move |_| {
+        let code = institution_code();
+        error.set(None);
+        spawn(async move {
+            match api::public_admission_cycles(code).await {
+                Ok(rows) => {
+                    if let Some(first) = rows.first() {
+                        cycle.set(first.id.clone());
+                    }
+                    cycles.set(Some(rows));
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        spawn(async move {
+            let input = api::PublicApplicationInput {
+                institution_code: institution_code(),
+                cycle_id: cycle(),
+                full_name: full_name(),
+                email: email(),
+                phone: (!phone().is_empty()).then_some(phone()),
+                category: category(),
+                statement: (!statement().is_empty()).then_some(statement()),
+            };
+            match api::public_admission_apply(input).await {
+                Ok(number) => application_no.set(Some(number)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "page", style: "max-width:680px;margin:0 auto;padding-top:48px",
+            ui::PageHeader {
+                eyebrow: t(locale, "Admissions"),
+                title: t(locale, "Apply for admission").to_string(),
+                subtitle: Some(t(locale, "No account is needed. Use the institution code shared by the admissions office.").to_string()),
+            }
+            if let Some(number) = application_no() {
+                ui::Card { title: t(locale, "Application submitted").to_string(),
+                    div { class: "small", {t(locale, "Your application number")} }
+                    div { class: "mono", style: "font-size:var(--text-xl);font-weight:650;margin-top:4px", "{number}" }
+                    div { class: "small muted", style: "margin-top:8px",
+                        {t(locale, "Keep it safe; the admissions office uses it to track your application.")}
+                    }
+                    Link { to: Route::Dashboard {}, class: "btn", style: "margin-top:12px",
+                        {t(locale, "Back to sign in")}
+                    }
+                }
+            } else {
+                ui::Card { title: t(locale, "Application form").to_string(),
+                    if let Some(message) = error() {
+                        div { class: "badge badge-danger", style: "margin-bottom:8px", role: "alert", "{message}" }
+                    }
+                    div { class: "row", style: "align-items:flex-end;gap:8px",
+                        div { style: "flex:1",
+                            ui::Field { label: t(locale, "Institution code").to_string(), required: true, hint: Some("e.g. campusrs-demo".into()),
+                                ui::TextInput { value: "{institution_code}", oninput: move |v| institution_code.set(v) }
+                            }
+                        }
+                        ui::Button { onclick: load_cycles, {t(locale, "Continue")} }
+                    }
+                    if let Some(rows) = cycles() {
+                        if rows.is_empty() {
+                            ui::EmptyState { title: t(locale, "No open admission cycles").to_string(), body: None, action: None }
+                        } else {
+                            form { onsubmit: submit, style: "margin-top:8px",
+                                div { class: "form-row",
+                                    ui::Field { label: t(locale, "Admission cycle").to_string(), required: true,
+                                        ui::SelectInput {
+                                            value: cycle(),
+                                            options: rows.iter().map(|c| (c.id.clone(), format!("{} · {} (closes {})", c.name, c.program_name, c.closes_on))).collect::<Vec<_>>(),
+                                            onchange: move |value| cycle.set(value),
+                                        }
+                                    }
+                                }
+                                div { class: "form-row",
+                                    ui::Field { label: t(locale, "Full name").to_string(), required: true,
+                                        ui::TextInput { value: "{full_name}", oninput: move |v| full_name.set(v) }
+                                    }
+                                    ui::Field { label: t(locale, "Email").to_string(), required: true,
+                                        ui::TextInput { value: "{email}", kind: "email", oninput: move |v| email.set(v) }
+                                    }
+                                    ui::Field { label: t(locale, "Phone").to_string(),
+                                        ui::TextInput { value: "{phone}", oninput: move |v| phone.set(v) }
+                                    }
+                                    ui::Field { label: t(locale, "Category").to_string(),
+                                        ui::SelectInput {
+                                            value: category(),
+                                            options: vec![
+                                                ("general".into(), "General".into()),
+                                                ("obc".into(), "OBC".into()),
+                                                ("sc".into(), "SC".into()),
+                                                ("st".into(), "ST".into()),
+                                                ("ews".into(), "EWS".into()),
+                                            ],
+                                            onchange: move |value| category.set(value),
+                                        }
+                                    }
+                                }
+                                ui::Field { label: t(locale, "Statement").to_string(),
+                                    textarea {
+                                        class: "textarea",
+                                        rows: "4",
+                                        value: "{statement}",
+                                        oninput: move |event: FormEvent| statement.set(event.value()),
+                                    }
+                                }
+                                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(),
+                                        {t(locale, "Submit application")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1132,7 +1288,7 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                 }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), {t(locale, "Cancel")} }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), {t(locale, "Create student")} }
+                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(), {t(locale, "Create student")} }
                 }
             }
         }
@@ -2033,7 +2189,7 @@ fn CollectModal(
                 }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), {t(locale, "Record payment")} }
+                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(), {t(locale, "Record payment")} }
                 }
             }
         }
@@ -2616,7 +2772,7 @@ fn ModulePage(module: String) -> Element {
                         }
                     }
                     div { class: "row", style: "margin-top:12px;justify-content:flex-end",
-                        ui::Button { variant: ui::ButtonVariant::Primary, {t(locale, "Save")} }
+                        ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Save")} }
                     }
                 }
             }
@@ -3160,7 +3316,7 @@ fn Timetable() -> Element {
                         }
                     }
                     div { class: "row", style: "margin-top:12px;justify-content:flex-end",
-                        ui::Button { variant: ui::ButtonVariant::Primary, {t(locale, "Add to timetable")} }
+                        ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Add to timetable")} }
                     }
                 }
             }
@@ -3388,7 +3544,7 @@ fn CreateUserModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                 if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-top:8px", "{message}" } }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), {t(locale, "Create user")} }
+                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(), {t(locale, "Create user")} }
                 }
             }
         }

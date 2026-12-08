@@ -2,7 +2,11 @@
 
 use dioxus::prelude::*;
 
-use crate::dto::{AdmissionCycleItem, ApplicantItem, ListResponse};
+use crate::server_fns::api_err;
+
+use crate::dto::{
+    AdmissionCycleItem, ApplicantItem, ListResponse, PublicAdmissionCycle, PublicApplicationInput,
+};
 
 #[server]
 pub async fn admission_cycles() -> Result<Vec<AdmissionCycleItem>, ServerFnError> {
@@ -56,4 +60,163 @@ pub async fn admission_admit(
     crate::server::admissions::admit(&applicant_id, section_id)
         .await
         .map_err(Into::into)
+}
+
+/// Resolves an institution by its public slug and begins a tenant transaction.
+#[cfg(feature = "server")]
+async fn public_tenant(
+    institution_code: &str,
+) -> Result<(uuid::Uuid, sqlx::Transaction<'static, sqlx::Postgres>), ServerFnError> {
+    use crate::server::state;
+    let app = state().await?;
+    let code = institution_code.trim().to_lowercase();
+    if code.is_empty() || code.len() > 80 {
+        return Err(ServerFnError::new("institution code is required"));
+    }
+    let mut conn = app.db.pool().acquire().await.map_err(api_err)?;
+    let institution: Option<(uuid::Uuid,)> =
+        sqlx::query_as("SELECT id FROM institutions WHERE slug = $1 AND is_active")
+            .bind(&code)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(api_err)?;
+    drop(conn);
+    let Some((institution_id,)) = institution else {
+        return Err(ServerFnError::new("unknown institution code"));
+    };
+    let tx = app.db.begin_tenant(institution_id).await.map_err(api_err)?;
+    Ok((institution_id, tx))
+}
+
+/// Open admission cycles for the public application form.
+#[server]
+pub async fn public_admission_cycles(
+    institution_code: String,
+) -> Result<Vec<PublicAdmissionCycle>, ServerFnError> {
+    let (institution_id, mut tx) = public_tenant(&institution_code).await?;
+    let rows: Vec<(uuid::Uuid, String, Option<String>, chrono::NaiveDate)> = sqlx::query_as(
+        "SELECT c.id, c.name, p.name, c.closes_on
+         FROM admission_cycles c
+         LEFT JOIN programs p ON p.id = c.program_id
+         WHERE c.institution_id = $1 AND c.status = 'open'
+         ORDER BY c.closes_on",
+    )
+    .bind(institution_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, program, closes_on)| PublicAdmissionCycle {
+            id: id.to_string(),
+            name,
+            program_name: program.unwrap_or_default(),
+            closes_on: closes_on.to_string(),
+        })
+        .collect())
+}
+
+/// Submits a public application and returns its application number.
+#[server]
+pub async fn public_admission_apply(
+    input: PublicApplicationInput,
+) -> Result<String, ServerFnError> {
+    let (institution_id, mut tx) = public_tenant(&input.institution_code).await?;
+    let full_name = input.full_name.trim();
+    let email = input.email.trim().to_lowercase();
+    if full_name.is_empty() || full_name.chars().count() > 120 {
+        return Err(ServerFnError::new(
+            "a full name of up to 120 characters is required",
+        ));
+    }
+    if !email.contains('@') || email.len() > 200 {
+        return Err(ServerFnError::new("a valid email is required"));
+    }
+    let phone = input
+        .phone
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    if phone.map(|v| v.len() > 20).unwrap_or(false) {
+        return Err(ServerFnError::new("phone number is too long"));
+    }
+    let category = input.category.trim().to_lowercase();
+    let category = if category.is_empty() {
+        "general".to_string()
+    } else {
+        category
+    };
+    if category.len() > 40 {
+        return Err(ServerFnError::new("unknown category"));
+    }
+    let statement = input
+        .statement
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    if statement.map(|v| v.chars().count() > 2000).unwrap_or(false) {
+        return Err(ServerFnError::new("statement is capped at 2000 characters"));
+    }
+    let cycle =
+        uuid::Uuid::parse_str(&input.cycle_id).map_err(|_| ServerFnError::new("invalid cycle"))?;
+    let cycle_row: Option<(uuid::Uuid,)> = sqlx::query_as(
+        "SELECT id FROM admission_cycles
+         WHERE institution_id = $1 AND id = $2 AND status = 'open'",
+    )
+    .bind(institution_id)
+    .bind(cycle)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    if cycle_row.is_none() {
+        return Err(ServerFnError::new("this admission cycle is not open"));
+    }
+    let duplicate: Option<(uuid::Uuid,)> = sqlx::query_as(
+        "SELECT id FROM applicants
+         WHERE institution_id = $1 AND cycle_id = $2 AND lower(email) = $3",
+    )
+    .bind(institution_id)
+    .bind(cycle)
+    .bind(&email)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    if duplicate.is_some() {
+        return Err(ServerFnError::new(
+            "an application with this email already exists for this cycle",
+        ));
+    }
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1::text))")
+        .bind(institution_id.to_string())
+        .execute(&mut *tx)
+        .await
+        .map_err(api_err)?;
+    let (sequence,): (i64,) =
+        sqlx::query_as("SELECT count(*) + 1 FROM applicants WHERE institution_id = $1")
+            .bind(institution_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(api_err)?;
+    let application_no = format!("APP-{}-{sequence:04}", chrono::Utc::now().format("%Y"));
+    let scores = serde_json::json!({ "statement": statement });
+    sqlx::query(
+        "INSERT INTO applicants
+           (institution_id, cycle_id, application_no, full_name, email, phone,
+            category, academic_scores, status, submitted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'submitted', now())",
+    )
+    .bind(institution_id)
+    .bind(cycle)
+    .bind(&application_no)
+    .bind(full_name)
+    .bind(&email)
+    .bind(phone)
+    .bind(&category)
+    .bind(&scores)
+    .execute(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(application_no)
 }

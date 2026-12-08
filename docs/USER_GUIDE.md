@@ -170,10 +170,15 @@ impersonated user and the administrator.
 
 ## Applicant
 
-- The public application form captures an enquiry or application with
-  configurable fields and document upload. Track the status (submitted,
-  verified, merit-listed, offered, admitted) from the admissions screen. Once
-  admitted, the applicant becomes a student.
+- **Public application form** at `/apply` (linked from the sign-in screen): no
+  account is needed. Enter the institution code (the demo is
+  `campusrs-demo`), continue, and fill the form for an open admission cycle.
+  The submission returns an application number to keep.
+- Signed-in applicants can track the status (submitted, verified,
+  merit-listed, offered, admitted) from the admissions screen. Once admitted,
+  the applicant becomes a student.
+- Document verification is handled by the admissions office; offers and
+  admission confirmation update the application status.
 
 ---
 

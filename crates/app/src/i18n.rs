@@ -1155,6 +1155,73 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Process") => Some("செயலாக்கு"),
         (Locale::Ar, "Process") => Some("معالجة"),
 
+        (Locale::Hi, "Apply for admission") => Some("प्रवेश के लिए आवेदन करें"),
+        (Locale::Ta, "Apply for admission") => Some("சேர்க்கைக்கு விண்ணப்பிக்கவும்"),
+        (Locale::Ar, "Apply for admission") => Some("التقديم للقبول"),
+
+        (
+            Locale::Hi,
+            "No account is needed. Use the institution code shared by the admissions office.",
+        ) => Some("खाते की आवश्यकता नहीं है। प्रवेश कार्यालय द्वारा दिया गया संस्थान कोड उपयोग करें।"),
+        (
+            Locale::Ta,
+            "No account is needed. Use the institution code shared by the admissions office.",
+        ) => Some("கணக்கு தேவையில்லை. சேர்க்கை அலுவலகம் வழங்கிய நிறுவனக் குறியீட்டைப் பயன்படுத்தவும்."),
+        (
+            Locale::Ar,
+            "No account is needed. Use the institution code shared by the admissions office.",
+        ) => Some("لا حاجة إلى حساب. استخدم رمز المؤسسة الذي يشاركه مكتب القبول."),
+
+        (Locale::Hi, "Application form") => Some("आवेदन फ़ॉर्म"),
+        (Locale::Ta, "Application form") => Some("விண்ணப்பப் படிவம்"),
+        (Locale::Ar, "Application form") => Some("نموذج الطلب"),
+
+        (Locale::Hi, "Institution code") => Some("संस्थान कोड"),
+        (Locale::Ta, "Institution code") => Some("நிறுவனக் குறியீடு"),
+        (Locale::Ar, "Institution code") => Some("رمز المؤسسة"),
+
+        (Locale::Hi, "Continue") => Some("जारी रखें"),
+        (Locale::Ta, "Continue") => Some("தொடர்"),
+        (Locale::Ar, "Continue") => Some("متابعة"),
+
+        (Locale::Hi, "Admission cycle") => Some("प्रवेश चक्र"),
+        (Locale::Ta, "Admission cycle") => Some("சேர்க்கை சுழற்சி"),
+        (Locale::Ar, "Admission cycle") => Some("دورة القبول"),
+
+        (Locale::Hi, "No open admission cycles") => Some("कोई खुला प्रवेश चक्र नहीं"),
+        (Locale::Ta, "No open admission cycles") => Some("திறந்த சேர்க்கை சுழற்சிகள் இல்லை"),
+        (Locale::Ar, "No open admission cycles") => Some("لا توجد دورات قبول مفتوحة"),
+
+        (Locale::Hi, "Statement") => Some("वक्तव्य"),
+        (Locale::Ta, "Statement") => Some("அறிக்கை"),
+        (Locale::Ar, "Statement") => Some("بيان"),
+
+        (Locale::Hi, "Submit application") => Some("आवेदन जमा करें"),
+        (Locale::Ta, "Submit application") => Some("விண்ணப்பத்தைச் சமர்ப்பி"),
+        (Locale::Ar, "Submit application") => Some("تقديم الطلب"),
+
+        (Locale::Hi, "Application submitted") => Some("आवेदन जमा हुआ"),
+        (Locale::Ta, "Application submitted") => Some("விண்ணப்பம் சமர்ப்பிக்கப்பட்டது"),
+        (Locale::Ar, "Application submitted") => Some("تم تقديم الطلب"),
+
+        (Locale::Hi, "Your application number") => Some("आपका आवेदन क्रमांक"),
+        (Locale::Ta, "Your application number") => Some("உங்கள் விண்ணப்ப எண்"),
+        (Locale::Ar, "Your application number") => Some("رقم طلبك"),
+
+        (Locale::Hi, "Keep it safe; the admissions office uses it to track your application.") => {
+            Some("इसे सुरक्षित रखें; प्रवेश कार्यालय इसका उपयोग आपके आवेदन को ट्रैक करने के लिए करता है।")
+        }
+        (Locale::Ta, "Keep it safe; the admissions office uses it to track your application.") => {
+            Some("இதைப் பாதுகாப்பாக வைத்திருங்கள்; உங்கள் விண்ணப்பத்தைக் கண்காணிக்க சேர்க்கை அலுவலகம் இதைப் பயன்படுத்தும்.")
+        }
+        (Locale::Ar, "Keep it safe; the admissions office uses it to track your application.") => {
+            Some("احتفظ به؛ يستخدمه مكتب القبول لتتبع طلبك.")
+        }
+
+        (Locale::Hi, "Back to sign in") => Some("साइन इन पर वापस"),
+        (Locale::Ta, "Back to sign in") => Some("உள்நுழைவுக்குத் திரும்பு"),
+        (Locale::Ar, "Back to sign in") => Some("العودة لتسجيل الدخول"),
+
         _ => None,
     };
     translated.unwrap_or(key)

@@ -927,3 +927,24 @@ pub struct FeeRefundItem {
     pub status: String,
     pub created_at: String,
 }
+
+/// An open admission cycle shown on the public application form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicAdmissionCycle {
+    pub id: String,
+    pub name: String,
+    pub program_name: String,
+    pub closes_on: String,
+}
+
+/// Public application submission (no account required).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicApplicationInput {
+    pub institution_code: String,
+    pub cycle_id: String,
+    pub full_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub category: String,
+    pub statement: Option<String>,
+}
