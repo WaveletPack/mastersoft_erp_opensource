@@ -2390,7 +2390,8 @@ fn LeavesCard() -> Element {
 
     let file_leave = move |_| {
         spawn(async move {
-            let target = (!student().is_empty()).then(|| student());
+            let student_value = student();
+            let target = (!student_value.is_empty()).then_some(student_value);
             match api::student_leave_request(target, leave_type(), starts_on(), ends_on(), reason())
                 .await
             {
