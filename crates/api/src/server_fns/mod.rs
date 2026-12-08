@@ -9,6 +9,7 @@ pub mod fees;
 pub mod helpdesk;
 pub mod hostel;
 pub mod library;
+pub mod obe;
 pub mod payroll;
 pub mod placement;
 pub mod platform;

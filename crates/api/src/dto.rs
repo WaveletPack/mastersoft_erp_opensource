@@ -748,3 +748,36 @@ pub struct AccreditationDataItem {
     pub verified: bool,
     pub collected_at: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObeOutcomeItem {
+    pub id: String,
+    pub code: String,
+    pub statement: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObeOutcomeSet {
+    pub program_outcomes: Vec<ObeOutcomeItem>,
+    pub course_outcomes: Vec<ObeOutcomeItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObeMappingItem {
+    pub course_outcome_id: String,
+    pub program_outcome_id: String,
+    pub level: i16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObeAttainmentItem {
+    pub course_outcome_id: String,
+    pub attainment_bp: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObePoAttainmentItem {
+    pub program_outcome_id: String,
+    pub program_outcome_code: String,
+    pub attainment_bp: i32,
+}

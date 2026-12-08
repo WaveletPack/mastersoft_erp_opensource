@@ -22,6 +22,7 @@ use api::{
     HelpdeskMessageItem, HelpdeskTicketDetail, HelpdeskTicketItem, PayrollRunItem, PayslipItem,
     PlacementApplicationItem, PlacementDriveItem,
 };
+use api::{ObeAttainmentItem, ObeMappingItem, ObeOutcomeSet, ObePoAttainmentItem};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -258,6 +259,8 @@ pub enum Route {
     Placement {},
     #[route("/accreditation")]
     Accreditation {},
+    #[route("/obe")]
+    Obe {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -4514,6 +4517,245 @@ fn Accreditation() -> Element {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// OBE
+// ---------------------------------------------------------------------------
+
+fn obe_level(mappings: &[ObeMappingItem], co: &str, po: &str) -> i16 {
+    mappings
+        .iter()
+        .find(|m| m.course_outcome_id == co && m.program_outcome_id == po)
+        .map(|m| m.level)
+        .unwrap_or(0)
+}
+
+#[component]
+fn Obe() -> Element {
+    let mut subjects = use_signal(Vec::<api::LookupOption>::new);
+    let mut terms = use_signal(Vec::<api::LookupOption>::new);
+    let mut subject = use_signal(String::new);
+    let mut term = use_signal(String::new);
+    let mut outcomes = use_signal(|| None::<ObeOutcomeSet>);
+    let mut mappings = use_signal(Vec::<ObeMappingItem>::new);
+    let mut attainment = use_signal(Vec::<ObeAttainmentItem>::new);
+    let mut summary = use_signal(Vec::<ObePoAttainmentItem>::new);
+    let mut scores = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::master_subjects().await {
+                if subject().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    subject.set(first.id.clone());
+                }
+                subjects.set(list);
+            }
+            if let Ok(list) = api::master_terms().await {
+                if term().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    term.set(first.id.clone());
+                }
+                terms.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let subj = subject();
+            if subj.is_empty() {
+                return;
+            }
+            let term_id = term();
+            let term_arg = (!term_id.is_empty()).then_some(term_id.clone());
+            match api::obe_outcomes(None, Some(subj.clone())).await {
+                Ok(set) => outcomes.set(Some(set)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(rows) = api::obe_mappings(subj.clone()).await {
+                mappings.set(rows);
+            }
+            match api::obe_attainment(subj.clone(), term_arg.clone()).await {
+                Ok(rows) => {
+                    let editable = rows
+                        .iter()
+                        .map(|a| (a.course_outcome_id.clone(), a.attainment_bp.to_string()))
+                        .collect();
+                    scores.set(editable);
+                    attainment.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            match api::obe_po_summary(subj, term_arg).await {
+                Ok(rows) => summary.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let subject_options = subjects()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let term_options = terms()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+
+    let matrix = match outcomes() {
+        None => rsx! { ui::Skeleton { height: 180 } },
+        Some(set) => rsx! {
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { "CO" }
+                        for po in set.program_outcomes.clone() {
+                            th { key: "{po.id}", title: "{po.statement}", "{po.code}" }
+                        }
+                    } }
+                    tbody {
+                        for co in set.course_outcomes.clone() {
+                            tr { key: "{co.id}",
+                                td {
+                                    div { style: "font-weight:600", "{co.code}" }
+                                    div { class: "xs muted", style: "max-width:280px", "{co.statement}" }
+                                }
+                                for po in set.program_outcomes.clone() {
+                                    td {
+                                        button {
+                                            key: "{po.id}",
+                                            r#type: "button",
+                                            class: if obe_level(&mappings(), &co.id, &po.id) > 0 { "badge badge-accent" } else { "badge" },
+                                            onclick: {
+                                                let co_id = co.id.clone();
+                                                let po_id = po.id.clone();
+                                                move |_| {
+                                                    let co_id = co_id.clone();
+                                                    let po_id = po_id.clone();
+                                                    let next = (obe_level(&mappings(), &co_id, &po_id) + 1) % 4;
+                                                    spawn(async move {
+                                                        match api::obe_set_mapping(co_id, po_id, next).await {
+                                                            Ok(_) => revision += 1,
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            "{obe_level(&mappings(), &co.id, &po.id)}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Quality", title: "Outcome-based education", subtitle: Some("CO-PO mapping and attainment roll-up.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            ui::Card { title: "Context",
+                div { class: "form-row",
+                    ui::Field { label: "Subject",
+                        ui::SelectInput { value: subject(), options: subject_options, onchange: move |value| subject.set(value) }
+                    }
+                    ui::Field { label: "Term",
+                        ui::SelectInput { value: term(), options: term_options, onchange: move |value| term.set(value) }
+                    }
+                }
+            }
+            div { style: "height:16px" }
+            ui::Card { title: "CO → PO mapping (click to cycle level 0-3)",
+                {matrix}
+            }
+            div { style: "height:16px" }
+            div { class: "bento",
+                div { class: "card span-7",
+                    div { class: "card-header", h3 { class: "card-title", "CO attainment" } }
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr { th { "CO" } th { "Attainment %" } th { "" } } }
+                            tbody {
+                                for co in outcomes().map(|s| s.course_outcomes).unwrap_or_default() {
+                                    tr { key: "{co.id}",
+                                        td { "{co.code}" }
+                                        td {
+                                            input {
+                                                class: "input",
+                                                style: "max-width:120px",
+                                                value: scores().get(&co.id).cloned().unwrap_or_default(),
+                                                oninput: {
+                                                    let co_id = co.id.clone();
+                                                    move |event: FormEvent| {
+                                                        let mut map = scores();
+                                                        map.insert(co_id.clone(), event.value());
+                                                        scores.set(map);
+                                                    }
+                                                },
+                                            }
+                                        }
+                                        td { class: "right",
+                                            ui::Button { small: true,
+                                                onclick: {
+                                                    let co_id = co.id.clone();
+                                                    move |_| {
+                                                        let co_id = co_id.clone();
+                                                        let raw = scores().get(&co_id).cloned().unwrap_or_default();
+                                                        let term_id = term();
+                                                        spawn(async move {
+                                                            match raw.trim().parse::<f64>() {
+                                                                Ok(percent) => {
+                                                                    let bp = ((percent * 100.0).round() as i32).clamp(0, 10000);
+                                                                    match api::obe_save_attainment(term_id, co_id, bp).await {
+                                                                        Ok(_) => { message.set(Some("Attainment saved".into())); revision += 1; }
+                                                                        Err(err) => error.set(Some(err.to_string())),
+                                                                    }
+                                                                }
+                                                                Err(_) => error.set(Some("Enter a percentage".into())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                "Save"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                div { class: "card span-5",
+                    div { class: "card-header", h3 { class: "card-title", "PO attainment (weighted)" } }
+                    div { class: "stack",
+                        for po in summary() {
+                            div { key: "{po.program_outcome_id}", class: "row",
+                                span { style: "font-weight:600", "{po.program_outcome_code}" }
+                                span { class: "spacer" }
+                                div { style: "width:140px;height:8px;border:1px solid var(--rule);border-radius:999px;overflow:hidden", div { style: "height:100%;width:{po.attainment_bp / 100}%;background:var(--accent)" } }
+                                span { class: "num small", "{po.attainment_bp / 100}%" }
+                            }
+                        }
+                        if summary().is_empty() {
+                            div { class: "muted small", "Map COs and record attainment to see PO attainment." }
                         }
                     }
                 }

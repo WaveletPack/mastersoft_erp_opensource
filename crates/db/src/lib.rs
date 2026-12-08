@@ -25,6 +25,7 @@ pub mod hr;
 pub mod jobs;
 pub mod library;
 pub mod notifications;
+pub mod obe;
 pub mod offline;
 pub mod operations;
 pub mod placement;

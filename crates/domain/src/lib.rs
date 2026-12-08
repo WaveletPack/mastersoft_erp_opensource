@@ -11,6 +11,7 @@ pub mod fees;
 pub mod ids;
 pub mod library;
 pub mod money;
+pub mod obe;
 pub mod pagination;
 pub mod payroll;
 pub mod rbac;

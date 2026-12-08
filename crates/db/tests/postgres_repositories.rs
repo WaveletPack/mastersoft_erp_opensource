@@ -534,6 +534,39 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
 
+    // ------------------------------------------------------------------ OBE
+    let obe_subject = Uuid::parse_str("aaaaaaaa-0000-4000-8000-000000000601").unwrap();
+    let obe_term = Uuid::parse_str("aaaaaaaa-0000-4000-8000-000000000202").unwrap();
+    let pos = campus_db::obe::list_program_outcomes(&mut tx, tenant, None)
+        .await
+        .unwrap();
+    assert!(!pos.is_empty());
+    let cos = campus_db::obe::list_course_outcomes(&mut tx, tenant, Some(obe_subject))
+        .await
+        .unwrap();
+    assert!(!cos.is_empty());
+    let mappings = campus_db::obe::list_mappings(&mut tx, tenant, obe_subject)
+        .await
+        .unwrap();
+    assert!(!mappings.is_empty());
+    assert!(
+        campus_db::obe::set_mapping(&mut tx, tenant, cos[0].id, pos[0].id, 2)
+            .await
+            .unwrap()
+    );
+    assert!(
+        campus_db::obe::list_attainment(&mut tx, tenant, obe_subject, Some(obe_term))
+            .await
+            .unwrap()
+            .len()
+            > 0
+    );
+    let attainment =
+        campus_db::obe::upsert_attainment(&mut tx, tenant, obe_term, obe_subject, cos[0].id, 7_500)
+            .await
+            .unwrap();
+    assert_ne!(attainment, Uuid::nil());
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,
