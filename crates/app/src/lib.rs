@@ -3,6 +3,7 @@
 #![allow(non_snake_case)] // Dioxus components are PascalCase
 #![allow(unreachable_code)] // generated router code
 
+use api::ImportReport;
 use api::{
     AdmissionCycleItem, ApplicantItem, AttendanceSessionItem, AuditItem, CollectPaymentInput,
     CreateUserInput, DashboardSummary, DuesSummaryView, ExamEventItem, InvoiceListItem,
@@ -766,6 +767,7 @@ fn Students() -> Element {
     let mut xlsx_data = use_signal(|| None::<String>);
     let mut error = use_signal(|| None::<String>);
     let mut show_new = use_signal(|| false);
+    let mut show_import = use_signal(|| false);
 
     use_effect(move || {
         let _ = revision();
@@ -827,6 +829,7 @@ fn Students() -> Element {
                 title: "Students",
                 subtitle: Some("Directory of enrolled students.".into()),
                 actions: Some(rsx! {
+                    ui::Button { onclick: move |_| show_import.set(true), "Import CSV" }
                     ui::Button {
                         variant: ui::ButtonVariant::Primary,
                         onclick: move |_| show_new.set(true),
@@ -948,6 +951,12 @@ fn Students() -> Element {
                     on_created: move |_| { show_new.set(false); offset.set(0); revision += 1; },
                 }
             }
+            if show_import() {
+                ImportStudentsModal {
+                    on_close: move |_| show_import.set(false),
+                    on_imported: move |_| { offset.set(0); revision += 1; },
+                }
+            }
         }
     }
 }
@@ -1053,6 +1062,66 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
                     ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create student" }
                 }
+            }
+        }
+    }
+}
+
+#[component]
+fn ImportStudentsModal(on_close: EventHandler<()>, on_imported: EventHandler<()>) -> Element {
+    let mut text = use_signal(|| {
+        "full_name,admission_number,email,phone,category\nAarav Sharma,NIT2026-X001,aarav@example.test,9810000001,general\n".to_string()
+    });
+    let mut report = use_signal(|| None::<ImportReport>);
+    let mut error = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+
+    let submit = move |_| {
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            match api::students_import_csv(text()).await {
+                Ok(result) => {
+                    report.set(Some(result));
+                    on_imported.call(());
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        ui::Modal { title: "Import students from CSV", open: true, onclose: move |_| on_close.call(()),
+            div { class: "small muted", style: "margin-bottom:8px",
+                "Header row required. Columns: full_name, admission_number, email, phone, category. Existing admission numbers are skipped."
+            }
+            textarea {
+                class: "textarea",
+                style: "min-height:180px",
+                value: "{text}",
+                oninput: move |event| text.set(event.value()),
+            }
+            if let Some(report) = report() {
+                div { class: "card", style: "margin-top:12px",
+                    div { class: "row",
+                        ui::Badge { tone: "badge-positive", "Created {report.created}" }
+                        ui::Badge { tone: "badge-warning", "Skipped {report.skipped}" }
+                    }
+                    for message in report.errors {
+                        div { class: "xs", style: "color:var(--danger)", "{message}" }
+                    }
+                }
+            }
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-top:8px", "{message}" }
+            }
+            div { class: "row", style: "justify-content:flex-end;margin-top:16px",
+                ui::Button { onclick: move |_| on_close.call(()), "Close" }
+                ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), onclick: submit, "Import" }
             }
         }
     }

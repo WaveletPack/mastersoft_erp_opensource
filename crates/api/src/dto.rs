@@ -502,3 +502,11 @@ pub struct ApplicantItem {
     pub merit_score_bp: Option<i32>,
     pub merit_rank: Option<i32>,
 }
+
+/// Outcome of a bulk CSV import.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportReport {
+    pub created: i64,
+    pub skipped: i64,
+    pub errors: Vec<String>,
+}

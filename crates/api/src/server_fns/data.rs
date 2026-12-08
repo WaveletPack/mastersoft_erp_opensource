@@ -517,3 +517,84 @@ pub async fn students_export_xlsx(query: StudentQuery) -> Result<String, ServerF
     let _ = tokio::fs::remove_file(&path).await;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
+
+/// Bulk-imports students from CSV text with a header row. Required columns:
+/// `full_name`, `admission_number`. Optional: `email`, `phone`, `category`.
+/// Existing admission numbers are skipped, not overwritten.
+#[server]
+pub async fn students_import_csv(text: String) -> Result<ImportReport, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Import)).await?;
+    if text.len() > 2 * 1024 * 1024 {
+        return Err(ServerFnError::new("CSV is limited to 2 MB"));
+    }
+    let mut reader = csv::ReaderBuilder::new()
+        .trim(csv::Trim::All)
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let headers = reader.headers().map_err(api_err)?.clone();
+    let index = |name: &str| headers.iter().position(|h| h.eq_ignore_ascii_case(name));
+    let name_col =
+        index("full_name").ok_or_else(|| ServerFnError::new("missing full_name column"))?;
+    let admission_col = index("admission_number")
+        .ok_or_else(|| ServerFnError::new("missing admission_number column"))?;
+    let email_col = index("email");
+    let phone_col = index("phone");
+    let category_col = index("category");
+
+    let mut report = ImportReport::default();
+    let mut tx = tenant_tx(&context).await?;
+    for (row_index, record) in reader.records().enumerate() {
+        let row = record.map_err(api_err)?;
+        let row_number = row_index + 2;
+        if row_index >= 5_000 {
+            report.errors.push("import capped at 5000 rows".into());
+            break;
+        }
+        let full_name = row.get(name_col).unwrap_or("").trim();
+        let admission_number = row.get(admission_col).unwrap_or("").trim();
+        if full_name.is_empty() || admission_number.is_empty() {
+            report.errors.push(format!(
+                "row {row_number}: full_name and admission_number are required"
+            ));
+            continue;
+        }
+        let email = email_col
+            .and_then(|c| row.get(c))
+            .map(str::trim)
+            .filter(|v| !v.is_empty());
+        let phone = phone_col
+            .and_then(|c| row.get(c))
+            .map(str::trim)
+            .filter(|v| !v.is_empty());
+        let category = category_col
+            .and_then(|c| row.get(c))
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .unwrap_or("general");
+        let inserted: Option<(uuid::Uuid,)> = sqlx::query_as(
+            r#"INSERT INTO students
+                 (institution_id, full_name, admission_number, email, phone, category, admitted_on)
+               VALUES ($1,$2,$3,$4,$5,$6,CURRENT_DATE)
+               ON CONFLICT (institution_id, admission_number) DO NOTHING
+               RETURNING id"#,
+        )
+        .bind(context.institution.id)
+        .bind(full_name)
+        .bind(admission_number)
+        .bind(email)
+        .bind(phone)
+        .bind(category)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(api_err)?;
+        if inserted.is_some() {
+            report.created += 1;
+        } else {
+            report.skipped += 1;
+        }
+    }
+    tx.commit().await.map_err(api_err)?;
+    Ok(report)
+}

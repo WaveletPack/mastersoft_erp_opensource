@@ -136,6 +136,13 @@ impl From<std::io::Error> for ApiError {
 }
 
 #[cfg(feature = "server")]
+impl From<csv::Error> for ApiError {
+    fn from(value: csv::Error) -> Self {
+        Self::Internal(value.to_string())
+    }
+}
+
+#[cfg(feature = "server")]
 impl From<rust_xlsxwriter::XlsxError> for ApiError {
     fn from(value: rust_xlsxwriter::XlsxError) -> Self {
         Self::Internal(value.to_string())

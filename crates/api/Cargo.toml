@@ -23,6 +23,7 @@ server = [
     "dep:aes-gcm",
     "dep:async-trait",
     "dep:tracing",
+    "dep:csv",
     "dep:rust_xlsxwriter",
 ]
 web = ["dioxus/web"]
@@ -50,6 +51,7 @@ async-trait = { workspace = true, optional = true }
 chrono = { workspace = true }
 uuid = { workspace = true }
 tracing = { workspace = true, optional = true }
+csv = { workspace = true, optional = true }
 rust_xlsxwriter = { workspace = true, optional = true }
 
 [dev-dependencies]
