@@ -1462,6 +1462,66 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Reply") => Some("பதில்"),
         (Locale::Ar, "Reply") => Some("رد"),
 
+        (Locale::Hi, "Quizzes") => Some("प्रश्नोत्तरी"),
+        (Locale::Ta, "Quizzes") => Some("வினாடி வினாக்கள்"),
+        (Locale::Ar, "Quizzes") => Some("الاختبارات القصيرة"),
+
+        (Locale::Hi, "Score") => Some("स्कोर"),
+        (Locale::Ta, "Score") => Some("மதிப்பெண்"),
+        (Locale::Ar, "Score") => Some("الدرجة"),
+
+        (Locale::Hi, "Submit quiz") => Some("प्रश्नोत्तरी जमा करें"),
+        (Locale::Ta, "Submit quiz") => Some("வினாடி வினாவைச் சமர்ப்பி"),
+        (Locale::Ar, "Submit quiz") => Some("تسليم الاختبار"),
+
+        (Locale::Hi, "Minutes") => Some("मिनट"),
+        (Locale::Ta, "Minutes") => Some("நிமிடங்கள்"),
+        (Locale::Ar, "Minutes") => Some("الدقائق"),
+
+        (Locale::Hi, "Max attempts") => Some("अधिकतम प्रयास"),
+        (Locale::Ta, "Max attempts") => Some("அதிகபட்ச முயற்சிகள்"),
+        (Locale::Ar, "Max attempts") => Some("الحد الأقصى للمحاولات"),
+
+        (Locale::Hi, "Option A") => Some("विकल्प A"),
+        (Locale::Ta, "Option A") => Some("விருப்பம் A"),
+        (Locale::Ar, "Option A") => Some("الخيار أ"),
+
+        (Locale::Hi, "Option B") => Some("विकल्प B"),
+        (Locale::Ta, "Option B") => Some("விருப்பம் B"),
+        (Locale::Ar, "Option B") => Some("الخيار ب"),
+
+        (Locale::Hi, "Option C") => Some("विकल्प C"),
+        (Locale::Ta, "Option C") => Some("விருப்பம் C"),
+        (Locale::Ar, "Option C") => Some("الخيار ج"),
+
+        (Locale::Hi, "Option D") => Some("विकल्प D"),
+        (Locale::Ta, "Option D") => Some("விருப்பம் D"),
+        (Locale::Ar, "Option D") => Some("الخيار د"),
+
+        (Locale::Hi, "Correct option") => Some("सही विकल्प"),
+        (Locale::Ta, "Correct option") => Some("சரியான விருப்பம்"),
+        (Locale::Ar, "Correct option") => Some("الخيار الصحيح"),
+
+        (Locale::Hi, "Add question") => Some("प्रश्न जोड़ें"),
+        (Locale::Ta, "Add question") => Some("வினாவைச் சேர்"),
+        (Locale::Ar, "Add question") => Some("إضافة سؤال"),
+
+        (Locale::Hi, "Create quiz") => Some("प्रश्नोत्तरी बनाएँ"),
+        (Locale::Ta, "Create quiz") => Some("வினாடி வினாவை உருவாக்கு"),
+        (Locale::Ar, "Create quiz") => Some("إنشاء اختبار"),
+
+        (Locale::Hi, "Quiz") => Some("प्रश्नोत्तरी"),
+        (Locale::Ta, "Quiz") => Some("வினாடி வினா"),
+        (Locale::Ar, "Quiz") => Some("اختبار قصير"),
+
+        (Locale::Hi, "Questions") => Some("प्रश्न"),
+        (Locale::Ta, "Questions") => Some("வினாக்கள்"),
+        (Locale::Ar, "Questions") => Some("الأسئلة"),
+
+        (Locale::Hi, "Attempts") => Some("प्रयास"),
+        (Locale::Ta, "Attempts") => Some("முயற்சிகள்"),
+        (Locale::Ar, "Attempts") => Some("المحاولات"),
+
         _ => None,
     };
     translated.unwrap_or(key)

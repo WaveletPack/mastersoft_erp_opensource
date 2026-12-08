@@ -3,7 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    LmsAssignmentItem, LmsDiscussionItem, LmsReplyItem, LmsSubmissionItem, LookupOption,
+    LmsAssignmentItem, LmsDiscussionItem, LmsQuizAttemptView, LmsQuizItem, LmsQuizQuestionInput,
+    LmsQuizQuestionView, LmsReplyItem, LmsSubmissionItem, LookupOption,
 };
 
 #[server]
@@ -312,4 +313,161 @@ pub async fn lms_reply_create(
     .map_err(crate::server_fns::api_err)?;
     tx.commit().await.map_err(crate::server_fns::api_err)?;
     Ok(id.to_string())
+}
+
+#[server]
+pub async fn lms_quizzes(
+    course_id: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<LmsQuizItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::View)).await?;
+    let course = course_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid course"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::lms::list_quizzes(
+        &mut tx,
+        context.institution.id,
+        course,
+        limit.unwrap_or(100),
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| LmsQuizItem {
+            id: row.id.to_string(),
+            course_id: row.course_id.to_string(),
+            course_title: row.course_title,
+            title: row.title,
+            question_count: row.question_count,
+            duration_minutes: row.duration_minutes,
+            max_attempts: row.max_attempts,
+            opens_at: row.opens_at.map(|d| d.to_rfc3339()),
+            closes_at: row.closes_at.map(|d| d.to_rfc3339()),
+            attempts: row.attempts,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn lms_quiz_create(
+    course_id: String,
+    title: String,
+    questions: Vec<LmsQuizQuestionInput>,
+    duration_minutes: i32,
+    max_attempts: i16,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Create)).await?;
+    let course =
+        uuid::Uuid::parse_str(&course_id).map_err(|_| ServerFnError::new("invalid course"))?;
+    let payload =
+        serde_json::to_value(&questions).map_err(|_| ServerFnError::new("invalid questions"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::lms::create_quiz(
+        &mut tx,
+        context.institution.id,
+        course,
+        &title,
+        &payload,
+        duration_minutes,
+        max_attempts,
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(id.to_string())
+}
+
+/// Starts an attempt as the signed-in student.
+#[server]
+pub async fn lms_quiz_start(quiz_id: String) -> Result<LmsQuizAttemptView, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Create)).await?;
+    let quiz = uuid::Uuid::parse_str(&quiz_id).map_err(|_| ServerFnError::new("invalid quiz"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let student =
+        campus_db::leaves::own_student_id(&mut tx, context.institution.id, context.user.id)
+            .await
+            .map_err(crate::server_fns::api_err)?
+            .ok_or_else(|| ServerFnError::new("only students can attempt quizzes"))?;
+    let attempt =
+        campus_db::lms::start_quiz_attempt(&mut tx, context.institution.id, quiz, student)
+            .await
+            .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let questions = attempt
+        .questions
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| LmsQuizQuestionView {
+                    prompt: item
+                        .get("prompt")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    options: item
+                        .get("options")
+                        .and_then(|v| v.as_array())
+                        .map(|o| {
+                            o.iter()
+                                .map(|v| v.as_str().unwrap_or_default().to_string())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    marks: item.get("marks").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(LmsQuizAttemptView {
+        attempt_id: attempt.attempt_id.to_string(),
+        quiz_id: attempt.quiz_id.to_string(),
+        title: attempt.title,
+        duration_minutes: attempt.duration_minutes,
+        questions,
+    })
+}
+
+/// Submits an attempt; answers map a question index to the chosen option.
+#[server]
+pub async fn lms_quiz_submit(
+    attempt_id: String,
+    answers: std::collections::BTreeMap<String, u32>,
+) -> Result<i32, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Create)).await?;
+    let attempt =
+        uuid::Uuid::parse_str(&attempt_id).map_err(|_| ServerFnError::new("invalid attempt"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let student =
+        campus_db::leaves::own_student_id(&mut tx, context.institution.id, context.user.id)
+            .await
+            .map_err(crate::server_fns::api_err)?
+            .ok_or_else(|| ServerFnError::new("only students can submit quizzes"))?;
+    let value =
+        serde_json::to_value(&answers).map_err(|_| ServerFnError::new("invalid answers"))?;
+    let score = campus_db::lms::submit_quiz_attempt(
+        &mut tx,
+        context.institution.id,
+        attempt,
+        student,
+        &value,
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(score)
 }

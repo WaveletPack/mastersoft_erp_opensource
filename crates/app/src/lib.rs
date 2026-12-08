@@ -6647,6 +6647,9 @@ fn Lms() -> Element {
                 DiscussionsCard {
                     courses: courses().into_iter().map(|c| (c.id, c.label)).collect::<Vec<_>>(),
                 }
+                QuizzesCard {
+                    courses: courses().into_iter().map(|c| (c.id, c.label)).collect::<Vec<_>>(),
+                }
             }
         }
     }
@@ -6787,6 +6790,246 @@ fn DiscussionsCard(courses: Vec<(String, String)>) -> Element {
                 div { class: "row", style: "margin-top:8px;gap:8px",
                     input { class: "input", placeholder: t(locale, "Write a reply…"), "aria-label": t(locale, "Write a reply…"), value: "{reply}", oninput: move |event: FormEvent| reply.set(event.value()) }
                     ui::Button { onclick: post_reply, {t(locale, "Reply")} }
+                }
+            }
+        }
+    }
+}
+
+/// LMS quizzes: a question builder for staff, attempts for students.
+#[component]
+fn QuizzesCard(courses: Vec<(String, String)>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut quizzes = use_signal(Vec::<api::LmsQuizItem>::new);
+    let mut course = use_signal(String::new);
+    let mut title = use_signal(String::new);
+    let mut duration = use_signal(|| "30".to_string());
+    let mut max_attempts = use_signal(|| "1".to_string());
+    let mut prompt = use_signal(String::new);
+    let mut option_a = use_signal(String::new);
+    let mut option_b = use_signal(String::new);
+    let mut option_c = use_signal(String::new);
+    let mut option_d = use_signal(String::new);
+    let mut correct = use_signal(|| "0".to_string());
+    let mut marks = use_signal(|| "1".to_string());
+    let mut pending = use_signal(Vec::<api::LmsQuizQuestionInput>::new);
+    let mut attempt = use_signal(|| None::<api::LmsQuizAttemptView>);
+    let mut answers = use_signal(std::collections::BTreeMap::<String, u32>::new);
+    let mut score = use_signal(|| None::<i32>);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::lms_quizzes(None, Some(100)).await {
+                Ok(rows) => quizzes.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let course_options = courses;
+    let add_question = move |_| {
+        let mut options = vec![option_a(), option_b()];
+        for extra in [option_c(), option_d()] {
+            if !extra.trim().is_empty() {
+                options.push(extra);
+            }
+        }
+        options.retain(|o| !o.trim().is_empty());
+        let chosen: u32 = correct().trim().parse().unwrap_or(9);
+        if prompt().trim().is_empty() || options.len() < 2 || chosen as usize >= options.len() {
+            error.set(Some(
+                "A question needs a prompt, at least two options and a valid answer".into(),
+            ));
+            return;
+        }
+        let marks_value: i32 = marks().trim().parse().unwrap_or(1).clamp(1, 100);
+        pending.write().push(api::LmsQuizQuestionInput {
+            prompt: prompt(),
+            options,
+            correct: chosen,
+            marks: marks_value,
+        });
+        prompt.set(String::new());
+        option_a.set(String::new());
+        option_b.set(String::new());
+        option_c.set(String::new());
+        option_d.set(String::new());
+        correct.set("0".into());
+        error.set(None);
+    };
+
+    let create_quiz = move |_| {
+        let questions = pending();
+        if questions.is_empty() {
+            error.set(Some("Add at least one question".into()));
+            return;
+        }
+        let minutes: i32 = duration().trim().parse().unwrap_or(30);
+        let attempts: i16 = max_attempts().trim().parse().unwrap_or(1);
+        spawn(async move {
+            match api::lms_quiz_create(course(), title(), questions, minutes, attempts).await {
+                Ok(_) => {
+                    message.set(Some("Quiz created".into()));
+                    title.set(String::new());
+                    pending.set(Vec::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let start = move |id: String| {
+        spawn(async move {
+            score.set(None);
+            answers.set(std::collections::BTreeMap::new());
+            match api::lms_quiz_start(id).await {
+                Ok(view) => attempt.set(Some(view)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let submit = move |_| {
+        let Some(view) = attempt() else {
+            return;
+        };
+        spawn(async move {
+            match api::lms_quiz_submit(view.attempt_id, answers()).await {
+                Ok(value) => {
+                    score.set(Some(value));
+                    attempt.set(None);
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Quizzes").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            if let Some(value) = score() {
+                div { class: "badge badge-positive", style: "margin-bottom:8px", {format!("{}: {value}", t(locale, "Score"))} }
+            }
+            if let Some(view) = attempt() {
+                div { class: "card", style: "padding:12px;margin-bottom:12px",
+                    div { class: "row",
+                        div { style: "font-weight:650", "{view.title}" }
+                        span { class: "spacer" }
+                        div { class: "xs muted", {format!("{} min", view.duration_minutes)} }
+                    }
+                    for (index, question) in view.questions.clone().into_iter().enumerate() {
+                        div { style: "margin-top:12px",
+                            div { style: "font-weight:600", {format!("{}. {}", index + 1, question.prompt)} }
+                            for (option_index, option) in question.options.clone().into_iter().enumerate() {
+                                label { class: "row", style: "gap:8px;margin-top:4px;align-items:center",
+                                    input {
+                                        r#type: "radio",
+                                        name: "quiz-{index}",
+                                        checked: answers().get(&index.to_string()) == Some(&(option_index as u32)),
+                                        onchange: move |_| {
+                                            answers.write().insert(index.to_string(), option_index as u32);
+                                        },
+                                    }
+                                    span { class: "small", "{option}" }
+                                }
+                            }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { variant: ui::ButtonVariant::Primary, onclick: submit, {t(locale, "Submit quiz")} }
+                    }
+                }
+            }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Course").to_string(), required: true,
+                    ui::SelectInput { value: course(), options: course_options.clone(), onchange: move |value| course.set(value) }
+                }
+                ui::Field { label: t(locale, "Title").to_string(), required: true,
+                    ui::TextInput { value: "{title}", oninput: move |v| title.set(v) }
+                }
+                ui::Field { label: t(locale, "Minutes").to_string(),
+                    ui::TextInput { value: "{duration}", kind: "number", oninput: move |v| duration.set(v) }
+                }
+                ui::Field { label: t(locale, "Max attempts").to_string(),
+                    ui::TextInput { value: "{max_attempts}", kind: "number", oninput: move |v| max_attempts.set(v) }
+                }
+            }
+            div { class: "form-row", style: "margin-top:12px",
+                ui::Field { label: t(locale, "Question").to_string(),
+                    ui::TextInput { value: "{prompt}", oninput: move |v| prompt.set(v) }
+                }
+                ui::Field { label: t(locale, "Option A").to_string(),
+                    ui::TextInput { value: "{option_a}", oninput: move |v| option_a.set(v) }
+                }
+                ui::Field { label: t(locale, "Option B").to_string(),
+                    ui::TextInput { value: "{option_b}", oninput: move |v| option_b.set(v) }
+                }
+                ui::Field { label: t(locale, "Option C").to_string(),
+                    ui::TextInput { value: "{option_c}", oninput: move |v| option_c.set(v) }
+                }
+                ui::Field { label: t(locale, "Option D").to_string(),
+                    ui::TextInput { value: "{option_d}", oninput: move |v| option_d.set(v) }
+                }
+                ui::Field { label: t(locale, "Correct option").to_string(),
+                    ui::SelectInput {
+                        value: correct(),
+                        options: vec![
+                            ("0".into(), "A".into()),
+                            ("1".into(), "B".into()),
+                            ("2".into(), "C".into()),
+                            ("3".into(), "D".into()),
+                        ],
+                        onchange: move |value| correct.set(value),
+                    }
+                }
+                ui::Field { label: t(locale, "Marks").to_string(),
+                    ui::TextInput { value: "{marks}", kind: "number", oninput: move |v| marks.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end;gap:8px",
+                ui::Button { onclick: add_question, {t(locale, "Add question")} }
+                ui::Button { variant: ui::ButtonVariant::Primary, onclick: create_quiz,
+                    {format!("{} ({})", t(locale, "Create quiz"), pending().len())}
+                }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Quiz")} }
+                        th { {t(locale, "Course")} }
+                        th { {t(locale, "Questions")} }
+                        th { {t(locale, "Minutes")} }
+                        th { {t(locale, "Attempts")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for quiz in quizzes() {
+                            tr { key: "{quiz.id}",
+                                td { style: "font-weight:600", "{quiz.title}" }
+                                td { "{quiz.course_title}" }
+                                td { class: "num", "{quiz.question_count}" }
+                                td { class: "num", "{quiz.duration_minutes}" }
+                                td { class: "num", "{quiz.attempts}" }
+                                td { class: "right",
+                                    ui::Button { small: true,
+                                        onclick: {
+                                            let id = quiz.id.clone();
+                                            move |_| start(id.clone())
+                                        },
+                                        {t(locale, "Start")}
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

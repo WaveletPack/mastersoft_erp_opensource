@@ -1114,3 +1114,45 @@ pub struct LmsReplyItem {
     pub author: Option<String>,
     pub created_at: String,
 }
+
+/// An LMS quiz with its attempt count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsQuizItem {
+    pub id: String,
+    pub course_id: String,
+    pub course_title: String,
+    pub title: String,
+    pub question_count: i64,
+    pub duration_minutes: i32,
+    pub max_attempts: i16,
+    pub opens_at: Option<String>,
+    pub closes_at: Option<String>,
+    pub attempts: i64,
+}
+
+/// One question entered in the quiz builder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsQuizQuestionInput {
+    pub prompt: String,
+    pub options: Vec<String>,
+    pub correct: u32,
+    pub marks: i32,
+}
+
+/// A question as shown to a student attempting the quiz (no answer key).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsQuizQuestionView {
+    pub prompt: String,
+    pub options: Vec<String>,
+    pub marks: i32,
+}
+
+/// An in-progress quiz attempt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsQuizAttemptView {
+    pub attempt_id: String,
+    pub quiz_id: String,
+    pub title: String,
+    pub duration_minutes: i32,
+    pub questions: Vec<LmsQuizQuestionView>,
+}

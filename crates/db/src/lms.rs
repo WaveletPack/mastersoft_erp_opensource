@@ -358,3 +358,290 @@ pub async fn reply_to_discussion(
     .await?;
     Ok(id)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct QuizRow {
+    pub id: Uuid,
+    pub course_id: Uuid,
+    pub course_title: String,
+    pub title: String,
+    pub question_count: i64,
+    pub duration_minutes: i32,
+    pub max_attempts: i16,
+    pub opens_at: Option<DateTime<Utc>>,
+    pub closes_at: Option<DateTime<Utc>>,
+    pub attempts: i64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QuizAttempt {
+    pub attempt_id: Uuid,
+    pub quiz_id: Uuid,
+    pub title: String,
+    pub duration_minutes: i32,
+    pub questions: serde_json::Value,
+}
+
+pub async fn list_quizzes(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    course_id: Option<Uuid>,
+    limit: i64,
+) -> DbResult<Vec<QuizRow>> {
+    Ok(sqlx::query_as::<_, QuizRow>(
+        "SELECT q.id, q.course_id, c.title AS course_title, q.title,
+                jsonb_array_length(q.questions)::bigint AS question_count,
+                q.duration_minutes, q.max_attempts, q.opens_at, q.closes_at,
+                (SELECT count(*) FROM lms_quiz_attempts a WHERE a.quiz_id = q.id)::bigint AS attempts
+         FROM lms_quizzes q
+         JOIN lms_courses c ON c.id = q.course_id
+         WHERE q.institution_id = $1 AND ($2::uuid IS NULL OR q.course_id = $2)
+         ORDER BY q.created_at DESC
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(course_id)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_quiz(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    course_id: Uuid,
+    title: &str,
+    questions: &serde_json::Value,
+    duration_minutes: i32,
+    max_attempts: i16,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if title.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a quiz needs a title",
+        )));
+    }
+    let Some(items) = questions.as_array() else {
+        return Err(DbError::Domain(DomainError::validation(
+            "questions must be a list",
+        )));
+    };
+    if items.is_empty() || items.len() > 100 {
+        return Err(DbError::Domain(DomainError::validation(
+            "a quiz needs between 1 and 100 questions",
+        )));
+    }
+    for item in items {
+        let options = item.get("options").and_then(|v| v.as_array());
+        let correct = item.get("correct").and_then(|v| v.as_u64());
+        let prompt = item.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
+        if prompt.trim().is_empty() {
+            return Err(DbError::Domain(DomainError::validation(
+                "every question needs a prompt",
+            )));
+        }
+        let Some(options) = options else {
+            return Err(DbError::Domain(DomainError::validation(
+                "every question needs options",
+            )));
+        };
+        if options.len() < 2 || options.len() > 6 {
+            return Err(DbError::Domain(DomainError::validation(
+                "questions need between 2 and 6 options",
+            )));
+        }
+        if correct.is_none_or(|index| index as usize >= options.len()) {
+            return Err(DbError::Domain(DomainError::validation(
+                "the correct option is out of range",
+            )));
+        }
+    }
+    if duration_minutes <= 0 || duration_minutes > 600 {
+        return Err(DbError::Domain(DomainError::validation(
+            "duration must be between 1 and 600 minutes",
+        )));
+    }
+    if max_attempts <= 0 {
+        return Err(DbError::Domain(DomainError::validation(
+            "max attempts must be positive",
+        )));
+    }
+    let course: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM lms_courses WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(course_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if course.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("course")));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO lms_quizzes
+           (institution_id, course_id, title, questions, duration_minutes, max_attempts)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(course_id)
+    .bind(title.trim())
+    .bind(questions)
+    .bind(duration_minutes)
+    .bind(max_attempts)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// Starts an attempt if the quiz is open and the student has attempts left.
+pub async fn start_quiz_attempt(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    quiz_id: Uuid,
+    student_id: Uuid,
+) -> DbResult<QuizAttempt> {
+    use campus_domain::DomainError;
+    let quiz: Option<(
+        Uuid,
+        String,
+        i32,
+        i16,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+        serde_json::Value,
+    )> = sqlx::query_as(
+        "SELECT id, title, duration_minutes, max_attempts, opens_at, closes_at, questions
+             FROM lms_quizzes
+             WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(quiz_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((id, title, duration_minutes, max_attempts, opens_at, closes_at, questions)) = quiz
+    else {
+        return Err(DbError::Domain(DomainError::not_found("quiz")));
+    };
+    let now = Utc::now();
+    if opens_at.is_some_and(|start| now < start) || closes_at.is_some_and(|end| now > end) {
+        return Err(DbError::Domain(DomainError::conflict(
+            "the quiz is not open",
+        )));
+    }
+    let student: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM students WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if student.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("student")));
+    }
+    let (used,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM lms_quiz_attempts
+         WHERE institution_id = $1 AND quiz_id = $2 AND student_id = $3 AND submitted_at IS NOT NULL",
+    )
+    .bind(tenant)
+    .bind(quiz_id)
+    .bind(student_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if used >= i64::from(max_attempts) {
+        return Err(DbError::Domain(DomainError::conflict(
+            "no attempts left for this quiz",
+        )));
+    }
+    let (attempt_id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO lms_quiz_attempts (institution_id, quiz_id, student_id)
+         VALUES ($1, $2, $3)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(quiz_id)
+    .bind(student_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    // Strip the answers before the questions leave the server.
+    let public = questions
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    serde_json::json!({
+                        "prompt": item.get("prompt"),
+                        "options": item.get("options"),
+                        "marks": item.get("marks"),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    Ok(QuizAttempt {
+        attempt_id,
+        quiz_id: id,
+        title,
+        duration_minutes,
+        questions: serde_json::Value::Array(public),
+    })
+}
+
+/// Grades and submits an attempt. Answers map a question index to the chosen
+/// option index.
+pub async fn submit_quiz_attempt(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    attempt_id: Uuid,
+    student_id: Uuid,
+    answers: &serde_json::Value,
+) -> DbResult<i32> {
+    use campus_domain::DomainError;
+    let row: Option<(Uuid, serde_json::Value, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT a.quiz_id, q.questions, a.submitted_at
+         FROM lms_quiz_attempts a
+         JOIN lms_quizzes q ON q.id = a.quiz_id
+         WHERE a.institution_id = $1 AND a.id = $2 AND a.student_id = $3
+         FOR UPDATE OF a",
+    )
+    .bind(tenant)
+    .bind(attempt_id)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((_quiz_id, questions, submitted_at)) = row else {
+        return Err(DbError::Domain(DomainError::not_found("attempt")));
+    };
+    if submitted_at.is_some() {
+        return Err(DbError::Domain(DomainError::conflict(
+            "the attempt was already submitted",
+        )));
+    }
+    let Some(answer_map) = answers.as_object() else {
+        return Err(DbError::Domain(DomainError::validation(
+            "answers must be an object",
+        )));
+    };
+    let mut score = 0i32;
+    if let Some(items) = questions.as_array() {
+        for (index, item) in items.iter().enumerate() {
+            let correct = item.get("correct").and_then(|v| v.as_u64());
+            let marks = item.get("marks").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+            let given = answer_map.get(&index.to_string()).and_then(|v| v.as_u64());
+            if correct.is_some() && correct == given {
+                score += marks;
+            }
+        }
+    }
+    sqlx::query(
+        "UPDATE lms_quiz_attempts
+         SET submitted_at = now(), score = $3, answers = $4
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(attempt_id)
+    .bind(score)
+    .bind(answers)
+    .execute(&mut *conn)
+    .await?;
+    Ok(score)
+}

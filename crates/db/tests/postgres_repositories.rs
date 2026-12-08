@@ -951,6 +951,72 @@ async fn core_repositories_work_against_postgres() {
         .await
         .unwrap();
     assert!(threads.iter().any(|t| t.id == discussion && t.replies == 1));
+    let quiz_questions = serde_json::json!([
+        { "prompt": "2 + 2?", "options": ["3", "4", "5"], "correct": 1, "marks": 2 },
+        { "prompt": "Capital of India?", "options": ["Mumbai", "Delhi"], "correct": 1, "marks": 1 }
+    ]);
+    let quiz = campus_db::lms::create_quiz(
+        &mut tx,
+        tenant,
+        course_id,
+        "Integration quiz",
+        &quiz_questions,
+        15,
+        1,
+    )
+    .await
+    .unwrap();
+    // Questions without a valid answer key are rejected.
+    assert!(
+        campus_db::lms::create_quiz(
+            &mut tx,
+            tenant,
+            course_id,
+            "Bad quiz",
+            &serde_json::json!([{ "prompt": "Q", "options": ["a"], "correct": 3 }]),
+            10,
+            1,
+        )
+        .await
+        .is_err()
+    );
+    let attempt = campus_db::lms::start_quiz_attempt(&mut tx, tenant, quiz, new_id)
+        .await
+        .unwrap();
+    // The answer key never leaves the server.
+    let leaked = attempt
+        .questions
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|q| q.get("correct").is_some());
+    assert!(!leaked);
+    let answers = serde_json::json!({ "0": 1, "1": 0 });
+    let score =
+        campus_db::lms::submit_quiz_attempt(&mut tx, tenant, attempt.attempt_id, new_id, &answers)
+            .await
+            .unwrap();
+    assert_eq!(score, 2, "only the first answer is correct");
+    // Resubmitting the same attempt is rejected.
+    assert!(
+        campus_db::lms::submit_quiz_attempt(&mut tx, tenant, attempt.attempt_id, new_id, &answers,)
+            .await
+            .is_err()
+    );
+    // The single allowed attempt was used.
+    assert!(
+        campus_db::lms::start_quiz_attempt(&mut tx, tenant, quiz, new_id)
+            .await
+            .is_err()
+    );
+    let quizzes = campus_db::lms::list_quizzes(&mut tx, tenant, Some(course_id), 20)
+        .await
+        .unwrap();
+    assert!(
+        quizzes
+            .iter()
+            .any(|q| q.id == quiz && q.question_count == 2 && q.attempts == 1)
+    );
 
     // ------------------------------------------------------ hostel outpasses
     let outpass = campus_db::hostel::request_outpass(
