@@ -577,3 +577,117 @@ mod tests {
         assert_eq!(ButtonVariant::default(), ButtonVariant::Secondary);
     }
 }
+
+// ------------------------------------------------------------- virtual table
+
+/// Computes the visible row window for a virtualized list. Returns a
+/// half-open range `[first, last)` with one overscan row on each side.
+pub fn visible_range(
+    scroll_top: f64,
+    row_height: u32,
+    viewport_height: u32,
+    total_rows: usize,
+) -> (usize, usize) {
+    let row_height = row_height.max(1) as f64;
+    if total_rows == 0 {
+        return (0, 0);
+    }
+    let first_visible = (scroll_top.max(0.0) / row_height).floor() as usize;
+    let visible_count = (viewport_height as f64 / row_height).ceil() as usize + 1;
+    let first = first_visible.saturating_sub(1);
+    let last = (first + visible_count + 2).min(total_rows);
+    (first.min(total_rows), last)
+}
+
+/// Windowed table: only the visible rows are mounted, so 10k+ row datasets
+/// scroll at a constant DOM size. Rows are plain text cells.
+#[component]
+pub fn VirtualTable(
+    headers: Vec<String>,
+    rows: Vec<Vec<String>>,
+    #[props(default = 44)] row_height: u32,
+    #[props(default = 520)] viewport_height: u32,
+    #[props(default = "".to_string())] empty_label: String,
+) -> Element {
+    let mut scroll_top = use_signal(|| 0.0f64);
+    let total = rows.len();
+    let (first, last) = visible_range(scroll_top(), row_height, viewport_height, total);
+    let template = format!(
+        "grid-template-columns: repeat({}, minmax(0, 1fr));",
+        headers.len().max(1)
+    );
+    if total == 0 {
+        let label = if empty_label.is_empty() {
+            "No records".to_string()
+        } else {
+            empty_label.clone()
+        };
+        return rsx! {
+            div { class: "empty",
+                div { class: "empty-title", "{label}" }
+            }
+        };
+    }
+    let total_height = total * row_height as usize;
+    rsx! {
+        div { class: "table-wrap",
+            div { class: "virtual-head", style: "{template}",
+                for header in headers {
+                    div { key: "{header}", class: "virtual-th", "{header}" }
+                }
+            }
+            div {
+                style: "height:{viewport_height}px; overflow:auto; contain: strict;",
+                onscroll: move |event: ScrollEvent| scroll_top.set(event.scroll_top()),
+                div { style: "height:{total_height}px; position:relative;",
+                    for (index, row) in rows.iter().enumerate().skip(first).take(last.saturating_sub(first)) {
+                        div {
+                            key: "{index}",
+                            class: "virtual-row",
+                            style: "position:absolute; left:0; right:0; top:calc({row_height}px * {index}); height:{row_height}px; display:grid; {template}; align-items:center;",
+                            for (cell_index, cell) in row.iter().enumerate() {
+                                div { key: "{cell_index}", class: "virtual-td truncate", "{cell}" }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "pagination",
+                span { "{total} rows · windowed rendering" }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod virtual_tests {
+    use super::visible_range;
+
+    #[test]
+    fn window_is_bounded_for_ten_thousand_rows() {
+        let (first, last) = visible_range(0.0, 44, 520, 10_000);
+        assert_eq!(first, 0);
+        assert!(last <= 16, "only a screenful is mounted, got {last}");
+    }
+
+    #[test]
+    fn window_follows_scroll_position() {
+        let (first, last) = visible_range(44.0 * 5_000.0, 44, 520, 10_000);
+        assert!(first >= 4_998);
+        assert!(last - first <= 16);
+    }
+
+    #[test]
+    fn window_clamps_at_the_edges() {
+        assert_eq!(visible_range(0.0, 44, 520, 0), (0, 0));
+        let (first, last) = visible_range(1_000_000.0, 44, 520, 100);
+        assert!(first <= 100);
+        assert_eq!(last, 100);
+    }
+
+    #[test]
+    fn zero_row_height_does_not_panic() {
+        let (first, last) = visible_range(10.0, 0, 520, 100);
+        assert!(first < last);
+    }
+}

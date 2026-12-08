@@ -1942,15 +1942,9 @@ fn ModulePage(module: String) -> Element {
                 title: data.title.clone(),
                 subtitle: Some(format!("{} records", data.count)),
             }
-            ui::Table {
+            ui::VirtualTable {
                 headers: vec!["Record".into(), "Detail".into(), "Status".into()],
-                for record in data.records {
-                    tr { key: "{record.id}",
-                        td { style: "font-weight:600", "{record.title}" }
-                        td { class: "muted small", "{record.subtitle}" }
-                        td { span { class: "badge", "{record.status}" } }
-                    }
-                }
+                rows: data.records.into_iter().map(|r| vec![r.title, r.subtitle, r.status]).collect(),
             }
         },
     };
