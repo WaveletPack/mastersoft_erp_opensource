@@ -1438,6 +1438,30 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Request leave") => Some("விடுப்புக் கோரு"),
         (Locale::Ar, "Request leave") => Some("طلب إجازة"),
 
+        (Locale::Hi, "Discussions") => Some("चर्चाएँ"),
+        (Locale::Ta, "Discussions") => Some("கலந்துரையாடல்கள்"),
+        (Locale::Ar, "Discussions") => Some("المناقشات"),
+
+        (Locale::Hi, "Message") => Some("संदेश"),
+        (Locale::Ta, "Message") => Some("செய்தி"),
+        (Locale::Ar, "Message") => Some("الرسالة"),
+
+        (Locale::Hi, "Post discussion") => Some("चर्चा पोस्ट करें"),
+        (Locale::Ta, "Post discussion") => Some("கலந்துரையாடலை இடு"),
+        (Locale::Ar, "Post discussion") => Some("نشر مناقشة"),
+
+        (Locale::Hi, "Discussion") => Some("चर्चा"),
+        (Locale::Ta, "Discussion") => Some("கலந்துரையாடல்"),
+        (Locale::Ar, "Discussion") => Some("المناقشة"),
+
+        (Locale::Hi, "Replies") => Some("उत्तर"),
+        (Locale::Ta, "Replies") => Some("பதில்கள்"),
+        (Locale::Ar, "Replies") => Some("الردود"),
+
+        (Locale::Hi, "Reply") => Some("उत्तर दें"),
+        (Locale::Ta, "Reply") => Some("பதில்"),
+        (Locale::Ar, "Reply") => Some("رد"),
+
         _ => None,
     };
     translated.unwrap_or(key)

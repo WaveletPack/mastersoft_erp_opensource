@@ -6644,6 +6644,150 @@ fn Lms() -> Element {
                         }
                     }
                 }
+                DiscussionsCard {
+                    courses: courses().into_iter().map(|c| (c.id, c.label)).collect::<Vec<_>>(),
+                }
+            }
+        }
+    }
+}
+
+/// LMS discussion threads with replies.
+#[component]
+fn DiscussionsCard(courses: Vec<(String, String)>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::LmsDiscussionItem>::new);
+    let mut selected = use_signal(|| None::<api::LmsDiscussionItem>);
+    let mut replies = use_signal(Vec::<api::LmsReplyItem>::new);
+    let mut course = use_signal(String::new);
+    let mut title = use_signal(String::new);
+    let mut body = use_signal(String::new);
+    let mut reply = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::lms_discussions(None, Some(100)).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    use_effect(move || {
+        let Some(discussion) = selected() else {
+            replies.set(Vec::new());
+            return;
+        };
+        spawn(async move {
+            match api::lms_replies(discussion.id).await {
+                Ok(list) => replies.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let course_options = courses;
+
+    let create = move |event: FormEvent| {
+        event.prevent_default();
+        spawn(async move {
+            match api::lms_discussion_create(course(), title(), body()).await {
+                Ok(_) => {
+                    title.set(String::new());
+                    body.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let post_reply = move |_| {
+        let Some(discussion) = selected() else {
+            return;
+        };
+        spawn(async move {
+            match api::lms_reply_create(discussion.id, reply()).await {
+                Ok(_) => {
+                    reply.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Discussions").to_string(),
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            form { onsubmit: create,
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Course").to_string(), required: true,
+                        ui::SelectInput { value: course(), options: course_options, onchange: move |value| course.set(value) }
+                    }
+                    ui::Field { label: t(locale, "Title").to_string(), required: true,
+                        ui::TextInput { value: "{title}", oninput: move |v| title.set(v) }
+                    }
+                }
+                ui::Field { label: t(locale, "Message").to_string(), required: true,
+                    textarea { class: "textarea", rows: "2", value: "{body}", oninput: move |e: FormEvent| body.set(e.value()) }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Post discussion")} }
+                }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Discussion")} }
+                        th { {t(locale, "Course")} }
+                        th { {t(locale, "Replies")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td {
+                                    div { style: "font-weight:600", "{row.title}" }
+                                    div { class: "xs muted", "{row.body}" }
+                                }
+                                td { "{row.course_title}" }
+                                td { class: "num", "{row.replies}" }
+                                td { class: "right",
+                                    ui::Button { small: true,
+                                        onclick: {
+                                            let row = row.clone();
+                                            move |_| selected.set(Some(row.clone()))
+                                        },
+                                        {t(locale, "Open")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(discussion) = selected() {
+                div { style: "margin-top:16px",
+                    div { style: "font-weight:650", "{discussion.title}" }
+                    div { class: "small muted", "{discussion.body}" }
+                }
+                div { class: "stack", style: "margin-top:8px",
+                    for item in replies() {
+                        div { key: "{item.id}", class: "card", style: "padding:8px 12px",
+                            div { class: "small", "{item.body}" }
+                            div { class: "xs muted", "{item.author.clone().unwrap_or_default()} · {item.created_at}" }
+                        }
+                    }
+                }
+                div { class: "row", style: "margin-top:8px;gap:8px",
+                    input { class: "input", placeholder: t(locale, "Write a reply…"), "aria-label": t(locale, "Write a reply…"), value: "{reply}", oninput: move |event: FormEvent| reply.set(event.value()) }
+                    ui::Button { onclick: post_reply, {t(locale, "Reply")} }
+                }
             }
         }
     }

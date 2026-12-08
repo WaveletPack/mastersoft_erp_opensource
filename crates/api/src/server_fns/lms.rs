@@ -2,7 +2,9 @@
 
 use dioxus::prelude::*;
 
-use crate::dto::{LmsAssignmentItem, LmsSubmissionItem, LookupOption};
+use crate::dto::{
+    LmsAssignmentItem, LmsDiscussionItem, LmsReplyItem, LmsSubmissionItem, LookupOption,
+};
 
 #[server]
 pub async fn lms_course_options() -> Result<Vec<LookupOption>, ServerFnError> {
@@ -196,4 +198,118 @@ pub async fn lms_grade(
     .map_err(crate::server_fns::api_err)?;
     tx.commit().await.map_err(crate::server_fns::api_err)?;
     Ok(graded)
+}
+
+#[server]
+pub async fn lms_discussions(
+    course_id: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<LmsDiscussionItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::View)).await?;
+    let course = course_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid course"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::lms::list_discussions(
+        &mut tx,
+        context.institution.id,
+        course,
+        limit.unwrap_or(100),
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| LmsDiscussionItem {
+            id: row.id.to_string(),
+            course_id: row.course_id.to_string(),
+            course_title: row.course_title,
+            title: row.title,
+            body: row.body,
+            author: row.author,
+            pinned: row.pinned,
+            replies: row.replies,
+            created_at: row.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn lms_discussion_create(
+    course_id: String,
+    title: String,
+    body: String,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Create)).await?;
+    let course =
+        uuid::Uuid::parse_str(&course_id).map_err(|_| ServerFnError::new("invalid course"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::lms::create_discussion(
+        &mut tx,
+        context.institution.id,
+        course,
+        &title,
+        &body,
+        context.user.id,
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn lms_replies(discussion_id: String) -> Result<Vec<LmsReplyItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::View)).await?;
+    let discussion = uuid::Uuid::parse_str(&discussion_id)
+        .map_err(|_| ServerFnError::new("invalid discussion"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::lms::list_discussion_replies(&mut tx, context.institution.id, discussion)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| LmsReplyItem {
+            id: row.id.to_string(),
+            discussion_id: row.discussion_id.to_string(),
+            body: row.body,
+            author: row.author,
+            created_at: row.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn lms_reply_create(
+    discussion_id: String,
+    body: String,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Create)).await?;
+    let discussion = uuid::Uuid::parse_str(&discussion_id)
+        .map_err(|_| ServerFnError::new("invalid discussion"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::lms::reply_to_discussion(
+        &mut tx,
+        context.institution.id,
+        discussion,
+        &body,
+        context.user.id,
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(id.to_string())
 }

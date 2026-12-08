@@ -1090,3 +1090,27 @@ pub struct StaffAttendanceItem {
     pub check_in: Option<String>,
     pub check_out: Option<String>,
 }
+
+/// A course discussion thread.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsDiscussionItem {
+    pub id: String,
+    pub course_id: String,
+    pub course_title: String,
+    pub title: String,
+    pub body: String,
+    pub author: Option<String>,
+    pub pinned: bool,
+    pub replies: i64,
+    pub created_at: String,
+}
+
+/// A reply on a discussion thread.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsReplyItem {
+    pub id: String,
+    pub discussion_id: String,
+    pub body: String,
+    pub author: Option<String>,
+    pub created_at: String,
+}

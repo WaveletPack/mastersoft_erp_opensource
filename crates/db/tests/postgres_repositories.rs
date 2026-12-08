@@ -928,6 +928,29 @@ async fn core_repositories_work_against_postgres() {
         .await
         .unwrap();
     assert_eq!(graded[0].marks, Some(40));
+    let discussion = campus_db::lms::create_discussion(
+        &mut tx,
+        tenant,
+        course_id,
+        "Integration thread",
+        "Question?",
+        admin.id,
+    )
+    .await
+    .unwrap();
+    let reply =
+        campus_db::lms::reply_to_discussion(&mut tx, tenant, discussion, "Answer.", admin.id)
+            .await
+            .unwrap();
+    let replies = campus_db::lms::list_discussion_replies(&mut tx, tenant, discussion)
+        .await
+        .unwrap();
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0].id, reply);
+    let threads = campus_db::lms::list_discussions(&mut tx, tenant, Some(course_id), 20)
+        .await
+        .unwrap();
+    assert!(threads.iter().any(|t| t.id == discussion && t.replies == 1));
 
     // ------------------------------------------------------ hostel outpasses
     let outpass = campus_db::hostel::request_outpass(
