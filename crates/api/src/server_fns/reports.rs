@@ -35,3 +35,25 @@ pub async fn report_run_csv(
         .await
         .map_err(Into::into)
 }
+
+/// Excel export of a module report (base64).
+#[server]
+pub async fn report_run_xlsx(
+    module: String,
+    query: Option<String>,
+) -> Result<String, ServerFnError> {
+    crate::server::reports::run_xlsx(module, query)
+        .await
+        .map_err(Into::into)
+}
+
+/// PDF export of a module report (base64, first 45 rows).
+#[server]
+pub async fn report_run_pdf(
+    module: String,
+    query: Option<String>,
+) -> Result<String, ServerFnError> {
+    crate::server::reports::run_pdf(module, query)
+        .await
+        .map_err(Into::into)
+}

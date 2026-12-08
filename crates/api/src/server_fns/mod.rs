@@ -5,6 +5,7 @@ pub mod accreditation;
 pub mod admissions;
 pub mod auth;
 pub mod data;
+pub mod documents;
 pub mod fees;
 pub mod helpdesk;
 pub mod hostel;

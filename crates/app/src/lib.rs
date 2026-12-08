@@ -1190,6 +1190,7 @@ fn ImportStudentsModal(on_close: EventHandler<()>, on_imported: EventHandler<()>
 #[component]
 fn StudentDetail(id: String) -> Element {
     let mut detail = use_signal(|| None::<Option<StudentDetailDto>>);
+    let mut document_pdf = use_signal(|| None::<(String, String)>);
     let mut error = use_signal(|| None::<String>);
     let mut revision = use_signal(|| 0u64);
     let student_id = id.clone();
@@ -1259,6 +1260,44 @@ fn StudentDetail(id: String) -> Element {
                                 }
                             },
                             "Reactivate"
+                        }
+                        ui::Button { small: true,
+                            onclick: {
+                                let id = student.id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        match api::student_id_card_pdf(id).await {
+                                            Ok(data) => document_pdf.set(Some(("student-id-card.pdf".into(), data))),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "ID card"
+                        }
+                        ui::Button { small: true,
+                            onclick: {
+                                let id = student.id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        match api::student_certificate_pdf(id, "bonafide".into()).await {
+                                            Ok(data) => document_pdf.set(Some(("bonafide-certificate.pdf".into(), data))),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "Bonafide"
+                        }
+                        if let Some((file_name, data)) = document_pdf() {
+                            a {
+                                class: "btn btn-sm",
+                                href: "data:application/pdf;base64,{data}",
+                                download: "{file_name}",
+                                "Download PDF"
+                            }
                         }
                     }
                 }
@@ -2184,6 +2223,7 @@ fn ModulePage(module: String) -> Element {
 #[component]
 fn Results() -> Element {
     let mut rows = use_signal(Vec::<ResultListItem>::new);
+    let mut marksheet = use_signal(|| None::<(String, String)>);
     let mut terms = use_signal(Vec::<api::LookupOption>::new);
     let mut term = use_signal(String::new);
     let mut revision = use_signal(|| 0u64);
@@ -2260,7 +2300,7 @@ fn Results() -> Element {
                 }
             }
             ui::Table {
-                headers: vec!["Student".into(), "Admission no".into(), "Term".into(), "SGPA".into(), "CGPA".into(), "Status".into()],
+                headers: vec!["Student".into(), "Admission no".into(), "Term".into(), "SGPA".into(), "CGPA".into(), "Status".into(), "".into()],
                 for row in rows() {
                     tr { key: "{row.id}",
                         td { style: "font-weight:600", "{row.student_name}" }
@@ -2269,7 +2309,35 @@ fn Results() -> Element {
                         td { class: "num", {row.sgpa_hundredths.map(|v| format!("{:.2}", v as f64 / 100.0)).unwrap_or_default()} }
                         td { class: "num", {row.cgpa_hundredths.map(|v| format!("{:.2}", v as f64 / 100.0)).unwrap_or_default()} }
                         td { span { class: if row.status == "published" { "badge badge-positive" } else { "badge" }, "{row.status}" } }
+                        td { class: "right",
+                            ui::Button { small: true,
+                                onclick: {
+                                    let id = row.id.clone();
+                                    let admission = row.admission_number.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let admission = admission.clone();
+                                        spawn(async move {
+                                            match api::result_marksheet_pdf(id).await {
+                                                Ok(data) => marksheet.set(Some((format!("marksheet-{admission}.pdf"), data))),
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                "Marksheet"
+                            }
+                        }
                     }
+                }
+            }
+            if let Some((file_name, data)) = marksheet() {
+                a {
+                    class: "btn btn-sm",
+                    style: "margin-top:8px",
+                    href: "data:application/pdf;base64,{data}",
+                    download: "{file_name}",
+                    "Download marksheet"
                 }
             }
         }
@@ -3010,6 +3078,8 @@ fn Reports() -> Element {
     let mut module = use_signal(|| "students".to_string());
     let mut query = use_signal(String::new);
     let mut csv = use_signal(|| None::<String>);
+    let mut xlsx = use_signal(|| None::<String>);
+    let mut pdf = use_signal(|| None::<String>);
     let mut saved = use_signal(Vec::<SavedReport>::new);
     let mut name = use_signal(String::new);
     let mut revision = use_signal(|| 0u64);
@@ -3088,6 +3158,32 @@ fn Reports() -> Element {
                 }
                 div { class: "row", style: "margin-top:12px",
                     ui::Button { onclick: { let module_key = module(); let search = query(); move |_| run(module_key.clone(), search.clone()) }, "Run CSV" }
+                    ui::Button {
+                        onclick: move |_| {
+                            let module_key = module();
+                            let search = query();
+                            spawn(async move {
+                                match api::report_run_xlsx(module_key, (!search.is_empty()).then_some(search)).await {
+                                    Ok(data) => xlsx.set(Some(data)),
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            });
+                        },
+                        "Run XLSX"
+                    }
+                    ui::Button {
+                        onclick: move |_| {
+                            let module_key = module();
+                            let search = query();
+                            spawn(async move {
+                                match api::report_run_pdf(module_key, (!search.is_empty()).then_some(search)).await {
+                                    Ok(data) => pdf.set(Some(data)),
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            });
+                        },
+                        "Run PDF"
+                    }
                     ui::Button { variant: ui::ButtonVariant::Primary, onclick: save, "Save report" }
                     if let Some(data) = csv() {
                         a {
@@ -3095,6 +3191,22 @@ fn Reports() -> Element {
                             href: "data:text/csv;base64,{data}",
                             download: "campusrs-report.csv",
                             "Download CSV"
+                        }
+                    }
+                    if let Some(data) = xlsx() {
+                        a {
+                            class: "btn btn-sm",
+                            href: "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{data}",
+                            download: "campusrs-report.xlsx",
+                            "Download XLSX"
+                        }
+                    }
+                    if let Some(data) = pdf() {
+                        a {
+                            class: "btn btn-sm",
+                            href: "data:application/pdf;base64,{data}",
+                            download: "campusrs-report.pdf",
+                            "Download PDF"
                         }
                     }
                 }
@@ -4810,6 +4922,9 @@ fn OnlineExams() -> Element {
     let mut attempt = use_signal(|| None::<AttemptView>);
     let mut answers = use_signal(std::collections::BTreeMap::<String, Vec<u32>>::new);
     let mut score = use_signal(|| None::<i32>);
+    // Only mutated by the browser visibility listener (wasm).
+    #[allow(unused_mut)]
+    let mut tab_switches = use_signal(|| 0i32);
     let mut error = use_signal(|| None::<String>);
     let mut revision = use_signal(|| 0u64);
     let mut q_text = use_signal(String::new);
@@ -4875,8 +4990,9 @@ fn OnlineExams() -> Element {
                                             }
                                             answers.set(map.clone());
                                             let attempt_id = attempt_id.clone();
+                                            let switches = tab_switches();
                                             spawn(async move {
-                                                let _ = api::online_exam_save(attempt_id, map, 0).await;
+                                                let _ = api::online_exam_save(attempt_id, map, switches).await;
                                             });
                                         }
                                     },

@@ -268,6 +268,302 @@ pub fn receipt_pdf(document: &ReceiptDocument) -> Vec<u8> {
     pdf.build()
 }
 
+/// A4 hall ticket for one exam event and student.
+#[derive(Debug, Clone)]
+pub struct HallTicketDocument {
+    pub institution: String,
+    pub exam_name: String,
+    pub subject: String,
+    pub exam_date: chrono::NaiveDate,
+    pub start_time: Option<String>,
+    pub room: Option<String>,
+    pub student_name: String,
+    pub admission_number: String,
+    pub roll_number: Option<String>,
+    pub seat_number: Option<String>,
+    pub instructions: Vec<String>,
+}
+
+pub fn hall_ticket_pdf(document: &HallTicketDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    pdf.text(50.0, 800.0, 18.0, true, &document.institution);
+    pdf.text_right(545.0, 800.0, 10.0, false, "HALL TICKET");
+    pdf.rule(50.0, 790.0, 545.0, 1.0);
+    pdf.text(50.0, 765.0, 12.0, true, &document.exam_name);
+    pdf.text(
+        50.0,
+        748.0,
+        10.0,
+        false,
+        &format!("Subject: {}", document.subject),
+    );
+    pdf.text(
+        50.0,
+        732.0,
+        10.0,
+        false,
+        &format!("Date: {}", document.exam_date),
+    );
+    if let Some(time) = &document.start_time {
+        pdf.text(250.0, 732.0, 10.0, false, &format!("Time: {time}"));
+    }
+    if let Some(room) = &document.room {
+        pdf.text(400.0, 732.0, 10.0, false, &format!("Room: {room}"));
+    }
+
+    pdf.rule(50.0, 720.0, 545.0, 0.5);
+    pdf.text(50.0, 698.0, 11.0, true, &document.student_name);
+    pdf.text(
+        50.0,
+        682.0,
+        10.0,
+        false,
+        &format!("Admission no: {}", document.admission_number),
+    );
+    if let Some(roll) = &document.roll_number {
+        pdf.text(250.0, 682.0, 10.0, false, &format!("Roll no: {roll}"));
+    }
+    if let Some(seat) = &document.seat_number {
+        pdf.text(420.0, 682.0, 10.0, false, &format!("Seat: {seat}"));
+    }
+
+    pdf.rule(50.0, 670.0, 545.0, 0.5);
+    pdf.text(50.0, 650.0, 11.0, true, "Instructions");
+    let mut y = 632.0;
+    for (index, instruction) in document.instructions.iter().enumerate() {
+        y = pdf.paragraph(50.0, y, 9.0, 100, &format!("{}. {instruction}", index + 1));
+    }
+    pdf.text(50.0, 120.0, 9.0, false, "Candidate signature");
+    pdf.rule(50.0, 115.0, 220.0, 0.5);
+    pdf.text(350.0, 120.0, 9.0, false, "Controller of Examinations");
+    pdf.rule(350.0, 115.0, 545.0, 0.5);
+    pdf.build()
+}
+
+#[derive(Debug, Clone)]
+pub struct MarksheetCourse {
+    pub code: String,
+    pub title: String,
+    pub credits: i32,
+    pub grade: String,
+    pub points: Option<f64>,
+    pub status: String,
+}
+
+/// A4 semester marksheet.
+#[derive(Debug, Clone)]
+pub struct MarksheetDocument {
+    pub institution: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub program: String,
+    pub term: String,
+    pub courses: Vec<MarksheetCourse>,
+    pub sgpa: Option<f64>,
+    pub cgpa: Option<f64>,
+    pub status: String,
+    pub published_on: Option<DateTime<Utc>>,
+}
+
+pub fn marksheet_pdf(document: &MarksheetDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    pdf.text(50.0, 800.0, 18.0, true, &document.institution);
+    pdf.text_right(545.0, 800.0, 10.0, false, "GRADE SHEET");
+    pdf.rule(50.0, 790.0, 545.0, 1.0);
+    pdf.text(50.0, 765.0, 11.0, true, &document.student_name);
+    pdf.text(
+        50.0,
+        748.0,
+        9.0,
+        false,
+        &format!("{} · {}", document.admission_number, document.program),
+    );
+    pdf.text(50.0, 732.0, 9.0, false, &document.term);
+
+    let mut y = 705.0;
+    pdf.text(50.0, y, 9.0, true, "Code");
+    pdf.text(120.0, y, 9.0, true, "Course");
+    pdf.text(390.0, y, 9.0, true, "Cr");
+    pdf.text(425.0, y, 9.0, true, "Grade");
+    pdf.text(480.0, y, 9.0, true, "Points");
+    y -= 4.0;
+    pdf.rule(50.0, y, 545.0, 0.5);
+    y -= 16.0;
+    for course in &document.courses {
+        pdf.text(50.0, y, 9.0, false, &course.code);
+        pdf.text(
+            120.0,
+            y,
+            9.0,
+            false,
+            &course.title.chars().take(45).collect::<String>(),
+        );
+        pdf.text(390.0, y, 9.0, false, &course.credits.to_string());
+        pdf.text(425.0, y, 9.0, false, &course.grade);
+        pdf.text(
+            480.0,
+            y,
+            9.0,
+            false,
+            &course
+                .points
+                .map(|p| format!("{p:.2}"))
+                .unwrap_or_else(|| "-".into()),
+        );
+        y -= 16.0;
+    }
+    pdf.rule(50.0, y + 6.0, 545.0, 0.5);
+    y -= 10.0;
+    pdf.text(
+        50.0,
+        y,
+        11.0,
+        true,
+        &format!(
+            "SGPA: {}",
+            document
+                .sgpa
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "-".into())
+        ),
+    );
+    pdf.text(
+        250.0,
+        y,
+        11.0,
+        true,
+        &format!(
+            "CGPA: {}",
+            document
+                .cgpa
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "-".into())
+        ),
+    );
+    pdf.text(430.0, y, 9.0, false, &document.status);
+    if let Some(published) = document.published_on {
+        pdf.text(
+            50.0,
+            90.0,
+            8.0,
+            false,
+            &format!("Published {}", published.format("%d %b %Y")),
+        );
+    }
+    pdf.text(350.0, 90.0, 9.0, false, "Registrar");
+    pdf.rule(350.0, 85.0, 545.0, 0.5);
+    pdf.build()
+}
+
+/// Student identity card (drawn on A4 for standard printing).
+#[derive(Debug, Clone)]
+pub struct IdCardDocument {
+    pub institution: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub program: String,
+    pub section: Option<String>,
+    pub blood_group: Option<String>,
+    pub valid_until: String,
+    pub emergency_contact: Option<String>,
+}
+
+pub fn id_card_pdf(document: &IdCardDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    // Card outline.
+    pdf.rule(60.0, 700.0, 535.0, 1.0);
+    pdf.text(70.0, 675.0, 14.0, true, &document.institution);
+    pdf.text(70.0, 658.0, 8.0, false, "STUDENT IDENTITY CARD");
+    pdf.rule(70.0, 650.0, 525.0, 0.5);
+    pdf.text(70.0, 625.0, 13.0, true, &document.student_name);
+    pdf.text(
+        70.0,
+        608.0,
+        9.0,
+        false,
+        &format!("Admission no: {}", document.admission_number),
+    );
+    pdf.text(
+        70.0,
+        592.0,
+        9.0,
+        false,
+        &format!("Program: {}", document.program),
+    );
+    if let Some(section) = &document.section {
+        pdf.text(70.0, 576.0, 9.0, false, &format!("Section: {section}"));
+    }
+    if let Some(blood) = &document.blood_group {
+        pdf.text(70.0, 560.0, 9.0, false, &format!("Blood group: {blood}"));
+    }
+    if let Some(emergency) = &document.emergency_contact {
+        pdf.text(70.0, 544.0, 9.0, false, &format!("Emergency: {emergency}"));
+    }
+    pdf.text(
+        70.0,
+        510.0,
+        8.0,
+        false,
+        &format!("Valid until {}", document.valid_until),
+    );
+    // Photo placeholder.
+    pdf.rule(400.0, 560.0, 520.0, 0.5);
+    pdf.text(430.0, 540.0, 8.0, false, "Photo");
+    pdf.rule(60.0, 495.0, 535.0, 1.0);
+    pdf.build()
+}
+
+/// Generic certificate (bonafide, transfer, character, ...).
+#[derive(Debug, Clone)]
+pub struct CertificateDocument {
+    pub institution: String,
+    pub title: String,
+    pub serial: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub body: String,
+    pub issued_on: chrono::NaiveDate,
+    pub signatory: String,
+}
+
+pub fn certificate_pdf(document: &CertificateDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    pdf.text(50.0, 790.0, 18.0, true, &document.institution);
+    pdf.text_right(545.0, 790.0, 9.0, false, &document.serial);
+    pdf.rule(50.0, 780.0, 545.0, 1.0);
+    pdf.text_right(545.0, 745.0, 16.0, true, &document.title.to_uppercase());
+    let mut y = 700.0;
+    y = pdf.paragraph(
+        50.0,
+        y,
+        11.0,
+        92,
+        &format!(
+            "This is to certify that {} (Admission no. {}),",
+            document.student_name, document.admission_number
+        ),
+    );
+    y -= 10.0;
+    for chunk in wrap_public(&document.body, 92) {
+        pdf.text(50.0, y, 11.0, false, &chunk);
+        y -= 19.0;
+    }
+    pdf.text(
+        50.0,
+        140.0,
+        10.0,
+        false,
+        &format!("Issued on {}", document.issued_on),
+    );
+    pdf.text(350.0, 140.0, 10.0, false, &document.signatory);
+    pdf.rule(350.0, 135.0, 545.0, 0.5);
+    pdf.build()
+}
+
+fn wrap_public(value: &str, max_chars: usize) -> Vec<String> {
+    wrap(value, max_chars)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +614,87 @@ mod tests {
             .expect("startxref offset");
         assert!(startxref < bytes.len());
         assert!(text[startxref..].starts_with("xref"));
+    }
+
+    #[test]
+    fn hall_ticket_renders() {
+        let bytes = hall_ticket_pdf(&HallTicketDocument {
+            institution: "Nalanda Institute of Technology".into(),
+            exam_name: "Semester 1 End Examination".into(),
+            subject: "Data Structures".into(),
+            exam_date: chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap(),
+            start_time: Some("10:00".into()),
+            room: Some("LH-201".into()),
+            student_name: "Ishaan Verma".into(),
+            admission_number: "NIT20260001".into(),
+            roll_number: Some("CSE26001".into()),
+            seat_number: Some("A-14".into()),
+            instructions: vec!["Carry this ticket.".into(), "No electronic devices.".into()],
+        });
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.starts_with("%PDF-1.4"));
+        assert!(text.contains("HALL TICKET"));
+        assert!(text.contains("Ishaan Verma"));
+        assert!(text.ends_with("%%EOF\n"));
+    }
+
+    #[test]
+    fn marksheet_renders_courses() {
+        let bytes = marksheet_pdf(&MarksheetDocument {
+            institution: "Nalanda Institute of Technology".into(),
+            student_name: "Ananya Nair".into(),
+            admission_number: "NIT20260002".into(),
+            program: "B.Tech CSE".into(),
+            term: "Semester 1".into(),
+            courses: vec![MarksheetCourse {
+                code: "CS201".into(),
+                title: "Data Structures".into(),
+                credits: 4,
+                grade: "A".into(),
+                points: Some(8.0),
+                status: "pass".into(),
+            }],
+            sgpa: Some(8.0),
+            cgpa: Some(7.9),
+            status: "published".into(),
+            published_on: Some(Utc::now()),
+        });
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("GRADE SHEET"));
+        assert!(text.contains("CS201"));
+        assert!(text.contains("SGPA: 8.00"));
+    }
+
+    #[test]
+    fn id_card_and_certificate_render() {
+        let card = id_card_pdf(&IdCardDocument {
+            institution: "NIT".into(),
+            student_name: "Aarav Sharma".into(),
+            admission_number: "NIT20260003".into(),
+            program: "B.Tech CSE".into(),
+            section: Some("A".into()),
+            blood_group: Some("O+".into()),
+            valid_until: "30 Jun 2027".into(),
+            emergency_contact: Some("+91 9876543210".into()),
+        });
+        let text = String::from_utf8_lossy(&card);
+        assert!(text.contains("STUDENT IDENTITY CARD"));
+        assert!(text.contains("O+"));
+
+        let certificate = certificate_pdf(&CertificateDocument {
+            institution: "Nalanda Institute of Technology".into(),
+            title: "Bonafide Certificate".into(),
+            serial: "CERT-2026-0001".into(),
+            student_name: "Ishaan Verma".into(),
+            admission_number: "NIT20260001".into(),
+            body: "is a bonafide student of this institution for the academic year 2026-2027."
+                .into(),
+            issued_on: chrono::NaiveDate::from_ymd_opt(2026, 12, 8).unwrap(),
+            signatory: "Registrar".into(),
+        });
+        let text = String::from_utf8_lossy(&certificate);
+        assert!(text.contains("BONAFIDE CERTIFICATE"));
+        assert!(text.contains("CERT-2026-0001"));
     }
 
     #[test]
