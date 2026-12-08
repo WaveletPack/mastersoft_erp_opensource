@@ -781,3 +781,70 @@ pub struct ObePoAttainmentItem {
     pub program_outcome_code: String,
     pub attainment_bp: i32,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuestionBankItem {
+    pub id: String,
+    pub question: String,
+    pub kind: String,
+    pub options: serde_json::Value,
+    pub answer: serde_json::Value,
+    pub marks: i32,
+    pub difficulty: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QuestionInput {
+    pub subject_id: Option<String>,
+    pub question: String,
+    pub kind: String,
+    pub options: Vec<String>,
+    pub correct: Vec<u32>,
+    pub marks: i32,
+    pub difficulty: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExamQuestionView {
+    pub id: String,
+    pub question: String,
+    pub kind: String,
+    pub options: Vec<String>,
+    pub marks: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnlineExamItem {
+    pub id: String,
+    pub title: String,
+    pub duration_minutes: i32,
+    pub opens_at: String,
+    pub closes_at: String,
+    pub questions: Vec<ExamQuestionView>,
+    pub attempts: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OnlineExamInput {
+    pub title: String,
+    pub duration_minutes: i32,
+    pub opens_at: String,
+    pub closes_at: String,
+    pub question_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttemptView {
+    pub id: String,
+    pub online_exam_id: String,
+    pub student_name: String,
+    pub questions: Vec<ExamQuestionView>,
+    pub answers: std::collections::BTreeMap<String, Vec<u32>>,
+    pub score: Option<i32>,
+    pub status: String,
+    pub started_at: String,
+    pub submitted_at: Option<String>,
+    pub tab_switches: i32,
+}

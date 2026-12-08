@@ -10,6 +10,7 @@ pub mod helpdesk;
 pub mod hostel;
 pub mod library;
 pub mod obe;
+pub mod online_exams;
 pub mod payroll;
 pub mod placement;
 pub mod platform;

@@ -18,6 +18,7 @@ use api::{
     Receipt, ResultListItem, RoleListItem, RosterItem, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
+use api::{AttemptView, OnlineExamItem, QuestionBankItem};
 use api::{
     HelpdeskMessageItem, HelpdeskTicketDetail, HelpdeskTicketItem, PayrollRunItem, PayslipItem,
     PlacementApplicationItem, PlacementDriveItem,
@@ -261,6 +262,8 @@ pub enum Route {
     Accreditation {},
     #[route("/obe")]
     Obe {},
+    #[route("/online-exams")]
+    OnlineExams {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -4756,6 +4759,237 @@ fn Obe() -> Element {
                         }
                         if summary().is_empty() {
                             div { class: "muted small", "Map COs and record attainment to see PO attainment." }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Online exams
+// ---------------------------------------------------------------------------
+
+#[component]
+fn OnlineExams() -> Element {
+    let mut tab = use_signal(|| "exams".to_string());
+    let mut exams = use_signal(Vec::<OnlineExamItem>::new);
+    let mut questions = use_signal(Vec::<QuestionBankItem>::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut student = use_signal(String::new);
+    let mut attempt = use_signal(|| None::<AttemptView>);
+    let mut answers = use_signal(std::collections::BTreeMap::<String, Vec<u32>>::new);
+    let mut score = use_signal(|| None::<i32>);
+    let mut error = use_signal(|| None::<String>);
+    let mut revision = use_signal(|| 0u64);
+    let mut q_text = use_signal(String::new);
+    let mut q_options = use_signal(|| "Option A, Option B, Option C, Option D".to_string());
+    let mut q_correct = use_signal(|| "0".to_string());
+    let mut q_marks = use_signal(|| "2".to_string());
+    let mut q_kind = use_signal(|| "mcq".to_string());
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(rows) = api::online_exams().await {
+                exams.set(rows);
+            }
+            if let Ok(rows) = api::question_bank(None).await {
+                questions.set(rows);
+            }
+            if let Ok(list) = api::student_lookup(None).await {
+                if student().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    student.set(first.id.clone());
+                }
+                students.set(list);
+            }
+        });
+    });
+
+    let student_options = students()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+
+    let attempt_panel = if let Some(current) = attempt() {
+        let current_id = current.id.clone();
+        rsx! {
+            ui::Card { title: "Attempt · {current.student_name}",
+                if let Some(value) = score() {
+                    div { class: "badge badge-positive", style: "margin-bottom:8px", "Submitted · score {value}" }
+                }
+                for question in current.questions.clone() {
+                    div { key: "{question.id}", class: "form-section",
+                        div { style: "font-weight:650", "{question.question}" }
+                        div { class: "xs muted", "{question.marks} marks · {question.kind}" }
+                        div { class: "row", style: "margin-top:8px;gap:6px",
+                            for (index, option) in question.options.iter().enumerate() {
+                                button {
+                                    key: "{index}",
+                                    r#type: "button",
+                                    class: if answers().get(&question.id).map(|v| v.contains(&(index as u32))).unwrap_or(false) { "badge badge-accent" } else { "badge" },
+                                    onclick: {
+                                        let qid = question.id.clone();
+                                        let multi = question.kind != "mcq";
+                                        let attempt_id = current_id.clone();
+                                        move |_| {
+                                            let mut map = answers();
+                                            let entry = map.entry(qid.clone()).or_default();
+                                            let idx = index as u32;
+                                            if multi {
+                                                if entry.contains(&idx) { entry.retain(|v| *v != idx); } else { entry.push(idx); }
+                                            } else {
+                                                *entry = vec![idx];
+                                            }
+                                            answers.set(map.clone());
+                                            let attempt_id = attempt_id.clone();
+                                            spawn(async move {
+                                                let _ = api::online_exam_save(attempt_id, map, 0).await;
+                                            });
+                                        }
+                                    },
+                                    "{option}"
+                                }
+                            }
+                        }
+                    }
+                }
+                div { class: "row", style: "justify-content:flex-end;margin-top:12px",
+                    ui::Button {
+                        variant: ui::ButtonVariant::Primary,
+                        onclick: {
+                            let attempt_id = current_id.clone();
+                            move |_| {
+                                let attempt_id = attempt_id.clone();
+                                let submitted = answers();
+                                spawn(async move {
+                                    match api::online_exam_submit(attempt_id, submitted).await {
+                                        Ok(view) => score.set(view.score),
+                                        Err(err) => error.set(Some(err.to_string())),
+                                    }
+                                });
+                            }
+                        },
+                        "Submit exam"
+                    }
+                }
+            }
+        }
+    } else {
+        rsx! {
+            ui::EmptyState { title: "No active attempt".to_string(), body: Some("Pick an exam below to start.".to_string()) }
+        }
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Learning", title: "Online exams", subtitle: Some("Timed attempts with autosave and server-side grading.".into()) }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "row", style: "margin-bottom:8px",
+                span { class: "small muted", "Attempt as" }
+                div { style: "min-width:280px",
+                    ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
+                }
+            }
+            ui::Tabs {
+                items: vec![("exams".into(), "Exams".into()), ("bank".into(), "Question bank".into())],
+                active: tab(),
+                onselect: move |value| tab.set(value),
+            }
+            if tab() == "exams" {
+                div { class: "stack", style: "margin-top:12px",
+                    for exam in exams() {
+                        div { key: "{exam.id}", class: "card",
+                            div { class: "row",
+                                div {
+                                    div { style: "font-weight:650", "{exam.title}" }
+                                    div { class: "xs muted", "{exam.duration_minutes} minutes · {exam.questions.len()} questions · {exam.attempts} attempts" }
+                                }
+                                span { class: "spacer" }
+                                ui::Button {
+                                    variant: ui::ButtonVariant::Primary,
+                                    onclick: {
+                                        let exam_id = exam.id.clone();
+                                        move |_| {
+                                            let exam_id = exam_id.clone();
+                                            let student_id = student();
+                                            spawn(async move {
+                                                match api::online_exam_start(exam_id, student_id).await {
+                                                    Ok(view) => { answers.set(view.answers.clone()); attempt.set(Some(view)); score.set(None); }
+                                                    Err(err) => error.set(Some(err.to_string())),
+                                                }
+                                            });
+                                        }
+                                    },
+                                    "Start / resume"
+                                }
+                            }
+                        }
+                    }
+                    {attempt_panel}
+                }
+            } else {
+                div { class: "bento", style: "margin-top:12px",
+                    div { class: "card span-5",
+                        div { class: "card-header", h3 { class: "card-title", "Add question" } }
+                        div { class: "stack",
+                            ui::Field { label: "Question", required: true,
+                                ui::TextArea { value: "{q_text}", oninput: move |v| q_text.set(v) }
+                            }
+                            ui::Field { label: "Options (comma separated)", required: true,
+                                ui::TextInput { value: "{q_options}", oninput: move |v| q_options.set(v) }
+                            }
+                            ui::Field { label: "Correct option indexes", hint: Some("e.g. 0 or 0,2".into()),
+                                ui::TextInput { value: "{q_correct}", oninput: move |v| q_correct.set(v) }
+                            }
+                            div { class: "form-row",
+                                ui::Field { label: "Kind",
+                                    ui::SelectInput { value: q_kind(), options: vec![("mcq".into(), "Single choice".into()), ("multi".into(), "Multiple choice".into())], onchange: move |v| q_kind.set(v) }
+                                }
+                                ui::Field { label: "Marks",
+                                    ui::TextInput { value: "{q_marks}", kind: "number", oninput: move |v| q_marks.set(v) }
+                                }
+                            }
+                            ui::Button {
+                                variant: ui::ButtonVariant::Primary,
+                                onclick: move |_| {
+                                    let options: Vec<String> = q_options().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                                    let correct: Vec<u32> = q_correct().split(',').filter_map(|s| s.trim().parse().ok()).collect();
+                                    let input = api::QuestionInput {
+                                        subject_id: None,
+                                        question: q_text(),
+                                        kind: q_kind(),
+                                        options,
+                                        correct,
+                                        marks: q_marks().parse().unwrap_or(1),
+                                        difficulty: "medium".into(),
+                                        tags: Vec::new(),
+                                    };
+                                    spawn(async move {
+                                        match api::question_create(input).await {
+                                            Ok(_) => { q_text.set(String::new()); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Save question"
+                            }
+                        }
+                    }
+                    div { class: "span-7",
+                        ui::Table {
+                            headers: vec!["Question".into(), "Kind".into(), "Marks".into(), "Answer".into()],
+                            for question in questions() {
+                                tr { key: "{question.id}",
+                                    td { "{question.question}" }
+                                    td { span { class: "badge", "{question.kind}" } }
+                                    td { class: "num", "{question.marks}" }
+                                    td { class: "mono xs", "{question.answer}" }
+                                }
+                            }
                         }
                     }
                 }

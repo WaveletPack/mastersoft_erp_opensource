@@ -4,6 +4,7 @@
 //! access. Everything that needs the outside world receives it as an argument.
 
 pub mod admissions;
+pub mod assessment;
 pub mod attendance;
 pub mod error;
 pub mod exams;

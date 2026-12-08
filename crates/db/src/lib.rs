@@ -27,6 +27,7 @@ pub mod library;
 pub mod notifications;
 pub mod obe;
 pub mod offline;
+pub mod online_exams;
 pub mod operations;
 pub mod placement;
 pub mod pool;

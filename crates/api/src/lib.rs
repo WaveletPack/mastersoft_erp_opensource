@@ -17,6 +17,6 @@ pub use error::ApiError;
 
 pub use server_fns::{
     access::*, accreditation::*, admissions::*, auth::*, data::*, fees::*, helpdesk::*, hostel::*,
-    library::*, obe::*, payroll::*, placement::*, platform::*, reports::*, setup::*, teaching::*,
-    timetable::*, transport::*, users::*,
+    library::*, obe::*, online_exams::*, payroll::*, placement::*, platform::*, reports::*,
+    setup::*, teaching::*, timetable::*, transport::*, users::*,
 };

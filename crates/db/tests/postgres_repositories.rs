@@ -567,6 +567,73 @@ async fn core_repositories_work_against_postgres() {
             .unwrap();
     assert_ne!(attainment, Uuid::nil());
 
+    // --------------------------------------------------------- online exams
+    let bank = campus_db::online_exams::list_questions(&mut tx, tenant, None, 10)
+        .await
+        .unwrap();
+    assert!(!bank.is_empty());
+    let new_question = campus_db::online_exams::create_question(
+        &mut tx,
+        tenant,
+        Some(obe_subject),
+        "Which is a linear structure?",
+        "mcq",
+        &serde_json::json!(["Array", "Tree"]),
+        &serde_json::json!({"correct": [0]}),
+        2,
+        "easy",
+        &[],
+        Some(admin.id),
+    )
+    .await
+    .unwrap();
+    let snapshot = serde_json::json!([{
+        "id": new_question.to_string(),
+        "question": "Which is a linear structure?",
+        "kind": "mcq",
+        "options": ["Array", "Tree"],
+        "correct": [0],
+        "marks": 2
+    }]);
+    let exam = campus_db::online_exams::create_online_exam(
+        &mut tx,
+        tenant,
+        None,
+        "Integration Quiz",
+        &snapshot,
+        30,
+        chrono::Utc::now() - chrono::Duration::hours(1),
+        chrono::Utc::now() + chrono::Duration::hours(1),
+        true,
+    )
+    .await
+    .unwrap();
+    let attempt = campus_db::online_exams::start_attempt(&mut tx, tenant, exam, students[0].id)
+        .await
+        .unwrap();
+    assert_eq!(attempt.status, "in_progress");
+    let answers = serde_json::json!({ new_question.to_string(): [0] });
+    assert!(
+        campus_db::online_exams::save_attempt(&mut tx, tenant, attempt.id, &answers, 1)
+            .await
+            .unwrap()
+    );
+    assert!(
+        campus_db::online_exams::submit_attempt(&mut tx, tenant, attempt.id, &answers, 2)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !campus_db::online_exams::submit_attempt(&mut tx, tenant, attempt.id, &answers, 2)
+            .await
+            .unwrap(),
+        "cannot submit twice"
+    );
+    let attempts = campus_db::online_exams::list_attempts(&mut tx, tenant, exam)
+        .await
+        .unwrap();
+    assert!(!attempts.is_empty());
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,
