@@ -97,6 +97,31 @@ six-month fee trend, the admission funnel and a 14-day attendance heatmap.
 | `accounting_post_voucher(date, narration, lines)` | `accounting:create` | Lines must balance and reference active heads |
 | `accounting_trial_balance()` | `accounting:view` | Debits/credits per head plus income/expense/net |
 
+## HR
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `hr_staff_options()` | `hr:view` | Staff lookup |
+| `hr_leave_types()` / `hr_leave_type_create(name, code, quota, paid)` | `hr:view` / `hr:create` | Leave type catalogue |
+| `hr_staff_leaves(status, limit)` | `hr:view` | Leave requests |
+| `hr_staff_leave_request(staff, type, from, to, reason)` | `hr:create` | Overlaps refused, audited |
+| `hr_staff_leave_decide(id, approve)` | `hr:approve` | Pending only |
+| `hr_staff_attendance(date)` | `hr:view` | One day |
+| `hr_staff_attendance_mark(staff, date, status)` | `hr:update` | Upsert per staff/day |
+
+## LMS
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `lms_assignments(course, limit)` / `lms_assignment_create(...)` | `lms:view` / `lms:create` | Assignments |
+| `lms_submit(assignment, content)` | `lms:create` | The caller's own student record |
+| `lms_submissions(assignment)` / `lms_grade(submission, marks, feedback)` | `lms:view` / `lms:update` | Grading capped at max marks |
+| `lms_discussions(course, limit)` / `lms_discussion_create(...)` | `lms:view` / `lms:create` | Threads |
+| `lms_replies(id)` / `lms_reply_create(id, body)` | `lms:view` / `lms:create` | Replies |
+| `lms_quizzes(course, limit)` / `lms_quiz_create(...)` | `lms:view` / `lms:create` | Question builder |
+| `lms_quiz_start(quiz)` | `lms:create` | Student attempt; answer key stripped |
+| `lms_quiz_submit(attempt, answers)` | `lms:create` | Server-side auto-grading |
+
 ## Push and sync
 
 | Function | Permission | Notes |

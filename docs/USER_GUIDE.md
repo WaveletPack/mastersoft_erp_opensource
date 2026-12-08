@@ -133,6 +133,11 @@ impersonated user and the administrator.
   marks and feedback. Marks are capped at the assignment maximum.
 - Students use the same screen to submit their answer for an assignment; a
   submission replaces their earlier one until the due date passes.
+- **Discussions**: start a thread per course, open it and reply.
+- **Quizzes**: build a quiz from questions (prompt, options, correct answer,
+  marks), set minutes and attempts, then students start an attempt, answer
+  and submit for an automatic score. The answer key is never sent to the
+  student's device.
 
 ## Librarian
 
@@ -146,20 +151,27 @@ impersonated user and the administrator.
 - **Hostel**: rooms on the left with occupancy and fees. For a selected room,
   allot a vacant bed to a student, vacate an allotment, and log visitors
   (name, relation, purpose) with in/out times.
+- **Outpasses**: file an outpass (student, from/to, reason) and approve or
+  reject pending ones.
+- **Mess**: create mess plans with a monthly fee, subscribe students and
+  cancel active subscriptions. A student can hold one active subscription.
 
 ## Transport Manager
 
 - **Transport**: routes on the left with stops and fees. Allocate a student to
   a route and stop, or cancel an allocation. Allocations appear in the active
   table.
+- **Fleet**: register vehicles (registration number, capacity, model) and
+  drivers (name, phone, licence number).
 
 ## HR Manager
 
 - **Payroll**: create a run for a period (start, end, pay date) with *Process
   payroll*. Payslips show gross, statutory deductions (PF/ESI/PT/TDS) and net.
   Approve a run and mark it paid when disbursed.
-- Staff records, leave and salary structures are managed from the HR service;
-  the HR module page lists and edits staff.
+- **HR**: mark staff attendance for a day, maintain leave types with annual
+  quotas, and file leave requests that an approver approves or rejects.
+  Overlapping requests for the same staff member are refused.
 
 ## Student
 

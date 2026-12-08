@@ -187,10 +187,12 @@ unless noted.
 - Library: catalog, circulation (issue/return with capped fines and
   reservation promotion).
 - Hostel: occupancy, bed allotment/vacating, visitor log, outpass requests
-  with approval.
-- Transport: routes/stops, student allocation/cancellation.
+  with approval, mess plans and student subscriptions.
+- Transport: routes/stops, student allocation/cancellation, vehicle and
+  driver registers.
 - HR/payroll: staff, salary structures, statutory rules, payroll runs with
-  domain-computed payslips (PF/ESI/PT/TDS).
+  domain-computed payslips (PF/ESI/PT/TDS); leave types and requests with
+  approval, and daily staff attendance.
 - Helpdesk: tickets, threads, assignment, SLA flags, resolution.
 - Placement: drives and application pipeline/offers.
 - OBE: CO-PO mapping matrix and weighted PO attainment.
@@ -198,7 +200,8 @@ unless noted.
   server-side auto-grading.
 - Accreditation: framework data collection, verification, delete.
 - LMS: assignments (create per course), student submissions and faculty
-  grading with marks validation.
+  grading with marks validation; discussion threads with replies; quizzes
+  with a question builder, student attempts and server-side auto-grading.
 - Generic module pages with real data for the remaining directories.
 
 ### Platform and quality
