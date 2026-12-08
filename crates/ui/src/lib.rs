@@ -386,7 +386,7 @@ pub fn Tabs(
                     key: "{value}",
                     class: if value == active { "tab active" } else { "tab" },
                     role: "tab",
-                    "aria-selected": value == active,
+                    "aria-selected": if value == active { "true" } else { "false" },
                     onclick: {
                         let value = value.clone();
                         move |_| onselect.call(value.clone())

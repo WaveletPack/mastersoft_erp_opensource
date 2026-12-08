@@ -570,6 +570,7 @@ fn Shell() -> Element {
                     palette_open.set(false);
                 }
             },
+            a { href: "#main", class: "skip-link", "Skip to content" }
             aside { class: "rail",
                 div { class: "rail-brand",
                     div { class: "rail-mark", "C" }
