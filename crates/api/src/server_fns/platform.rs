@@ -3,7 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    AuditItem, ModuleOverview, ModuleRecord, NotificationItem, SyncOperation, SyncPushResult,
+    AuditItem, ModuleOverview, ModuleRecord, NotificationItem, NotificationTemplateItem,
+    SyncOperation, SyncPushResult,
 };
 use crate::server_fns::api_err;
 
@@ -342,4 +343,153 @@ pub async fn module_update(
     .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(updated)
+}
+
+#[server]
+pub async fn notification_templates(
+    limit: Option<i64>,
+) -> Result<Vec<NotificationTemplateItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Notifications, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::notifications::list_templates(
+        &mut tx,
+        context.institution.id,
+        limit.unwrap_or(100),
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| NotificationTemplateItem {
+            id: row.id.to_string(),
+            code: row.code,
+            channel: row.channel,
+            locale: row.locale,
+            subject: row.subject,
+            body: row.body,
+            is_active: row.is_active,
+            updated_at: row.updated_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn notification_template_create(
+    code: String,
+    channel: String,
+    locale: String,
+    subject: String,
+    body: String,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Notifications, Action::Create)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::notifications::create_template(
+        &mut tx,
+        context.institution.id,
+        &code,
+        &channel,
+        &locale,
+        &subject,
+        &body,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn notification_template_toggle(
+    template_id: String,
+    active: bool,
+) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Notifications, Action::Update)).await?;
+    let id =
+        uuid::Uuid::parse_str(&template_id).map_err(|_| ServerFnError::new("invalid template"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let changed =
+        campus_db::notifications::set_template_active(&mut tx, context.institution.id, id, active)
+            .await
+            .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(changed)
+}
+
+#[server]
+pub async fn notification_template_delete(template_id: String) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Notifications, Action::Delete)).await?;
+    let id =
+        uuid::Uuid::parse_str(&template_id).map_err(|_| ServerFnError::new("invalid template"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let removed = campus_db::notifications::delete_template(&mut tx, context.institution.id, id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(removed)
+}
+
+/// Renders an in-app template for each recipient and creates the
+/// notifications. Other channels need delivery transports that are not
+/// configured in this deployment.
+#[server]
+pub async fn notification_send_template(
+    template_id: String,
+    user_ids: Vec<String>,
+    vars: std::collections::BTreeMap<String, String>,
+) -> Result<i64, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Notifications, Action::Create)).await?;
+    if user_ids.is_empty() || user_ids.len() > 500 {
+        return Err(ServerFnError::new("choose between 1 and 500 recipients"));
+    }
+    let id =
+        uuid::Uuid::parse_str(&template_id).map_err(|_| ServerFnError::new("invalid template"))?;
+    let recipients = user_ids
+        .iter()
+        .map(|value| {
+            uuid::Uuid::parse_str(value).map_err(|_| ServerFnError::new("invalid recipient"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let (channel, subject, body) =
+        campus_db::notifications::render_template(&mut tx, context.institution.id, id, &vars)
+            .await
+            .map_err(api_err)?;
+    if channel != "in_app" {
+        return Err(ServerFnError::new(
+            "only in-app delivery is configured; use an in_app template",
+        ));
+    }
+    let title = if subject.trim().is_empty() {
+        "Notification".to_string()
+    } else {
+        subject
+    };
+    let mut sent = 0i64;
+    for recipient in recipients {
+        campus_db::notifications::create(
+            &mut tx,
+            context.institution.id,
+            recipient,
+            &title,
+            &body,
+            "template",
+            None,
+        )
+        .await
+        .map_err(api_err)?;
+        sent += 1;
+    }
+    tx.commit().await.map_err(api_err)?;
+    Ok(sent)
 }

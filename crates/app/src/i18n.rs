@@ -1686,6 +1686,42 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Variance") => Some("வேறுபாடு"),
         (Locale::Ar, "Variance") => Some("الفرق"),
 
+        (Locale::Hi, "Templates") => Some("टेम्पलेट"),
+        (Locale::Ta, "Templates") => Some("வார்ப்புருக்கள்"),
+        (Locale::Ar, "Templates") => Some("القوالب"),
+
+        (Locale::Hi, "Channel") => Some("चैनल"),
+        (Locale::Ta, "Channel") => Some("சேனல்"),
+        (Locale::Ar, "Channel") => Some("القناة"),
+
+        (Locale::Hi, "Save template") => Some("टेम्पलेट सहेजें"),
+        (Locale::Ta, "Save template") => Some("வார்ப்புருவைச் சேமி"),
+        (Locale::Ar, "Save template") => Some("حفظ القالب"),
+
+        (Locale::Hi, "Template") => Some("टेम्पलेट"),
+        (Locale::Ta, "Template") => Some("வார்ப்புரு"),
+        (Locale::Ar, "Template") => Some("القالب"),
+
+        (Locale::Hi, "Recipient") => Some("प्राप्तकर्ता"),
+        (Locale::Ta, "Recipient") => Some("பெறுநர்"),
+        (Locale::Ar, "Recipient") => Some("المستلم"),
+
+        (Locale::Hi, "Disable") => Some("अक्षम करें"),
+        (Locale::Ta, "Disable") => Some("முடக்கு"),
+        (Locale::Ar, "Disable") => Some("تعطيل"),
+
+        (Locale::Hi, "Enable") => Some("सक्षम करें"),
+        (Locale::Ta, "Enable") => Some("இயக்கு"),
+        (Locale::Ar, "Enable") => Some("تفعيل"),
+
+        (Locale::Hi, "active") => Some("सक्रिय"),
+        (Locale::Ta, "active") => Some("இயங்கும்"),
+        (Locale::Ar, "active") => Some("نشط"),
+
+        (Locale::Hi, "inactive") => Some("निष्क्रिय"),
+        (Locale::Ta, "inactive") => Some("இயங்காதது"),
+        (Locale::Ar, "inactive") => Some("غير نشط"),
+
         _ => None,
     };
     translated.unwrap_or(key)

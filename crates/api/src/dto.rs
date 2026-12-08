@@ -1244,3 +1244,16 @@ pub struct CashClosingItem {
     pub closed_at: Option<String>,
     pub notes: Option<String>,
 }
+
+/// A notification template.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotificationTemplateItem {
+    pub id: String,
+    pub code: String,
+    pub channel: String,
+    pub locale: String,
+    pub subject: String,
+    pub body: String,
+    pub is_active: bool,
+    pub updated_at: String,
+}

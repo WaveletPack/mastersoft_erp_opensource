@@ -3013,6 +3013,7 @@ fn Notifications() -> Element {
                     ui::EmptyState { title: {t(locale, "Inbox zero")}.to_string(), body: Some("No notifications yet.".to_string()) }
                 }
             }
+            TemplatesCard {}
         }
     }
 }
@@ -7860,6 +7861,218 @@ fn Inventory() -> Element {
                                         td { class: "num", "{row.quantity}" }
                                         td { class: "xs muted", {row.reference.clone().unwrap_or_default()} }
                                         td { class: "xs muted", {row.actor.clone().unwrap_or_default()} }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Notification templates: maintain them and send one in-app.
+#[component]
+fn TemplatesCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::NotificationTemplateItem>::new);
+    let mut users = use_signal(Vec::<api::UserListItem>::new);
+    let mut code = use_signal(String::new);
+    let mut channel = use_signal(|| "in_app".to_string());
+    let mut template_locale = use_signal(|| "en".to_string());
+    let mut subject = use_signal(String::new);
+    let mut body = use_signal(String::new);
+    let mut send_template = use_signal(String::new);
+    let mut recipient = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::notification_templates(Some(100)).await {
+                Ok(list) => {
+                    if send_template().is_empty()
+                        && let Some(first) =
+                            list.iter().find(|t| t.is_active && t.channel == "in_app")
+                    {
+                        send_template.set(first.id.clone());
+                    }
+                    rows.set(list);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(page) = api::users_list(None, Some(100), Some(0)).await {
+                if recipient().is_empty()
+                    && let Some(first) = page.items.first()
+                {
+                    recipient.set(first.id.clone());
+                }
+                users.set(page.items);
+            }
+        });
+    });
+
+    let user_options = users()
+        .into_iter()
+        .map(|u| (u.id, format!("{} · {}", u.display_name, u.email)))
+        .collect::<Vec<_>>();
+    let template_options = rows()
+        .into_iter()
+        .filter(|t| t.is_active && t.channel == "in_app")
+        .map(|t| (t.id, format!("{} · {}", t.code, t.locale)))
+        .collect::<Vec<_>>();
+
+    let create = move |_| {
+        spawn(async move {
+            match api::notification_template_create(
+                code(),
+                channel(),
+                template_locale(),
+                subject(),
+                body(),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Template saved".into()));
+                    code.set(String::new());
+                    subject.set(String::new());
+                    body.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let send = move |_| {
+        spawn(async move {
+            match api::notification_send_template(
+                send_template(),
+                vec![recipient()],
+                std::collections::BTreeMap::new(),
+            )
+            .await
+            {
+                Ok(count) => {
+                    message.set(Some(format!("Sent to {count} recipient(s)")));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Templates").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Code").to_string(), required: true,
+                    ui::TextInput { value: "{code}", oninput: move |v| code.set(v) }
+                }
+                ui::Field { label: t(locale, "Channel").to_string(),
+                    ui::SelectInput {
+                        value: channel(),
+                        options: vec![
+                            ("in_app".into(), "In-app".into()),
+                            ("email".into(), "Email".into()),
+                            ("sms".into(), "SMS".into()),
+                            ("whatsapp".into(), "WhatsApp".into()),
+                            ("push".into(), "Push".into()),
+                        ],
+                        onchange: move |value| channel.set(value),
+                    }
+                }
+                ui::Field { label: t(locale, "Language").to_string(),
+                    ui::SelectInput {
+                        value: template_locale(),
+                        options: vec![
+                            ("en".into(), "English".into()),
+                            ("hi".into(), "हिन्दी".into()),
+                            ("ta".into(), "தமிழ்".into()),
+                            ("ar".into(), "العربية".into()),
+                        ],
+                        onchange: move |value| template_locale.set(value),
+                    }
+                }
+                ui::Field { label: t(locale, "Subject").to_string(),
+                    ui::TextInput { value: "{subject}", oninput: move |v| subject.set(v) }
+                }
+            }
+            ui::Field { label: t(locale, "Message").to_string(), required: true,
+                textarea { class: "textarea", rows: "2", value: "{body}", oninput: move |e: FormEvent| body.set(e.value()) }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: create, {t(locale, "Save template")} }
+            }
+            div { class: "form-row", style: "margin-top:16px",
+                ui::Field { label: t(locale, "Template").to_string(),
+                    ui::SelectInput { value: send_template(), options: template_options, onchange: move |value| send_template.set(value) }
+                }
+                ui::Field { label: t(locale, "Recipient").to_string(),
+                    ui::SelectInput { value: recipient(), options: user_options, onchange: move |value| recipient.set(value) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { variant: ui::ButtonVariant::Primary, onclick: send, {t(locale, "Send")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Code")} }
+                        th { {t(locale, "Channel")} }
+                        th { {t(locale, "Language")} }
+                        th { {t(locale, "Subject")} }
+                        th { {t(locale, "Status")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td { class: "mono small", "{row.code}" }
+                                td { span { class: "badge", "{row.channel}" } }
+                                td { "{row.locale}" }
+                                td { "{row.subject}" }
+                                td { span { class: if row.is_active { "badge badge-positive" } else { "badge" }, if row.is_active { "active" } else { "inactive" } } }
+                                td { class: "right",
+                                    ui::Button {
+                                        small: true,
+                                        onclick: {
+                                            let id = row.id.clone();
+                                            let active = row.is_active;
+                                            move |_| {
+                                                let id = id.clone();
+                                                spawn(async move {
+                                                    match api::notification_template_toggle(id, !active).await {
+                                                        Ok(_) => revision += 1,
+                                                        Err(err) => error.set(Some(err.to_string())),
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        if row.is_active { {t(locale, "Disable")} } else { {t(locale, "Enable")} }
+                                    }
+                                    ui::Button {
+                                        small: true,
+                                        onclick: {
+                                            let id = row.id.clone();
+                                            move |_| {
+                                                let id = id.clone();
+                                                spawn(async move {
+                                                    match api::notification_template_delete(id).await {
+                                                        Ok(_) => revision += 1,
+                                                        Err(err) => error.set(Some(err.to_string())),
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        {t(locale, "Delete")}
                                     }
                                 }
                             }

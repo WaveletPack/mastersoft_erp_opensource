@@ -1458,6 +1458,49 @@ async fn core_repositories_work_against_postgres() {
         .unwrap();
     assert_eq!(movements.len(), 3);
 
+    // --------------------------------------------------- notification templates
+    let template = campus_db::notifications::create_template(
+        &mut tx,
+        tenant,
+        "welcome",
+        "in_app",
+        "en",
+        "Welcome {{name}}",
+        "Hello {{name}}, your account is ready.",
+    )
+    .await
+    .unwrap();
+    let templates = campus_db::notifications::list_templates(&mut tx, tenant, 50)
+        .await
+        .unwrap();
+    assert!(templates.iter().any(|t| t.id == template));
+    let vars = [("name".to_string(), "Aarav".to_string())]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let (channel, subject, body) =
+        campus_db::notifications::render_template(&mut tx, tenant, template, &vars)
+            .await
+            .unwrap();
+    assert_eq!(channel, "in_app");
+    assert_eq!(subject, "Welcome Aarav");
+    assert_eq!(body, "Hello Aarav, your account is ready.");
+    assert!(
+        campus_db::notifications::set_template_active(&mut tx, tenant, template, false)
+            .await
+            .unwrap()
+    );
+    // Inactive templates cannot be rendered.
+    assert!(
+        campus_db::notifications::render_template(&mut tx, tenant, template, &vars)
+            .await
+            .is_err()
+    );
+    assert!(
+        campus_db::notifications::delete_template(&mut tx, tenant, template)
+            .await
+            .unwrap()
+    );
+
     tx.rollback().await.unwrap();
 }
 
