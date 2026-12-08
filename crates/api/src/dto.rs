@@ -1228,3 +1228,19 @@ pub struct InventoryMovementItem {
     pub actor: Option<String>,
     pub created_at: String,
 }
+
+/// A closed cash day with its reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CashClosingItem {
+    pub id: String,
+    pub business_date: String,
+    pub opening_minor: i64,
+    pub collections_minor: i64,
+    pub refunds_minor: i64,
+    pub closing_minor: i64,
+    pub counted_minor: Option<i64>,
+    pub variance_minor: Option<i64>,
+    pub closed_by_name: Option<String>,
+    pub closed_at: Option<String>,
+    pub notes: Option<String>,
+}

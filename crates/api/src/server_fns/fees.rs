@@ -3,8 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    CollectPaymentInput, DuesSummaryView, FeeConcessionItem, FeeRefundItem, InvoiceListItem,
-    ListResponse, PaymentListItem, PaymentOrderView, Receipt,
+    CashClosingItem, CollectPaymentInput, DuesSummaryView, FeeConcessionItem, FeeRefundItem,
+    InvoiceListItem, ListResponse, PaymentListItem, PaymentOrderView, Receipt,
 };
 use crate::server_fns::api_err;
 
@@ -597,4 +597,74 @@ pub async fn fee_concession_decide(
     .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(applied)
+}
+
+#[server]
+pub async fn fee_cash_closings(limit: Option<i64>) -> Result<Vec<CashClosingItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows =
+        campus_db::fees::list_cash_closings(&mut tx, context.institution.id, limit.unwrap_or(30))
+            .await
+            .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| CashClosingItem {
+            id: row.id.to_string(),
+            business_date: row.business_date.to_string(),
+            opening_minor: row.opening_minor,
+            collections_minor: row.collections_minor,
+            refunds_minor: row.refunds_minor,
+            closing_minor: row.closing_minor,
+            counted_minor: row.counted_minor,
+            variance_minor: row.variance_minor,
+            closed_by_name: row.closed_by_name,
+            closed_at: row.closed_at.map(|d| d.to_rfc3339()),
+            notes: row.notes,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn fee_cash_close(
+    date: String,
+    counted_minor: Option<i64>,
+    notes: Option<String>,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Approve)).await?;
+    let day = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+        .map_err(|_| ServerFnError::new("invalid date"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::fees::close_cash_day(
+        &mut tx,
+        context.institution.id,
+        day,
+        counted_minor,
+        notes.as_deref(),
+        context.user.id,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "close",
+        "cash_closing",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "date": date, "counted_minor": counted_minor })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
 }

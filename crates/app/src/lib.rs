@@ -1741,6 +1741,104 @@ fn Fees() -> Element {
     }
 }
 
+/// Daily cash reconciliation: close a business day with a counted amount.
+#[component]
+fn CashClosingCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::CashClosingItem>::new);
+    let mut date = use_signal(|| chrono::Utc::now().date_naive().to_string());
+    let mut counted = use_signal(String::new);
+    let mut notes = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::fee_cash_closings(Some(30)).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let close = move |_| {
+        let counted_value: Option<i64> = counted().trim().parse().ok();
+        spawn(async move {
+            match api::fee_cash_close(
+                date(),
+                counted_value,
+                (!notes().is_empty()).then_some(notes()),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Cash day closed".into()));
+                    counted.set(String::new());
+                    notes.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Cash closing").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Date").to_string(), required: true,
+                    input { class: "input", r#type: "date", value: "{date}", oninput: move |e: FormEvent| date.set(e.value()) }
+                }
+                ui::Field { label: t(locale, "Counted (paise)").to_string(),
+                    ui::TextInput { value: "{counted}", kind: "number", oninput: move |v| counted.set(v) }
+                }
+                ui::Field { label: t(locale, "Notes").to_string(),
+                    ui::TextInput { value: "{notes}", oninput: move |v| notes.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: close, {t(locale, "Close cash day")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Date")} }
+                        th { {t(locale, "Opening")} }
+                        th { {t(locale, "Collections")} }
+                        th { {t(locale, "Refunds")} }
+                        th { {t(locale, "Closing")} }
+                        th { {t(locale, "Counted (paise)")} }
+                        th { {t(locale, "Variance")} }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td { "{row.business_date}" }
+                                td { class: "right num", {Money::from_minor(row.opening_minor).format_inr()} }
+                                td { class: "right num", {Money::from_minor(row.collections_minor).format_inr()} }
+                                td { class: "right num", {Money::from_minor(row.refunds_minor).format_inr()} }
+                                td { class: "right num", {Money::from_minor(row.closing_minor).format_inr()} }
+                                td { class: "right num", {row.counted_minor.map(|v| Money::from_minor(v).format_inr()).unwrap_or_default()} }
+                                td { class: "right num",
+                                    if let Some(variance) = row.variance_minor {
+                                        span { class: if variance == 0 { "badge badge-positive" } else { "badge badge-warning" },
+                                            {Money::from_minor(variance).format_inr()}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Fee concessions: request, approval and application to open invoices.
 #[component]
 fn ConcessionsCard() -> Element {
@@ -2293,6 +2391,7 @@ fn LedgerTab() -> Element {
                     }
                 }
             }
+            CashClosingCard {}
         }
     }
 }

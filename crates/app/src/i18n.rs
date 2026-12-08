@@ -1654,6 +1654,38 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "By") => Some("மூலம்"),
         (Locale::Ar, "By") => Some("بواسطة"),
 
+        (Locale::Hi, "Cash closing") => Some("नकद समापन"),
+        (Locale::Ta, "Cash closing") => Some("பண இருப்பு மூடல்"),
+        (Locale::Ar, "Cash closing") => Some("إقفال النقدية"),
+
+        (Locale::Hi, "Counted (paise)") => Some("गणना राशि (पैसे)"),
+        (Locale::Ta, "Counted (paise)") => Some("எண்ணியது (பைசா)"),
+        (Locale::Ar, "Counted (paise)") => Some("المبلغ المعدود (بيسة)"),
+
+        (Locale::Hi, "Notes") => Some("टिप्पणियाँ"),
+        (Locale::Ta, "Notes") => Some("குறிப்புகள்"),
+        (Locale::Ar, "Notes") => Some("ملاحظات"),
+
+        (Locale::Hi, "Close cash day") => Some("नकद दिन बंद करें"),
+        (Locale::Ta, "Close cash day") => Some("பண நாளை மூடு"),
+        (Locale::Ar, "Close cash day") => Some("إقفال يوم النقدية"),
+
+        (Locale::Hi, "Opening") => Some("प्रारंभिक"),
+        (Locale::Ta, "Opening") => Some("தொடக்கம்"),
+        (Locale::Ar, "Opening") => Some("الرصيد الافتتاحي"),
+
+        (Locale::Hi, "Collections") => Some("वसूली"),
+        (Locale::Ta, "Collections") => Some("வசூல்கள்"),
+        (Locale::Ar, "Collections") => Some("التحصيلات"),
+
+        (Locale::Hi, "Closing") => Some("समापन"),
+        (Locale::Ta, "Closing") => Some("முடிவு"),
+        (Locale::Ar, "Closing") => Some("الرصيد الختامي"),
+
+        (Locale::Hi, "Variance") => Some("अंतर"),
+        (Locale::Ta, "Variance") => Some("வேறுபாடு"),
+        (Locale::Ar, "Variance") => Some("الفرق"),
+
         _ => None,
     };
     translated.unwrap_or(key)

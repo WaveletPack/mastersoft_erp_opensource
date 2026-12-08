@@ -736,3 +736,123 @@ pub async fn decide_concession(
     }
     Ok(applied)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct CashClosingRow {
+    pub id: Uuid,
+    pub business_date: NaiveDate,
+    pub opening_minor: i64,
+    pub collections_minor: i64,
+    pub refunds_minor: i64,
+    pub closing_minor: i64,
+    pub counted_minor: Option<i64>,
+    pub variance_minor: Option<i64>,
+    pub closed_by_name: Option<String>,
+    pub closed_at: Option<DateTime<Utc>>,
+    pub notes: Option<String>,
+}
+
+pub async fn list_cash_closings(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    limit: i64,
+) -> DbResult<Vec<CashClosingRow>> {
+    Ok(sqlx::query_as::<_, CashClosingRow>(
+        "SELECT c.id, c.business_date, c.opening_minor, c.collections_minor,
+                c.refunds_minor, c.closing_minor, c.counted_minor, c.variance_minor,
+                u.display_name AS closed_by_name, c.closed_at, c.notes
+         FROM cash_closings c
+         LEFT JOIN users u ON u.id = c.closed_by
+         WHERE c.institution_id = $1
+         ORDER BY c.business_date DESC
+         LIMIT $2",
+    )
+    .bind(tenant)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Closes the cash drawer for a business date.
+///
+/// Opening is the previous closing (or zero), collections and refunds come
+/// from the day book, and the variance is the counted amount minus the
+/// expected closing. A date can only be closed once.
+pub async fn close_cash_day(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    date: NaiveDate,
+    counted_minor: Option<i64>,
+    notes: Option<&str>,
+    closed_by: Uuid,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if counted_minor.is_some_and(|value| value < 0) {
+        return Err(DbError::Domain(DomainError::validation(
+            "the counted amount cannot be negative",
+        )));
+    }
+    let existing: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM cash_closings WHERE institution_id = $1 AND business_date = $2",
+    )
+    .bind(tenant)
+    .bind(date)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if existing.is_some() {
+        return Err(DbError::Conflict(format!("{date} is already closed")));
+    }
+    let (opening,): (i64,) = sqlx::query_as(
+        "SELECT coalesce((
+             SELECT closing_minor FROM cash_closings
+             WHERE institution_id = $1 AND business_date < $2
+             ORDER BY business_date DESC LIMIT 1
+         ), 0)::bigint",
+    )
+    .bind(tenant)
+    .bind(date)
+    .fetch_one(&mut *conn)
+    .await?;
+    let (collections,): (i64,) = sqlx::query_as(
+        "SELECT coalesce(sum(amount_minor), 0)::bigint FROM fee_payments
+         WHERE institution_id = $1 AND status = 'success'
+           AND paid_at >= $2 AND paid_at < $2 + 1",
+    )
+    .bind(tenant)
+    .bind(date)
+    .fetch_one(&mut *conn)
+    .await?;
+    let (refunds,): (i64,) = sqlx::query_as(
+        "SELECT coalesce(sum(amount_minor), 0)::bigint FROM fee_refunds
+         WHERE institution_id = $1 AND status = 'processed'
+           AND processed_at >= $2 AND processed_at < $2 + 1",
+    )
+    .bind(tenant)
+    .bind(date)
+    .fetch_one(&mut *conn)
+    .await?;
+    let closing = opening + collections - refunds;
+    let variance = counted_minor.map(|counted| counted - closing);
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO cash_closings
+           (institution_id, business_date, opening_minor, collections_minor,
+            refunds_minor, closing_minor, counted_minor, variance_minor,
+            closed_by, closed_at, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(date)
+    .bind(opening)
+    .bind(collections)
+    .bind(refunds)
+    .bind(closing)
+    .bind(counted_minor)
+    .bind(variance)
+    .bind(closed_by)
+    .bind(notes.map(str::trim).filter(|v| !v.is_empty()))
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "cash closing"))?;
+    Ok(id)
+}

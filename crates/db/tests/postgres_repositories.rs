@@ -229,6 +229,37 @@ async fn core_repositories_work_against_postgres() {
     let invoice_after = after.iter().find(|i| i.id == open.id).unwrap();
     assert!(invoice_after.paid_minor <= invoice_before);
 
+    // --------------------------------------------------------- cash closing
+    let today = chrono::Utc::now().date_naive();
+    let closing = campus_db::fees::close_cash_day(
+        &mut tx,
+        tenant,
+        today,
+        Some(0),
+        Some("IT close"),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    let closings = campus_db::fees::list_cash_closings(&mut tx, tenant, 10)
+        .await
+        .unwrap();
+    let row = closings.iter().find(|c| c.id == closing).unwrap();
+    // The earlier payment was fully refunded, so it is a refund, not a
+    // collection, for this day.
+    assert!(row.refunds_minor >= 100, "the earlier refund is counted");
+    assert_eq!(
+        row.closing_minor,
+        row.opening_minor + row.collections_minor - row.refunds_minor
+    );
+    assert_eq!(row.variance_minor, Some(0 - row.closing_minor));
+    // A day can only be closed once.
+    assert!(
+        campus_db::fees::close_cash_day(&mut tx, tenant, today, None, None, admin.id)
+            .await
+            .is_err()
+    );
+
     // --------------------------------------------------------- concessions
     sqlx::query(
         "INSERT INTO fee_invoices
