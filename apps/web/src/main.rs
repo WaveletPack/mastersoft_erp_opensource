@@ -22,6 +22,8 @@ fn server_main() {
             .bootstrap()
             .await
             .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        // Start the Postgres-backed job worker once per process.
+        api::server::jobs::start();
         let router = dioxus::server::axum::Router::new()
             .route("/health", dioxus::server::axum::routing::get(health))
             .route("/metrics", dioxus::server::axum::routing::get(metrics))

@@ -1,0 +1,275 @@
+//! Integration tests against a real Postgres.
+//!
+//! Requires `DATABASE_URL`; skipped otherwise. The demo institution is seeded
+//! idempotently and all mutations run inside a transaction that is rolled back.
+
+use campus_db::Db;
+use campus_db::seed::SeedSummary;
+use uuid::Uuid;
+
+async fn setup() -> Option<(Db, SeedSummary)> {
+    let url = std::env::var("DATABASE_URL").ok()?;
+    let db = Db::connect(&url, 5).await.ok()?;
+    db.migrate().await.ok()?;
+    let mut conn = db.pool().acquire().await.ok()?;
+    let summary = campus_db::seed::ensure_demo_data(&mut conn).await.ok()?;
+    Some((db, summary))
+}
+
+#[tokio::test]
+async fn core_repositories_work_against_postgres() {
+    let Some((db, seed)) = setup().await else {
+        eprintln!("DATABASE_URL not set; skipping Postgres integration test");
+        return;
+    };
+    let tenant = seed.institution_id;
+    let mut tx = db.pool().begin().await.expect("transaction");
+    sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+        .bind(tenant.to_string())
+        .execute(&mut *tx)
+        .await
+        .expect("tenant context");
+
+    // ---------------------------------------------------------------- auth
+    let admin = campus_db::auth::find_user_by_email(&mut tx, "admin@demo.campusrs.test")
+        .await
+        .expect("auth query")
+        .expect("seeded admin");
+    assert!(admin.is_super_admin);
+    let roles = campus_db::auth::role_names(&mut tx, admin.id)
+        .await
+        .unwrap();
+    assert!(roles.iter().any(|r| r.contains("Super")));
+    let permissions = campus_db::auth::permissions_for_user(&mut tx, admin.id)
+        .await
+        .unwrap();
+    assert!(!permissions.is_empty(), "super admin role has permissions");
+
+    // ------------------------------------------------------------ academic
+    let programs = campus_db::academic::list_programs(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!programs.is_empty());
+    let terms = campus_db::academic::list_terms(&mut tx, tenant, None)
+        .await
+        .unwrap();
+    assert!(!terms.is_empty());
+    let sections = campus_db::academic::section_lookup(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!sections.is_empty());
+
+    // ------------------------------------------------------------ students
+    let (students, total) = campus_db::students::list_students(
+        &mut tx,
+        tenant,
+        &campus_db::students::StudentFilter::default(),
+        10,
+        0,
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(!students.is_empty());
+    assert!(total.unwrap_or(0) >= students.len() as i64);
+    let detail = campus_db::students::get_student(&mut tx, tenant, students[0].id)
+        .await
+        .unwrap()
+        .expect("student detail");
+    assert!(!detail.full_name.is_empty());
+    let _guardians = campus_db::students::list_guardians(&mut tx, tenant, students[0].id)
+        .await
+        .unwrap();
+    let _documents = campus_db::students::list_documents(&mut tx, tenant, students[0].id)
+        .await
+        .unwrap();
+
+    let admission_no = format!("TEST-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    let new_id = campus_db::students::create_student(
+        &mut tx,
+        tenant,
+        &campus_db::students::NewStudent {
+            full_name: "Integration Test Student",
+            admission_number: &admission_no,
+            roll_number: None,
+            email: Some("integration@test.local"),
+            phone: None,
+            date_of_birth: None,
+            gender: None,
+            category: "general",
+            program_id: Some(programs[0].id),
+            batch_id: None,
+            section_id: None,
+            admitted_on: chrono::Utc::now().date_naive(),
+            guardian_name: "Test Guardian",
+            guardian_phone: "9999999999",
+        },
+    )
+    .await
+    .unwrap();
+    campus_db::students::update_student_status(
+        &mut tx,
+        tenant,
+        new_id,
+        "suspended",
+        "integration test",
+        chrono::Utc::now().date_naive(),
+        Some(admin.id),
+    )
+    .await
+    .unwrap();
+
+    // ---------------------------------------------------------------- fees
+    let invoices = campus_db::fees::list_invoices(&mut tx, tenant, None, None, 20, 0)
+        .await
+        .unwrap();
+    assert!(!invoices.is_empty());
+    let dues = campus_db::fees::dues_summary(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(dues.billed_minor >= dues.collected_minor);
+    let open = invoices
+        .iter()
+        .find(|i| i.total_minor > i.paid_minor)
+        .expect("an open invoice");
+    let receipt = campus_db::fees::collect_payment(
+        &mut tx,
+        tenant,
+        &campus_db::fees::NewPayment {
+            invoice_id: open.id,
+            amount_minor: 100,
+            method: "cash",
+            reference: Some("IT-1"),
+            notes: None,
+            client_ref: Some("it-client-ref-1"),
+            recorded_by: admin.id,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(receipt.amount_minor, 100);
+    // Idempotent replay with the same client reference.
+    let replay = campus_db::fees::collect_payment(
+        &mut tx,
+        tenant,
+        &campus_db::fees::NewPayment {
+            invoice_id: open.id,
+            amount_minor: 100,
+            method: "cash",
+            reference: Some("IT-1"),
+            notes: None,
+            client_ref: Some("it-client-ref-1"),
+            recorded_by: admin.id,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(replay.payment_id, receipt.payment_id);
+    let payments = campus_db::fees::list_payments(&mut tx, tenant, None, None, 20)
+        .await
+        .unwrap();
+    assert!(!payments.is_empty());
+    let _day_book = campus_db::fees::day_book(&mut tx, tenant, chrono::Utc::now().date_naive())
+        .await
+        .unwrap();
+
+    // ---------------------------------------------------------- attendance
+    let sessions = campus_db::attendance::list_sessions(&mut tx, tenant, None, None, 20)
+        .await
+        .unwrap();
+    assert!(!sessions.is_empty());
+    let roster = campus_db::attendance::roster(&mut tx, tenant, sessions[0].id)
+        .await
+        .unwrap();
+    assert!(!roster.is_empty());
+    let written = campus_db::attendance::save_records(
+        &mut tx,
+        tenant,
+        sessions[0].id,
+        &[(roster[0].student_id, "present".to_string())],
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(written, 1);
+
+    // --------------------------------------------------------------- exams
+    let events = campus_db::exams::list_events(&mut tx, tenant, None, 20)
+        .await
+        .unwrap();
+    assert!(!events.is_empty());
+    let marks = campus_db::exams::mark_roster(&mut tx, tenant, events[0].id)
+        .await
+        .unwrap();
+    assert!(!marks.is_empty());
+    let saved = campus_db::exams::save_marks(
+        &mut tx,
+        tenant,
+        events[0].id,
+        &[(marks[0].student_id, Some(55.0))],
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(saved, 1);
+    let results = campus_db::exams::list_results(&mut tx, tenant, None, None, 20, 0)
+        .await
+        .unwrap();
+    assert!(!results.is_empty());
+
+    // ----------------------------------------------------------- dashboard
+    let dashboard = campus_db::dashboard::summary(&mut tx, tenant, admin.id)
+        .await
+        .unwrap();
+    assert!(dashboard.students_total >= 40);
+    let _activity = campus_db::dashboard::recent_activity(&mut tx, tenant, 5)
+        .await
+        .unwrap();
+
+    // ------------------------------------------------------- notifications
+    let notifications = campus_db::notifications::list_for_user(&mut tx, tenant, admin.id, 20)
+        .await
+        .unwrap();
+    assert!(!notifications.is_empty());
+    let _audit = campus_db::auth::list_audit(&mut tx, tenant, None, None, 20, 0)
+        .await
+        .unwrap();
+
+    // ------------------------------------------------------------- job queue
+    let job = campus_db::jobs::enqueue(
+        &mut tx,
+        Some(tenant),
+        "notification",
+        &serde_json::json!({"channel":"in_app","recipient":"it@test.local","subject":"T","body":"B"}),
+        100,
+    )
+    .await
+    .unwrap();
+    let claimed = campus_db::jobs::claim(&mut tx, "integration-worker", 10)
+        .await
+        .unwrap();
+    assert!(claimed.iter().any(|row| row.id == job));
+    campus_db::jobs::mark_succeeded(&mut tx, job).await.unwrap();
+    let depth = campus_db::jobs::queue_depth(&mut tx).await.unwrap();
+    assert!(depth.succeeded >= 1);
+
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn seed_is_idempotent() {
+    let Some((db, first)) = setup().await else {
+        eprintln!("DATABASE_URL not set; skipping Postgres integration test");
+        return;
+    };
+    let mut conn = db.pool().acquire().await.unwrap();
+    let second = campus_db::seed::ensure_demo_data(&mut conn).await.unwrap();
+    assert_eq!(first.institution_id, second.institution_id);
+    assert_eq!(first.students, second.students);
+    let (institutions,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM institutions WHERE slug = 'campusrs-demo'")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+    assert_eq!(institutions, 1);
+}

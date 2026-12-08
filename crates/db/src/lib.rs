@@ -16,6 +16,7 @@ pub mod directory;
 pub mod error;
 pub mod exams;
 pub mod fees;
+pub mod jobs;
 pub mod notifications;
 pub mod pool;
 pub mod seed;

@@ -244,7 +244,7 @@ pub async fn update_student_status(
     actor: Option<Uuid>,
 ) -> DbResult<()> {
     let current: Option<(String,)> = sqlx::query_as(
-        "UPDATE students SET status = $3, version = version + 1
+        "UPDATE students SET status = $3
          WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL
          RETURNING status",
     )
