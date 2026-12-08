@@ -421,6 +421,49 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
 
+    // ------------------------------------------------------------- helpdesk
+    let tickets = campus_db::helpdesk::list_tickets(&mut tx, tenant, None, 10, 0)
+        .await
+        .unwrap();
+    assert!(!tickets.is_empty());
+    assert!(
+        campus_db::helpdesk::get_ticket(&mut tx, tenant, tickets[0].id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let message = campus_db::helpdesk::add_message(
+        &mut tx,
+        tenant,
+        tickets[0].id,
+        Some(admin.id),
+        "Integration reply",
+        false,
+    )
+    .await
+    .unwrap();
+    assert_ne!(message, Uuid::nil());
+    let messages = campus_db::helpdesk::list_messages(&mut tx, tenant, tickets[0].id)
+        .await
+        .unwrap();
+    assert!(!messages.is_empty());
+    assert!(
+        campus_db::helpdesk::update_ticket(
+            &mut tx,
+            tenant,
+            tickets[0].id,
+            Some("resolved"),
+            None,
+            Some(admin.id)
+        )
+        .await
+        .unwrap()
+    );
+    let assignees = campus_db::helpdesk::assignee_options(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!assignees.is_empty());
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,

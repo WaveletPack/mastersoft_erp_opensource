@@ -6,6 +6,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod crypto;
 pub mod documents;
+pub mod helpdesk;
 pub mod hostel;
 pub mod jobs;
 pub mod library;

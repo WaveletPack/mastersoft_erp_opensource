@@ -13,11 +13,13 @@ use api::{
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
 use api::{
+    HelpdeskMessageItem, HelpdeskTicketDetail, HelpdeskTicketItem, PayrollRunItem, PayslipItem,
+};
+use api::{
     HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
     ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow, TransportAllocationItem,
     TransportRouteItem, TransportStopItem,
 };
-use api::{PayrollRunItem, PayslipItem};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -248,6 +250,8 @@ pub enum Route {
     Transport {},
     #[route("/payroll")]
     Payroll {},
+    #[route("/helpdesk")]
+    Helpdesk {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -4020,6 +4024,188 @@ fn Payroll() -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Helpdesk
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Helpdesk() -> Element {
+    let mut tickets = use_signal(Vec::<HelpdeskTicketItem>::new);
+    let mut selected = use_signal(|| None::<HelpdeskTicketItem>);
+    let mut detail = use_signal(|| None::<HelpdeskTicketDetail>);
+    let mut messages = use_signal(Vec::<HelpdeskMessageItem>::new);
+    let mut reply = use_signal(String::new);
+    let mut assignees = use_signal(Vec::<api::LookupOption>::new);
+    let mut assignee = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::helpdesk_tickets(None, Some(100), Some(0)).await {
+                Ok(rows) => {
+                    if selected().is_none()
+                        && let Some(first) = rows.first()
+                    {
+                        selected.set(Some(first.clone()));
+                    }
+                    tickets.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::helpdesk_assignees().await {
+                assignees.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let Some(ticket) = selected() else {
+                return;
+            };
+            let id = ticket.id.clone();
+            if let Ok(Some(row)) = api::helpdesk_ticket(id.clone()).await {
+                detail.set(Some(row));
+            }
+            match api::helpdesk_messages(id).await {
+                Ok(rows) => messages.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let assignee_options = assignees()
+        .into_iter()
+        .map(|a| (a.id, a.label))
+        .collect::<Vec<_>>();
+
+    let panel = match detail() {
+        None => rsx! { ui::Skeleton { height: 220 } },
+        Some(ticket) => {
+            let ticket_id = ticket.id.clone();
+            rsx! {
+                ui::Card { title: "{ticket.subject}",
+                    div { class: "row", style: "margin-bottom:8px",
+                        span { class: "badge", "{ticket.category}" }
+                        span { class: "badge badge-warning", "{ticket.priority}" }
+                        span { class: "badge", "{ticket.status}" }
+                        if ticket.sla_due_at.is_some() { span { class: "xs muted", "SLA {ticket.sla_due_at.clone().unwrap_or_default()}" } }
+                        span { class: "spacer" }
+                        ui::Button {
+                            small: true,
+                            variant: ui::ButtonVariant::Primary,
+                            onclick: {
+                                let id = ticket_id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        match api::helpdesk_update(id, Some("resolved".into()), None, None).await {
+                                            Ok(_) => { message.set(Some("Ticket resolved".into())); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "Resolve"
+                        }
+                    }
+                    div { class: "small", style: "white-space:pre-wrap", "{ticket.description}" }
+                    hr { class: "divider" }
+                    div { class: "stack",
+                        for item in messages() {
+                            div { key: "{item.id}", class: "card", style: "padding:10px",
+                                div { class: "row",
+                                    span { class: "small", style: "font-weight:600", "{item.author_name.clone().unwrap_or_else(|| \"System\".into())}" }
+                                    if item.is_internal { span { class: "badge badge-warning", "internal" } }
+                                    span { class: "spacer" }
+                                    span { class: "xs muted", "{item.created_at}" }
+                                }
+                                div { class: "small", style: "margin-top:4px;white-space:pre-wrap", "{item.body}" }
+                            }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px",
+                        div { style: "min-width:200px",
+                            ui::SelectInput { value: assignee(), options: assignee_options, onchange: move |value| assignee.set(value) }
+                        }
+                        ui::Button {
+                            small: true,
+                            onclick: {
+                                let id = ticket_id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    let who = assignee();
+                                    spawn(async move {
+                                        match api::helpdesk_update(id, None, None, Some(who)).await {
+                                            Ok(_) => { message.set(Some("Assigned".into())); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "Assign"
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px",
+                        input { class: "input", placeholder: "Write a reply…", value: "{reply}", oninput: move |event| reply.set(event.value()) }
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            onclick: {
+                                let id = ticket_id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    let body = reply();
+                                    spawn(async move {
+                                        match api::helpdesk_reply(id, body, false).await {
+                                            Ok(_) => { reply.set(String::new()); message.set(Some("Reply sent".into())); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "Send"
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Campus", title: "Helpdesk", subtitle: Some("Support tickets with SLA tracking and resolution.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "split",
+                div { class: "master-list",
+                    for ticket in tickets() {
+                        div {
+                            key: "{ticket.id}",
+                            class: if selected().map(|t| t.id == ticket.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let ticket = ticket.clone();
+                                move |_| selected.set(Some(ticket.clone()))
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small truncate", style: "font-weight:600", "{ticket.subject}" }
+                                div { class: "xs muted", "{ticket.category} · {ticket.message_count} messages" }
+                            }
+                            span { class: if ticket.sla_breached { "badge badge-danger" } else { "badge" },
+                                if ticket.sla_breached { "SLA" } else { "{ticket.status}" }
+                            }
+                        }
+                    }
+                }
+                {panel}
             }
         }
     }

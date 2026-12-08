@@ -5,6 +5,7 @@ pub mod admissions;
 pub mod auth;
 pub mod data;
 pub mod fees;
+pub mod helpdesk;
 pub mod hostel;
 pub mod library;
 pub mod payroll;

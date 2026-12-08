@@ -18,6 +18,7 @@ pub mod directory;
 pub mod error;
 pub mod exams;
 pub mod fees;
+pub mod helpdesk;
 pub mod hostel;
 pub mod hr;
 pub mod jobs;

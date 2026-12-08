@@ -16,6 +16,7 @@ pub use dto::*;
 pub use error::ApiError;
 
 pub use server_fns::{
-    access::*, admissions::*, auth::*, data::*, fees::*, hostel::*, library::*, payroll::*,
-    platform::*, reports::*, setup::*, teaching::*, timetable::*, transport::*, users::*,
+    access::*, admissions::*, auth::*, data::*, fees::*, helpdesk::*, hostel::*, library::*,
+    payroll::*, platform::*, reports::*, setup::*, teaching::*, timetable::*, transport::*,
+    users::*,
 };

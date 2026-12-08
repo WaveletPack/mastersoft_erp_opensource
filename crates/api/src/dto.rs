@@ -667,3 +667,42 @@ pub struct PayslipItem {
     pub net_minor: i64,
     pub status: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HelpdeskTicketItem {
+    pub id: String,
+    pub subject: String,
+    pub category: String,
+    pub priority: String,
+    pub status: String,
+    pub requester_name: Option<String>,
+    pub assignee_name: Option<String>,
+    pub sla_due_at: Option<String>,
+    pub sla_breached: bool,
+    pub message_count: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HelpdeskTicketDetail {
+    pub id: String,
+    pub subject: String,
+    pub description: String,
+    pub category: String,
+    pub priority: String,
+    pub status: String,
+    pub requester_name: Option<String>,
+    pub assignee_name: Option<String>,
+    pub sla_due_at: Option<String>,
+    pub created_at: String,
+    pub resolved_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HelpdeskMessageItem {
+    pub id: String,
+    pub author_name: Option<String>,
+    pub body: String,
+    pub is_internal: bool,
+    pub created_at: String,
+}
