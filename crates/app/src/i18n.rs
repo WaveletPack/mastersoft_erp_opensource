@@ -2100,6 +2100,22 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "No books found") => Some("புத்தகங்கள் இல்லை"),
         (Locale::Ar, "No books found") => Some("لا توجد كتب"),
 
+        (Locale::Hi, "Enrolment") => Some("नामांकन"),
+        (Locale::Ta, "Enrolment") => Some("சேர்க்கை"),
+        (Locale::Ar, "Enrolment") => Some("التسجيل"),
+
+        (Locale::Hi, "Unchanged") => Some("अपरिवर्तित"),
+        (Locale::Ta, "Unchanged") => Some("மாற்றமில்லை"),
+        (Locale::Ar, "Unchanged") => Some("دون تغيير"),
+
+        (Locale::Hi, "Promote to section") => Some("अनुभाग में प्रोन्नत करें"),
+        (Locale::Ta, "Promote to section") => Some("பிரிவுக்கு உயர்த்து"),
+        (Locale::Ar, "Promote to section") => Some("ترقية إلى القسم"),
+
+        (Locale::Hi, "Transfer") => Some("स्थानांतरण"),
+        (Locale::Ta, "Transfer") => Some("மாற்று"),
+        (Locale::Ar, "Transfer") => Some("نقل"),
+
         _ => None,
     };
     translated.unwrap_or(key)

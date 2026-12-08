@@ -377,3 +377,100 @@ pub async fn student_lookup(
     .await
     .map_err(DbError::from)
 }
+
+/// Moves students into another section (a promotion or re-shuffle) and
+/// returns how many records changed.
+pub async fn promote_students(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_ids: &[Uuid],
+    section_id: Uuid,
+) -> DbResult<u64> {
+    use campus_domain::DomainError;
+    if student_ids.is_empty() || student_ids.len() > 200 {
+        return Err(DbError::Domain(DomainError::validation(
+            "select between 1 and 200 students",
+        )));
+    }
+    let section: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM sections WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(section_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if section.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("section")));
+    }
+    let mut changed = 0u64;
+    for id in student_ids {
+        let result = sqlx::query(
+            "UPDATE students
+             SET section_id = $3,
+                 batch_id = coalesce((SELECT batch_id FROM sections WHERE id = $3), batch_id),
+                 updated_at = now()
+             WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+        )
+        .bind(tenant)
+        .bind(id)
+        .bind(section_id)
+        .execute(&mut *conn)
+        .await?;
+        changed += result.rows_affected();
+    }
+    Ok(changed)
+}
+
+/// Transfers a student to another programme and/or section.
+pub async fn transfer_student(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+    program_id: Option<Uuid>,
+    section_id: Option<Uuid>,
+) -> DbResult<()> {
+    use campus_domain::DomainError;
+    if program_id.is_none() && section_id.is_none() {
+        return Err(DbError::Domain(DomainError::validation(
+            "choose a programme or a section",
+        )));
+    }
+    if let Some(program) = program_id {
+        let exists: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM programs WHERE institution_id = $1 AND id = $2")
+                .bind(tenant)
+                .bind(program)
+                .fetch_optional(&mut *conn)
+                .await?;
+        if exists.is_none() {
+            return Err(DbError::Domain(DomainError::not_found("programme")));
+        }
+    }
+    if let Some(section) = section_id {
+        let exists: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM sections WHERE institution_id = $1 AND id = $2")
+                .bind(tenant)
+                .bind(section)
+                .fetch_optional(&mut *conn)
+                .await?;
+        if exists.is_none() {
+            return Err(DbError::Domain(DomainError::not_found("section")));
+        }
+    }
+    let result = sqlx::query(
+        "UPDATE students
+         SET program_id = coalesce($3, program_id),
+             section_id = coalesce($4, section_id),
+             updated_at = now()
+         WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(program_id)
+    .bind(section_id)
+    .execute(&mut *conn)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    Ok(())
+}

@@ -711,3 +711,89 @@ pub async fn retention_purge(older_than_days: i32) -> Result<i64, ServerFnError>
     tx.commit().await.map_err(api_err)?;
     Ok(purged as i64)
 }
+
+#[server]
+pub async fn student_promote(
+    student_ids: Vec<String>,
+    section_id: String,
+) -> Result<i64, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Update)).await?;
+    let section = parse_id(&section_id)?;
+    let ids = student_ids
+        .iter()
+        .map(|value| parse_id(value))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut tx = tenant_tx(&context).await?;
+    let changed =
+        campus_db::students::promote_students(&mut tx, context.institution.id, &ids, section)
+            .await
+            .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "promote",
+        "student",
+        None,
+        None,
+        Some(&serde_json::json!({ "students": ids.len(), "changed": changed, "section_id": section_id })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(changed as i64)
+}
+
+#[server]
+pub async fn student_transfer(
+    student_id: String,
+    program_id: Option<String>,
+    section_id: Option<String>,
+) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Update)).await?;
+    let student = parse_id(&student_id)?;
+    let program = program_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(parse_id)
+        .transpose()?;
+    let section = section_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(parse_id)
+        .transpose()?;
+    let mut tx = tenant_tx(&context).await?;
+    campus_db::students::transfer_student(
+        &mut tx,
+        context.institution.id,
+        student,
+        program,
+        section,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "transfer",
+        "student",
+        Some(&student_id),
+        None,
+        Some(&serde_json::json!({ "program_id": program_id, "section_id": section_id })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(true)
+}

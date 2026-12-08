@@ -118,6 +118,43 @@ async fn core_repositories_work_against_postgres() {
     )
     .await
     .unwrap();
+    // Promotion moves the student into the target section and batch.
+    let all_sections = campus_db::academic::list_sections(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!all_sections.is_empty());
+    let target_section = all_sections[0].id;
+    let target_section_name = all_sections[0].name.clone();
+    let promoted =
+        campus_db::students::promote_students(&mut tx, tenant, &[new_id], target_section)
+            .await
+            .unwrap();
+    assert_eq!(promoted, 1);
+    let moved = campus_db::students::get_student(&mut tx, tenant, new_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        moved.section_name.as_deref(),
+        Some(target_section_name.as_str())
+    );
+    // Transfer changes the programme.
+    campus_db::students::transfer_student(&mut tx, tenant, new_id, Some(programs[0].id), None)
+        .await
+        .unwrap();
+    let transferred = campus_db::students::get_student(&mut tx, tenant, new_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        transferred.program_name.as_deref(),
+        Some(programs[0].name.as_str())
+    );
+    assert!(
+        campus_db::students::promote_students(&mut tx, tenant, &[], target_section)
+            .await
+            .is_err()
+    );
 
     // ---------------------------------------------------------------- fees
     let invoices = campus_db::fees::list_invoices(&mut tx, tenant, None, None, 20, 0)

@@ -1734,7 +1734,96 @@ fn StudentDetail(id: String) -> Element {
             if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
             {body}
             AttachmentsCard { student_id: id.clone() }
+            EnrolmentCard { student_id: id.clone() }
             PrivacyCard { student_id: id.clone() }
+        }
+    }
+}
+
+/// Promotion and transfer of a student between sections and programmes.
+#[component]
+fn EnrolmentCard(student_id: String) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut sections = use_signal(Vec::<api::LookupOption>::new);
+    let mut programs = use_signal(Vec::<api::LookupOption>::new);
+    let mut section = use_signal(String::new);
+    let mut program = use_signal(String::new);
+    let mut message = use_signal(|| None::<String>);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::master_sections().await {
+                if section().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    section.set(first.id.clone());
+                }
+                sections.set(list);
+            }
+            if let Ok(list) = api::master_programs().await {
+                programs.set(list);
+            }
+        });
+    });
+
+    let section_options = sections()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let program_options = std::iter::once((String::new(), t(locale, "Unchanged").to_string()))
+        .chain(programs().into_iter().map(|p| (p.id, p.label)))
+        .collect::<Vec<_>>();
+
+    let promote_id = student_id.clone();
+    let promote = move |_| {
+        let id = promote_id.clone();
+        let target = section();
+        spawn(async move {
+            match api::student_promote(vec![id], target).await {
+                Ok(changed) => message.set(Some(format!("{changed} student record(s) updated"))),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let transfer_id = student_id.clone();
+    let transfer = move |_| {
+        let id = transfer_id.clone();
+        let target_program = program();
+        let target_section = section();
+        spawn(async move {
+            match api::student_transfer(
+                id,
+                (!target_program.is_empty()).then_some(target_program),
+                (!target_section.is_empty()).then_some(target_section),
+            )
+            .await
+            {
+                Ok(_) => message.set(Some("Student transferred".into())),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Enrolment").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Section").to_string(),
+                    ui::SelectInput { value: section(), options: section_options, onchange: move |value| section.set(value) }
+                }
+                ui::Field { label: t(locale, "Programme").to_string(),
+                    ui::SelectInput { value: program(), options: program_options, onchange: move |value| program.set(value) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end;gap:8px",
+                ui::Button { onclick: promote, {t(locale, "Promote to section")} }
+                ui::Button { variant: ui::ButtonVariant::Primary, onclick: transfer, {t(locale, "Transfer")} }
+            }
         }
     }
 }
