@@ -1679,6 +1679,8 @@ fn default_mark(marks: &std::collections::BTreeMap<String, String>, student_id: 
 #[component]
 fn Attendance() -> Element {
     let mut sessions = use_signal(Vec::<AttendanceSessionItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<AttendanceSessionItem>);
     let mut roster = use_signal(Vec::<RosterItem>::new);
     let mut marks = use_signal(std::collections::BTreeMap::<String, String>::new);
@@ -1705,7 +1707,7 @@ fn Attendance() -> Element {
                     }
                     div { class: "table-wrap",
                         table { class: "table",
-                            thead { tr { th { "Student" } th { "Admission no" } th { "Mark" } } }
+                            thead { tr { th { {t(locale, "Student")} } th { {t(locale, "Admission no")} } th { {t(locale, "Mark")} } } }
                             tbody {
                                 for student in rows {
                                     tr { key: "{student.student_id}",
@@ -1737,7 +1739,7 @@ fn Attendance() -> Element {
                         }
                     }
                     div { class: "row", style: "justify-content:flex-end;margin-top:12px",
-                        if saved() { span { class: "badge badge-positive", "Saved" } }
+                        if saved() { span { class: "badge badge-positive", {t(locale, "Saved")} } }
                         ui::Button {
                             variant: ui::ButtonVariant::Primary,
                             onclick: move |_| {
@@ -1751,7 +1753,7 @@ fn Attendance() -> Element {
                                     }
                                 });
                             },
-                            "Save attendance"
+                            {t(locale, "Save attendance")}
                         }
                     }
                 }
@@ -1759,7 +1761,7 @@ fn Attendance() -> Element {
         }
         (Some(_), _) => rsx! { ui::Skeleton { height: 160 } },
         (None, _) => rsx! {
-            ui::EmptyState { title: "Select a session".to_string(), body: Some("Choose a class session to mark attendance.".to_string()) }
+            ui::EmptyState { title: t(locale, "Select a session").to_string(), body: Some(t(locale, "Choose a class session to mark attendance.").to_string()) }
         },
     };
 
@@ -1767,7 +1769,7 @@ fn Attendance() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Academics",
-                title: "Attendance",
+                title: t(locale, "Attendance").to_string(),
                 subtitle: Some("Faculty mark attendance per session; offline writes sync on the native apps.".into()),
             }
             if let Some(message) = error() {
@@ -1826,6 +1828,8 @@ fn Attendance() -> Element {
 #[component]
 fn Exams() -> Element {
     let mut events = use_signal(Vec::<ExamEventItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<ExamEventItem>);
     let mut roster = use_signal(Vec::<MarkRosterItem>::new);
     let mut entries = use_signal(std::collections::BTreeMap::<String, String>::new);
@@ -1847,7 +1851,7 @@ fn Exams() -> Element {
                 div { class: "xs muted", style: "margin-bottom:8px", "Max marks {event.max_marks} · {event.subject_name}" }
                 div { class: "table-wrap",
                     table { class: "table",
-                        thead { tr { th { "Student" } th { "Admission no" } th { "Marks" } th { "Max" } } }
+                        thead { tr { th { {t(locale, "Student")} } th { {t(locale, "Admission no")} } th { {t(locale, "Marks")} } th { {t(locale, "Max")} } } }
                         tbody {
                             for student in roster() {
                                 tr { key: "{student.student_id}",
@@ -1875,7 +1879,7 @@ fn Exams() -> Element {
                     }
                 }
                 div { class: "row", style: "justify-content:flex-end;margin-top:12px",
-                    if saved() { span { class: "badge badge-positive", "Saved" } }
+                    if saved() { span { class: "badge badge-positive", {t(locale, "Saved")} } }
                     ui::Button {
                         variant: ui::ButtonVariant::Primary,
                         onclick: {
@@ -1895,20 +1899,20 @@ fn Exams() -> Element {
                                 });
                             }
                         },
-                        "Save marks"
+                        {t(locale, "Save marks")}
                     }
                 }
             }
         }
     } else {
         rsx! {
-            ui::EmptyState { title: "Select an exam".to_string(), body: Some("Choose an exam event to enter marks.".to_string()) }
+            ui::EmptyState { title: t(locale, "Select an exam").to_string(), body: Some(t(locale, "Choose an exam event to enter marks.").to_string()) }
         }
     };
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Academics", title: "Exams", subtitle: Some("Exam events, marks entry and results.".into()) }
+            ui::PageHeader { eyebrow: "Academics", title: t(locale, "Exams").to_string(), subtitle: Some("Exam events, marks entry and results.".into()) }
             if let Some(message) = error() {
                 div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
             }
@@ -2328,6 +2332,8 @@ fn ModulePage(module: String) -> Element {
 #[component]
 fn Results() -> Element {
     let mut rows = use_signal(Vec::<ResultListItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut marksheet = use_signal(|| None::<(String, String)>);
     let mut terms = use_signal(Vec::<api::LookupOption>::new);
     let mut term = use_signal(String::new);
@@ -2375,7 +2381,7 @@ fn Results() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Academics",
-                title: "Results",
+                title: t(locale, "Results").to_string(),
                 subtitle: Some("Approved results can be published once any embargo has lifted.".into()),
                 actions: Some(rsx! {
                     ui::Button {
@@ -2390,14 +2396,14 @@ fn Results() -> Element {
                                 }
                             });
                         },
-                        "Publish approved"
+                        {t(locale, "Publish approved")}
                     }
                 }),
             }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "table-toolbar", style: "border:1px solid var(--rule);border-radius:var(--radius-lg);margin-bottom:12px",
-                span { class: "xs muted", "Term" }
+                span { class: "xs muted", {t(locale, "Term")} }
                 ui::SelectInput {
                     value: term(),
                     options: term_options,
@@ -2405,7 +2411,15 @@ fn Results() -> Element {
                 }
             }
             ui::Table {
-                headers: vec!["Student".into(), "Admission no".into(), "Term".into(), "SGPA".into(), "CGPA".into(), "Status".into(), "".into()],
+                headers: vec![
+                    t(locale, "Student").to_string(),
+                    t(locale, "Admission no").to_string(),
+                    t(locale, "Term").to_string(),
+                    t(locale, "SGPA").to_string(),
+                    t(locale, "CGPA").to_string(),
+                    t(locale, "Status").to_string(),
+                    String::new(),
+                ],
                 for row in rows() {
                     tr { key: "{row.id}",
                         td { style: "font-weight:600", "{row.student_name}" }
@@ -2430,7 +2444,7 @@ fn Results() -> Element {
                                         });
                                     }
                                 },
-                                "Marksheet"
+                                {t(locale, "Marksheet")}
                             }
                         }
                     }
@@ -2442,7 +2456,7 @@ fn Results() -> Element {
                     style: "margin-top:8px",
                     href: "data:application/pdf;base64,{data}",
                     download: "{file_name}",
-                    "Download marksheet"
+                    {t(locale, "Download marksheet")}
                 }
             }
         }
@@ -2625,6 +2639,8 @@ fn format_time(minutes: i16) -> String {
 #[component]
 fn Timetable() -> Element {
     let mut sections = use_signal(Vec::<api::LookupOption>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut subjects = use_signal(Vec::<api::LookupOption>::new);
     let mut faculty = use_signal(Vec::<api::LookupOption>::new);
     let mut entries = use_signal(Vec::<api::TimetableItem>::new);
@@ -2710,49 +2726,56 @@ fn Timetable() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Academics",
-                title: "Timetable",
+                title: t(locale, "Timetable").to_string(),
                 subtitle: Some("Weekly grid with automatic faculty, room and section clash detection.".into()),
             }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
-            ui::Card { title: "Add class",
+            ui::Card { title: t(locale, "Add class").to_string(),
                 form { onsubmit: submit,
                     div { class: "form-row",
-                        ui::Field { label: "Section", required: true,
+                        ui::Field { label: t(locale, "Section").to_string(), required: true,
                             ui::SelectInput {
                                 value: section_id(),
                                 options: section_options,
                                 onchange: move |value| { section_id.set(value); revision += 1; },
                             }
                         }
-                        ui::Field { label: "Subject", required: true,
+                        ui::Field { label: t(locale, "Subject").to_string(), required: true,
                             ui::SelectInput { value: subject_id(), options: subject_options, onchange: move |value| subject_id.set(value) }
                         }
-                        ui::Field { label: "Faculty", required: true,
+                        ui::Field { label: t(locale, "Faculty").to_string(), required: true,
                             ui::SelectInput { value: faculty_id(), options: faculty_options, onchange: move |value| faculty_id.set(value) }
                         }
-                        ui::Field { label: "Weekday",
+                        ui::Field { label: t(locale, "Weekday").to_string(),
                             ui::SelectInput {
                                 value: weekday().to_string(),
                                 options: (1..=5).map(|d| (d.to_string(), weekday_name(d).to_string())).collect(),
                                 onchange: move |value: String| weekday.set(value.parse().unwrap_or(1)),
                             }
                         }
-                        ui::Field { label: "Start",
+                        ui::Field { label: t(locale, "Start").to_string(),
                             input { class: "input", r#type: "time", value: "{start}", oninput: move |e: FormEvent| start.set(e.value()) }
                         }
-                        ui::Field { label: "End",
+                        ui::Field { label: t(locale, "End").to_string(),
                             input { class: "input", r#type: "time", value: "{end}", oninput: move |e: FormEvent| end.set(e.value()) }
                         }
                     }
                     div { class: "row", style: "margin-top:12px;justify-content:flex-end",
-                        ui::Button { variant: ui::ButtonVariant::Primary, "Add to timetable" }
+                        ui::Button { variant: ui::ButtonVariant::Primary, {t(locale, "Add to timetable")} }
                     }
                 }
             }
             div { style: "height:16px" }
             ui::Table {
-                headers: vec!["Day".into(), "Time".into(), "Subject".into(), "Faculty".into(), "Room".into(), "".into()],
+                headers: vec![
+                    t(locale, "Day").to_string(),
+                    t(locale, "Time").to_string(),
+                    t(locale, "Subject").to_string(),
+                    t(locale, "Faculty").to_string(),
+                    t(locale, "Room").to_string(),
+                    String::new(),
+                ],
                 for entry in entries() {
                     tr { key: "{entry.id}",
                         td { "{weekday_name(entry.weekday)}" }
@@ -2773,7 +2796,7 @@ fn Timetable() -> Element {
                                         });
                                     }
                                 },
-                                "Remove"
+                                {t(locale, "Remove")}
                             }
                         }
                     }

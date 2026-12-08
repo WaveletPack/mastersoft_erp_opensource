@@ -286,6 +286,122 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ar, "Students with dues") => Some("الطلاب عليهم مستحقات"),
         (Locale::Ar, "Receipt") => Some("إيصال"),
 
+        (Locale::Hi, "Mark") => Some("चिह्न"),
+        (Locale::Ta, "Mark") => Some("குறி"),
+        (Locale::Ar, "Mark") => Some("علامة"),
+
+        (Locale::Hi, "Marks") => Some("अंक"),
+        (Locale::Ta, "Marks") => Some("மதிப்பெண்கள்"),
+        (Locale::Ar, "Marks") => Some("الدرجات"),
+
+        (Locale::Hi, "Max") => Some("अधिकतम"),
+        (Locale::Ta, "Max") => Some("அதிகபட்சம்"),
+        (Locale::Ar, "Max") => Some("الحد الأقصى"),
+
+        (Locale::Hi, "Saved") => Some("सहेजा गया"),
+        (Locale::Ta, "Saved") => Some("சேமிக்கப்பட்டது"),
+        (Locale::Ar, "Saved") => Some("تم الحفظ"),
+
+        (Locale::Hi, "Save attendance") => Some("उपस्थिति सहेजें"),
+        (Locale::Ta, "Save attendance") => Some("வருகையைச் சேமி"),
+        (Locale::Ar, "Save attendance") => Some("حفظ الحضور"),
+
+        (Locale::Hi, "Select a session") => Some("सत्र चुनें"),
+        (Locale::Ta, "Select a session") => Some("அமர்வைத் தேர்ந்தெடு"),
+        (Locale::Ar, "Select a session") => Some("اختر جلسة"),
+
+        (Locale::Hi, "Choose a class session to mark attendance.") => {
+            Some("उपस्थिति दर्ज करने के लिए कक्षा सत्र चुनें।")
+        }
+        (Locale::Ta, "Choose a class session to mark attendance.") => {
+            Some("வருகையைப் பதிவு செய்ய ஒரு வகுப்பு அமர்வைத் தேர்ந்தெடுக்கவும்.")
+        }
+        (Locale::Ar, "Choose a class session to mark attendance.") => {
+            Some("اختر جلسة صفية لتسجيل الحضور.")
+        }
+
+        (Locale::Hi, "Save marks") => Some("अंक सहेजें"),
+        (Locale::Ta, "Save marks") => Some("மதிப்பெண்களைச் சேமி"),
+        (Locale::Ar, "Save marks") => Some("حفظ الدرجات"),
+
+        (Locale::Hi, "Select an exam") => Some("परीक्षा चुनें"),
+        (Locale::Ta, "Select an exam") => Some("தேர்வைத் தேர்ந்தெடு"),
+        (Locale::Ar, "Select an exam") => Some("اختر امتحانًا"),
+
+        (Locale::Hi, "Choose an exam event to enter marks.") => Some("अंक दर्ज करने के लिए परीक्षा चुनें।"),
+        (Locale::Ta, "Choose an exam event to enter marks.") => {
+            Some("மதிப்பெண்களை உள்ளிட ஒரு தேர்வைத் தேர்ந்தெடுக்கவும்.")
+        }
+        (Locale::Ar, "Choose an exam event to enter marks.") => Some("اختر امتحانًا لإدخال الدرجات."),
+
+        (Locale::Hi, "Publish approved") => Some("स्वीकृत प्रकाशित करें"),
+        (Locale::Ta, "Publish approved") => Some("அங்கீகரிக்கப்பட்டதை வெளியிடு"),
+        (Locale::Ar, "Publish approved") => Some("نشر المعتمد"),
+
+        (Locale::Hi, "Term") => Some("सेमेस्टर"),
+        (Locale::Ta, "Term") => Some("பருவம்"),
+        (Locale::Ar, "Term") => Some("الفصل الدراسي"),
+
+        (Locale::Hi, "SGPA") => Some("एसजीपीए"),
+        (Locale::Ta, "SGPA") => Some("எஸ்ஜிபிஏ"),
+        (Locale::Ar, "SGPA") => Some("المعدل الفصلي"),
+
+        (Locale::Hi, "CGPA") => Some("सीजीपीए"),
+        (Locale::Ta, "CGPA") => Some("சிஜிபிஏ"),
+        (Locale::Ar, "CGPA") => Some("المعدل التراكمي"),
+
+        (Locale::Hi, "Marksheet") => Some("अंकतालिका"),
+        (Locale::Ta, "Marksheet") => Some("மதிப்பெண் சீட்டு"),
+        (Locale::Ar, "Marksheet") => Some("كشف الدرجات"),
+
+        (Locale::Hi, "Download marksheet") => Some("अंकतालिका डाउनलोड करें"),
+        (Locale::Ta, "Download marksheet") => Some("மதிப்பெண் சீட்டைப் பதிவிறக்கு"),
+        (Locale::Ar, "Download marksheet") => Some("تنزيل كشف الدرجات"),
+
+        (Locale::Hi, "Add class") => Some("कक्षा जोड़ें"),
+        (Locale::Ta, "Add class") => Some("வகுப்பைச் சேர்"),
+        (Locale::Ar, "Add class") => Some("إضافة حصة"),
+
+        (Locale::Hi, "Subject") => Some("विषय"),
+        (Locale::Ta, "Subject") => Some("பாடம்"),
+        (Locale::Ar, "Subject") => Some("المادة"),
+
+        (Locale::Hi, "Faculty") => Some("शिक्षक"),
+        (Locale::Ta, "Faculty") => Some("ஆசிரியர்"),
+        (Locale::Ar, "Faculty") => Some("عضو هيئة التدريس"),
+
+        (Locale::Hi, "Weekday") => Some("कार्यदिवस"),
+        (Locale::Ta, "Weekday") => Some("வாரநாள்"),
+        (Locale::Ar, "Weekday") => Some("يوم الأسبوع"),
+
+        (Locale::Hi, "Start") => Some("प्रारंभ"),
+        (Locale::Ta, "Start") => Some("தொடக்கம்"),
+        (Locale::Ar, "Start") => Some("البداية"),
+
+        (Locale::Hi, "End") => Some("समाप्त"),
+        (Locale::Ta, "End") => Some("முடிவு"),
+        (Locale::Ar, "End") => Some("النهاية"),
+
+        (Locale::Hi, "Add to timetable") => Some("समय-सारणी में जोड़ें"),
+        (Locale::Ta, "Add to timetable") => Some("நேர அட்டவணையில் சேர்"),
+        (Locale::Ar, "Add to timetable") => Some("أضف إلى الجدول"),
+
+        (Locale::Hi, "Day") => Some("दिन"),
+        (Locale::Ta, "Day") => Some("நாள்"),
+        (Locale::Ar, "Day") => Some("اليوم"),
+
+        (Locale::Hi, "Time") => Some("समय"),
+        (Locale::Ta, "Time") => Some("நேரம்"),
+        (Locale::Ar, "Time") => Some("الوقت"),
+
+        (Locale::Hi, "Room") => Some("कक्ष"),
+        (Locale::Ta, "Room") => Some("அறை"),
+        (Locale::Ar, "Room") => Some("القاعة"),
+
+        (Locale::Hi, "Remove") => Some("हटाएँ"),
+        (Locale::Ta, "Remove") => Some("நீக்கு"),
+        (Locale::Ar, "Remove") => Some("إزالة"),
+
         _ => None,
     };
     translated.unwrap_or(key)
