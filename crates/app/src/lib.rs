@@ -915,6 +915,7 @@ fn Students() -> Element {
                     input {
                         class: "input",
                         placeholder: t(locale, "Search students…"),
+                        "aria-label": t(locale, "Search students…"),
                         value: "{query}",
                         oninput: move |event| query.set(event.value()),
                         onkeydown: move |event: KeyboardEvent| {
@@ -1782,7 +1783,8 @@ fn Attendance() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for session in sessions() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{session.id}",
                             class: if selected().map(|s| s.id == session.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -1923,7 +1925,8 @@ fn Exams() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for event in events() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{event.id}",
                             class: if selected().map(|s| s.id == event.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -2281,6 +2284,7 @@ fn ModulePage(module: String) -> Element {
                                 class: "input",
                                 style: "max-width:260px",
                                 placeholder: t(locale, "New value"),
+                                "aria-label": t(locale, "New value"),
                                 value: edits().get(&record.id).cloned().unwrap_or_default(),
                                 oninput: {
                                     let id = record.id.clone();
@@ -2602,7 +2606,8 @@ fn Roles() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for role in roles() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{role.id}",
                             class: if selected().map(|s| s.id == role.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -2922,6 +2927,7 @@ fn Users() -> Element {
                     input {
                         class: "input",
                         placeholder: t(locale, "Search name or email…"),
+                        "aria-label": t(locale, "Search name or email…"),
                         value: "{query}",
                         oninput: move |event| query.set(event.value()),
                         onkeydown: move |event: KeyboardEvent| {
@@ -3167,7 +3173,8 @@ fn Admissions() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for cycle in cycles() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{cycle.id}",
                             class: if selected().map(|c| c.id == cycle.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -3946,7 +3953,8 @@ fn Hostel() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for item in rooms() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{item.id}",
                             class: if room() == item.id { "master-item active" } else { "master-item" },
                             onclick: {
@@ -4164,7 +4172,8 @@ fn Transport() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for item in routes() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{item.id}",
                             class: if route() == item.id { "master-item active" } else { "master-item" },
                             onclick: {
@@ -4335,7 +4344,8 @@ fn Payroll() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for run in runs() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{run.id}",
                             class: if selected().map(|r| r.id == run.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -4512,7 +4522,7 @@ fn Helpdesk() -> Element {
                         }
                     }
                     div { class: "row", style: "margin-top:12px",
-                        input { class: "input", placeholder: t(locale, "Write a reply…"), value: "{reply}", oninput: move |event| reply.set(event.value()) }
+                        input { class: "input", placeholder: t(locale, "Write a reply…"), "aria-label": t(locale, "Write a reply…"), value: "{reply}", oninput: move |event| reply.set(event.value()) }
                         ui::Button {
                             variant: ui::ButtonVariant::Primary,
                             onclick: {
@@ -4544,7 +4554,8 @@ fn Helpdesk() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for ticket in tickets() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{ticket.id}",
                             class: if selected().map(|t| t.id == ticket.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -4642,7 +4653,8 @@ fn Placement() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for drive in drives() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{drive.id}",
                             class: if selected().map(|d| d.id == drive.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {
@@ -4769,7 +4781,8 @@ fn Accreditation() -> Element {
             div { class: "split",
                 div { class: "master-list",
                     for framework in frameworks() {
-                        div {
+                        button {
+                            r#type: "button",
                             key: "{framework.id}",
                             class: if selected().map(|f| f.id == framework.id).unwrap_or(false) { "master-item active" } else { "master-item" },
                             onclick: {

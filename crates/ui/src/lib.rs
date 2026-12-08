@@ -324,6 +324,13 @@ pub fn Modal(
                 role: "dialog",
                 "aria-modal": "true",
                 "aria-label": "{title}",
+                tabindex: "-1",
+                autofocus: true,
+                onkeydown: move |event: KeyboardEvent| {
+                    if event.key() == Key::Escape {
+                        onclose.call(());
+                    }
+                },
                 onclick: move |event| event.stop_propagation(),
                 div { class: "modal-header",
                     h2 { "{title}" }
