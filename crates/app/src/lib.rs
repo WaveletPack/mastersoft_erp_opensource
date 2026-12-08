@@ -3,6 +3,8 @@
 #![allow(non_snake_case)] // Dioxus components are PascalCase
 #![allow(unreachable_code)] // generated router code
 
+pub mod i18n;
+
 use api::{
     AdmissionCycleItem, ApplicantItem, AttendanceSessionItem, AuditItem, CollectPaymentInput,
     CreateUserInput, DashboardSummary, DuesSummaryView, ExamEventItem, InvoiceListItem,
@@ -14,6 +16,8 @@ use api::{ImportReport, SavedReport};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
+
+use i18n::{Locale, t};
 
 // ---------------------------------------------------------------------------
 // Session context
@@ -37,6 +41,7 @@ struct SessionCtx(Signal<SessionState>);
 struct Prefs {
     theme: Signal<bool>, // true = dark
     dense: Signal<bool>,
+    locale: Signal<Locale>,
 }
 
 impl Prefs {
@@ -66,8 +71,13 @@ pub fn App() -> Element {
     let session = use_signal(SessionState::default);
     let theme = use_signal(|| false);
     let dense = use_signal(|| false);
+    let locale = use_signal(|| Locale::En);
     use_context_provider(|| SessionCtx(session));
-    use_context_provider(|| Prefs { theme, dense });
+    use_context_provider(|| Prefs {
+        theme,
+        dense,
+        locale,
+    });
 
     use_effect(move || {
         spawn(async move {
@@ -96,6 +106,7 @@ pub fn App() -> Element {
         div {
             "data-theme": if theme() { "dark" } else { "light" },
             "data-density": if dense() { "compact" } else { "comfortable" },
+            dir: locale().direction(),
             {body}
         }
     }
@@ -473,6 +484,7 @@ fn Shell() -> Element {
         return rsx! { LoginScreen {} };
     };
     let groups = permitted_groups(&user);
+    let locale = (prefs.locale)();
     let palette_items: Vec<ui::PaletteItem> = groups
         .iter()
         .flat_map(|group| {
@@ -531,7 +543,7 @@ fn Shell() -> Element {
                             class: "rail-link",
                             active_class: "active",
                             span { style: "width:18px;text-align:center", "{item.glyph}" }
-                            span { "{item.label}" }
+                            span { "{t(locale, item.label)}" }
                         }
                     }
                 }
@@ -3002,6 +3014,16 @@ fn Settings() -> Element {
                                 onchange: move |value| {
                                     let mut dense = prefs.dense;
                                     dense.set(value == "compact");
+                                },
+                            }
+                        }
+                        ui::Field { label: "Language",
+                            ui::SelectInput {
+                                value: (prefs.locale)().code().to_string(),
+                                options: Locale::ALL.iter().map(|l| (l.code().to_string(), l.label().to_string())).collect(),
+                                onchange: move |value: String| {
+                                    let mut locale = prefs.locale;
+                                    locale.set(Locale::from_code(&value));
                                 },
                             }
                         }
