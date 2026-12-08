@@ -31,6 +31,7 @@ pub mod seed;
 pub mod students;
 pub mod tenant;
 pub mod timetable;
+pub mod transport;
 pub mod users;
 
 pub use error::{DbError, DbResult};

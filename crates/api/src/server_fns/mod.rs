@@ -12,6 +12,7 @@ pub mod reports;
 pub mod setup;
 pub mod teaching;
 pub mod timetable;
+pub mod transport;
 pub mod users;
 
 use dioxus::prelude::ServerFnError;

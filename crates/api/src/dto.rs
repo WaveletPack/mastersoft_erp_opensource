@@ -611,3 +611,36 @@ pub struct HostelVisitorInput {
     pub phone: Option<String>,
     pub purpose: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransportRouteItem {
+    pub id: String,
+    pub name: String,
+    pub code: String,
+    pub start_point: Option<String>,
+    pub end_point: Option<String>,
+    pub fee_minor: i64,
+    pub is_active: bool,
+    pub stops: i64,
+    pub allocated: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransportStopItem {
+    pub id: String,
+    pub name: String,
+    pub sequence: i16,
+    pub pickup_time: Option<String>,
+    pub drop_time: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransportAllocationItem {
+    pub id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub route_name: String,
+    pub stop_name: Option<String>,
+    pub status: String,
+    pub created_at: String,
+}

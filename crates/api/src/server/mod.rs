@@ -18,6 +18,7 @@ pub mod state;
 pub mod sync;
 pub mod timetable;
 pub mod totp;
+pub mod transport;
 pub mod users;
 
 pub use bootstrap::bootstrap;

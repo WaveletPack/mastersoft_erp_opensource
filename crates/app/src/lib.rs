@@ -14,7 +14,8 @@ use api::{
 };
 use api::{
     HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
-    ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow,
+    ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow, TransportAllocationItem,
+    TransportRouteItem, TransportStopItem,
 };
 use campus_domain::Money;
 use campus_ui as ui;
@@ -242,6 +243,8 @@ pub enum Route {
     Library {},
     #[route("/hostel")]
     Hostel {},
+    #[route("/transport")]
+    Transport {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -3713,6 +3716,167 @@ fn Hostel() -> Element {
                                             td { {visit.purpose.clone().unwrap_or_default()} }
                                             td { class: "xs muted", "{visit.in_at}" }
                                             td { class: "xs muted", {visit.out_at.clone().unwrap_or_else(|| "still in".into())} }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Transport
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Transport() -> Element {
+    let mut routes = use_signal(Vec::<TransportRouteItem>::new);
+    let mut route = use_signal(String::new);
+    let mut stops = use_signal(Vec::<TransportStopItem>::new);
+    let mut stop = use_signal(String::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut student = use_signal(String::new);
+    let mut allocations = use_signal(Vec::<TransportAllocationItem>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(rows) = api::transport_routes().await {
+                if route().is_empty()
+                    && let Some(first) = rows.first()
+                {
+                    route.set(first.id.clone());
+                }
+                routes.set(rows);
+            }
+            if let Ok(list) = api::transport_student_options().await {
+                if student().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    student.set(first.id.clone());
+                }
+                students.set(list);
+            }
+            if let Ok(rows) = api::transport_allocations(true).await {
+                allocations.set(rows);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        let route_id = route();
+        spawn(async move {
+            if route_id.is_empty() {
+                return;
+            }
+            if let Ok(rows) = api::transport_stops(route_id).await {
+                if stop().is_empty()
+                    && let Some(first) = rows.first()
+                {
+                    stop.set(first.id.clone());
+                }
+                stops.set(rows);
+            }
+        });
+    });
+
+    let student_options = students()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let stop_options = stops()
+        .into_iter()
+        .map(|s| (s.id, format!("{} · {}", s.sequence, s.name)))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Campus", title: "Transport", subtitle: Some("Routes, stops and student allocation.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "split",
+                div { class: "master-list",
+                    for item in routes() {
+                        div {
+                            key: "{item.id}",
+                            class: if route() == item.id { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let id = item.id.clone();
+                                move |_| { route.set(id.clone()); stop.set(String::new()); revision += 1; }
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small", style: "font-weight:600", "{item.name}" }
+                                div { class: "xs muted", "{item.code} · {item.allocated} students · {item.stops} stops" }
+                            }
+                            span { class: "badge", {Money::from_minor(item.fee_minor).format_inr()} }
+                        }
+                    }
+                }
+                div { class: "stack",
+                    ui::Card { title: "Allocate student",
+                        div { class: "form-row",
+                            ui::Field { label: "Student",
+                                ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
+                            }
+                            ui::Field { label: "Stop",
+                                ui::SelectInput { value: stop(), options: stop_options, onchange: move |value| stop.set(value) }
+                            }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button {
+                                variant: ui::ButtonVariant::Primary,
+                                onclick: move |_| {
+                                    let route_id = route();
+                                    let student_id = student();
+                                    let stop_id = stop();
+                                    spawn(async move {
+                                        match api::transport_allocate(student_id, route_id, (!stop_id.is_empty()).then_some(stop_id)).await {
+                                            Ok(_) => { message.set(Some("Student allocated".into())); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Allocate"
+                            }
+                        }
+                    }
+                    ui::Card { title: "Active allocations",
+                        div { class: "table-wrap",
+                            table { class: "table",
+                                thead { tr { th { "Student" } th { "Route" } th { "Stop" } th { "Status" } th { "" } } }
+                                tbody {
+                                    for allocation in allocations() {
+                                        tr { key: "{allocation.id}",
+                                            td {
+                                                div { style: "font-weight:600", "{allocation.student_name}" }
+                                                div { class: "xs muted", "{allocation.admission_number}" }
+                                            }
+                                            td { "{allocation.route_name}" }
+                                            td { {allocation.stop_name.clone().unwrap_or_default()} }
+                                            td { span { class: "badge", "{allocation.status}" } }
+                                            td { class: "right",
+                                                ui::Button { small: true,
+                                                    onclick: {
+                                                        let id = allocation.id.clone();
+                                                        move |_| {
+                                                            let id = id.clone();
+                                                            spawn(async move {
+                                                                let _ = api::transport_cancel(id).await;
+                                                                revision += 1;
+                                                            });
+                                                        }
+                                                    },
+                                                    "Cancel"
+                                                }
+                                            }
                                         }
                                     }
                                 }

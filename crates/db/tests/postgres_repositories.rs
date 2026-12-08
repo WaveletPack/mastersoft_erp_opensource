@@ -343,6 +343,37 @@ async fn core_repositories_work_against_postgres() {
         .unwrap();
     assert!(!visitors.is_empty());
 
+    // ------------------------------------------------------------- transport
+    let routes = campus_db::transport::list_routes(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!routes.is_empty());
+    let stops = campus_db::transport::list_stops(&mut tx, tenant, routes[0].id)
+        .await
+        .unwrap();
+    let years = campus_db::academic::list_academic_years(&mut tx, tenant)
+        .await
+        .unwrap();
+    let allocation = campus_db::transport::allocate(
+        &mut tx,
+        tenant,
+        students[students.len() - 1].id,
+        routes[0].id,
+        stops.first().map(|s| s.id),
+        years.first().map(|y| y.id),
+    )
+    .await
+    .unwrap();
+    let allocations = campus_db::transport::list_allocations(&mut tx, tenant, true, 20)
+        .await
+        .unwrap();
+    assert!(allocations.iter().any(|a| a.id == allocation));
+    assert!(
+        campus_db::transport::cancel_allocation(&mut tx, tenant, allocation)
+            .await
+            .unwrap()
+    );
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,
