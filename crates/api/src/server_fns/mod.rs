@@ -9,6 +9,7 @@ pub mod helpdesk;
 pub mod hostel;
 pub mod library;
 pub mod payroll;
+pub mod placement;
 pub mod platform;
 pub mod reports;
 pub mod setup;

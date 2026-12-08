@@ -464,6 +464,40 @@ async fn core_repositories_work_against_postgres() {
         .unwrap();
     assert!(!assignees.is_empty());
 
+    // ------------------------------------------------------------ placement
+    let drives = campus_db::placement::list_drives(&mut tx, tenant, 10)
+        .await
+        .unwrap();
+    assert!(!drives.is_empty());
+    let applications = campus_db::placement::list_applications(&mut tx, tenant, drives[0].id)
+        .await
+        .unwrap();
+    assert!(!applications.is_empty());
+    assert!(
+        campus_db::placement::update_application(
+            &mut tx,
+            tenant,
+            applications[0].id,
+            "shortlisted",
+            Some("Aptitude"),
+            None
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        campus_db::placement::update_application(
+            &mut tx,
+            tenant,
+            applications[0].id,
+            "not-a-status",
+            None,
+            None
+        )
+        .await
+        .is_err()
+    );
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,

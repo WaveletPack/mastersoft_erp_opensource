@@ -706,3 +706,25 @@ pub struct HelpdeskMessageItem {
     pub is_internal: bool,
     pub created_at: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacementDriveItem {
+    pub id: String,
+    pub title: String,
+    pub company_name: String,
+    pub drive_date: chrono::NaiveDate,
+    pub status: String,
+    pub applications: i64,
+    pub offers: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacementApplicationItem {
+    pub id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub status: String,
+    pub current_round: Option<String>,
+    pub offer_minor: Option<i64>,
+    pub applied_at: String,
+}

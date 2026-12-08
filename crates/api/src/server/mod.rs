@@ -13,6 +13,7 @@ pub mod library;
 pub mod notifications;
 pub mod payments;
 pub mod payroll;
+pub mod placement;
 pub mod reports;
 pub mod request;
 pub mod setup;

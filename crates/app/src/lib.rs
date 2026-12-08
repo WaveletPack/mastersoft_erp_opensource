@@ -14,6 +14,7 @@ use api::{
 };
 use api::{
     HelpdeskMessageItem, HelpdeskTicketDetail, HelpdeskTicketItem, PayrollRunItem, PayslipItem,
+    PlacementApplicationItem, PlacementDriveItem,
 };
 use api::{
     HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
@@ -252,6 +253,8 @@ pub enum Route {
     Payroll {},
     #[route("/helpdesk")]
     Helpdesk {},
+    #[route("/placement")]
+    Placement {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -4206,6 +4209,143 @@ fn Helpdesk() -> Element {
                     }
                 }
                 {panel}
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Placement
+// ---------------------------------------------------------------------------
+
+fn advance_application(
+    id: String,
+    status: &'static str,
+    round: Option<&'static str>,
+    offer: Option<i64>,
+    mut error: Signal<Option<String>>,
+    mut revision: Signal<u64>,
+) {
+    spawn(async move {
+        match api::placement_update_application(
+            id,
+            status.to_string(),
+            round.map(str::to_string),
+            offer,
+        )
+        .await
+        {
+            Ok(_) => revision += 1,
+            Err(err) => error.set(Some(err.to_string())),
+        }
+    });
+}
+
+#[component]
+fn Placement() -> Element {
+    let mut drives = use_signal(Vec::<PlacementDriveItem>::new);
+    let mut selected = use_signal(|| None::<PlacementDriveItem>);
+    let mut applications = use_signal(Vec::<PlacementApplicationItem>::new);
+    let mut offer_amount = use_signal(|| "8500000".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::placement_drives().await {
+                Ok(rows) => {
+                    if selected().is_none()
+                        && let Some(first) = rows.first()
+                    {
+                        selected.set(Some(first.clone()));
+                    }
+                    drives.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let Some(drive) = selected() else {
+                return;
+            };
+            match api::placement_applications(drive.id).await {
+                Ok(rows) => applications.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Learning", title: "Placement", subtitle: Some("Drives, application pipeline and offers.".into()) }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "split",
+                div { class: "master-list",
+                    for drive in drives() {
+                        div {
+                            key: "{drive.id}",
+                            class: if selected().map(|d| d.id == drive.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let drive = drive.clone();
+                                move |_| selected.set(Some(drive.clone()))
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small truncate", style: "font-weight:600", "{drive.title}" }
+                                div { class: "xs muted", "{drive.company_name} · {drive.drive_date}" }
+                            }
+                            span { class: "badge", "{drive.offers}/{drive.applications}" }
+                        }
+                    }
+                }
+                div { class: "stack",
+                    div { class: "card",
+                        div { class: "row",
+                            span { class: "small muted", "Offer amount (paise)" }
+                            div { style: "max-width:180px",
+                                input { class: "input", value: "{offer_amount}", oninput: move |event| offer_amount.set(event.value()) }
+                            }
+                        }
+                    }
+                    ui::Card { title: "Applications",
+                        div { class: "table-wrap",
+                            table { class: "table",
+                                thead { tr { th { "Student" } th { "Status" } th { "Round" } th { "Offer" } th { "" } } }
+                                tbody {
+                                    for application in applications() {
+                                        tr { key: "{application.id}",
+                                            td {
+                                                div { style: "font-weight:600", "{application.student_name}" }
+                                                div { class: "xs muted", "{application.admission_number}" }
+                                            }
+                                            td { span { class: if application.status == "offered" { "badge badge-positive" } else if application.status == "rejected" { "badge badge-danger" } else { "badge" }, "{application.status}" } }
+                                            td { {application.current_round.clone().unwrap_or_default()} }
+                                            td { class: "num", {application.offer_minor.map(|v| Money::from_minor(v).format_inr()).unwrap_or_default()} }
+                                            td { class: "right",
+                                                div { class: "row-tight", style: "justify-content:flex-end",
+                                                    if application.status == "applied" {
+                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "shortlisted", Some("Aptitude"), None, error, revision) }, "Shortlist" }
+                                                    } else if application.status == "shortlisted" {
+                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "interviewed", Some("Technical"), None, error, revision) }, "Interview" }
+                                                    } else if application.status == "interviewed" {
+                                                        ui::Button { small: true, variant: ui::ButtonVariant::Primary, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "offered", Some("Offer"), offer_amount().parse::<i64>().ok(), error, revision) }, "Offer" }
+                                                    }
+                                                    if application.status != "offered" && application.status != "rejected" {
+                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "rejected", None, None, error, revision) }, "Reject" }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

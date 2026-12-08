@@ -26,6 +26,7 @@ pub mod library;
 pub mod notifications;
 pub mod offline;
 pub mod operations;
+pub mod placement;
 pub mod pool;
 pub mod push;
 pub mod reports;
