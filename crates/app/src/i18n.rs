@@ -930,6 +930,126 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Compact") => Some("சுருக்கம்"),
         (Locale::Ar, "Compact") => Some("مضغوط"),
 
+        (Locale::Hi, "Student not found") => Some("छात्र नहीं मिला"),
+        (Locale::Ta, "Student not found") => Some("மாணவர் கிடைக்கவில்லை"),
+        (Locale::Ar, "Student not found") => Some("لم يتم العثور على الطالب"),
+
+        (Locale::Hi, "Batch") => Some("बैच"),
+        (Locale::Ta, "Batch") => Some("தொகுதி"),
+        (Locale::Ar, "Batch") => Some("الدفعة"),
+
+        (Locale::Hi, "Phone") => Some("फ़ोन"),
+        (Locale::Ta, "Phone") => Some("தொலைபேசி"),
+        (Locale::Ar, "Phone") => Some("الهاتف"),
+
+        (Locale::Hi, "Guardian") => Some("अभिभावक"),
+        (Locale::Ta, "Guardian") => Some("பாதுகாவலர்"),
+        (Locale::Ar, "Guardian") => Some("الولي"),
+
+        (Locale::Hi, "Admitted") => Some("प्रवेशित"),
+        (Locale::Ta, "Admitted") => Some("சேர்க்கப்பட்டது"),
+        (Locale::Ar, "Admitted") => Some("تم القبول"),
+
+        (Locale::Hi, "Suspend") => Some("निलंबित करें"),
+        (Locale::Ta, "Suspend") => Some("இடைநிறுத்து"),
+        (Locale::Ar, "Suspend") => Some("تعليق"),
+
+        (Locale::Hi, "Reactivate") => Some("पुनः सक्रिय करें"),
+        (Locale::Ta, "Reactivate") => Some("மீண்டும் இயக்கு"),
+        (Locale::Ar, "Reactivate") => Some("إعادة تفعيل"),
+
+        (Locale::Hi, "ID card") => Some("आईडी कार्ड"),
+        (Locale::Ta, "ID card") => Some("அடையாள அட்டை"),
+        (Locale::Ar, "ID card") => Some("بطاقة الهوية"),
+
+        (Locale::Hi, "Bonafide") => Some("बोनाफाइड"),
+        (Locale::Ta, "Bonafide") => Some("போனாஃபைடு"),
+        (Locale::Ar, "Bonafide") => Some("شهادة حسن السيرة"),
+
+        (Locale::Hi, "Download PDF") => Some("PDF डाउनलोड करें"),
+        (Locale::Ta, "Download PDF") => Some("PDF பதிவிறக்கு"),
+        (Locale::Ar, "Download PDF") => Some("تنزيل PDF"),
+
+        (Locale::Hi, "Student record") => Some("छात्र रिकॉर्ड"),
+        (Locale::Ta, "Student record") => Some("மாணவர் பதிவு"),
+        (Locale::Ar, "Student record") => Some("سجل الطالب"),
+
+        (Locale::Hi, "Student detail") => Some("छात्र विवरण"),
+        (Locale::Ta, "Student detail") => Some("மாணவர் விவரம்"),
+        (Locale::Ar, "Student detail") => Some("تفاصيل الطالب"),
+
+        (Locale::Hi, "Back to students") => Some("छात्रों पर वापस"),
+        (Locale::Ta, "Back to students") => Some("மாணவர்களுக்குத் திரும்பு"),
+        (Locale::Ar, "Back to students") => Some("العودة إلى الطلاب"),
+
+        (Locale::Hi, "Record") => Some("रिकॉर्ड"),
+        (Locale::Ta, "Record") => Some("பதிவு"),
+        (Locale::Ar, "Record") => Some("السجل"),
+
+        (Locale::Hi, "Detail") => Some("विवरण"),
+        (Locale::Ta, "Detail") => Some("விவரம்"),
+        (Locale::Ar, "Detail") => Some("التفاصيل"),
+
+        (Locale::Hi, "Manage records") => Some("रिकॉर्ड प्रबंधित करें"),
+        (Locale::Ta, "Manage records") => Some("பதிவுகளை நிர்வகி"),
+        (Locale::Ar, "Manage records") => Some("إدارة السجلات"),
+
+        (Locale::Hi, "New value") => Some("नया मान"),
+        (Locale::Ta, "New value") => Some("புதிய மதிப்பு"),
+        (Locale::Ar, "New value") => Some("قيمة جديدة"),
+
+        (Locale::Hi, "Delete") => Some("हटाएँ"),
+        (Locale::Ta, "Delete") => Some("நீக்கு"),
+        (Locale::Ar, "Delete") => Some("حذف"),
+
+        (Locale::Hi, "Full name") => Some("पूरा नाम"),
+        (Locale::Ta, "Full name") => Some("முழுப் பெயர்"),
+        (Locale::Ar, "Full name") => Some("الاسم الكامل"),
+
+        (Locale::Hi, "Admission number") => Some("प्रवेश संख्या"),
+        (Locale::Ta, "Admission number") => Some("சேர்க்கை எண்"),
+        (Locale::Ar, "Admission number") => Some("رقم القبول"),
+
+        (Locale::Hi, "Guardian name") => Some("अभिभावक का नाम"),
+        (Locale::Ta, "Guardian name") => Some("பாதுகாவலர் பெயர்"),
+        (Locale::Ar, "Guardian name") => Some("اسم الولي"),
+
+        (Locale::Hi, "Create student") => Some("छात्र बनाएँ"),
+        (Locale::Ta, "Create student") => Some("மாணவரை உருவாக்கு"),
+        (Locale::Ar, "Create student") => Some("إنشاء طالب"),
+
+        (Locale::Hi, "Import students from CSV") => Some("CSV से छात्र आयात करें"),
+        (Locale::Ta, "Import students from CSV") => Some("CSV இல் இருந்து மாணவர்களை இறக்கு"),
+        (Locale::Ar, "Import students from CSV") => Some("استيراد الطلاب من CSV"),
+
+        (Locale::Hi, "Close") => Some("बंद करें"),
+        (Locale::Ta, "Close") => Some("மூடு"),
+        (Locale::Ar, "Close") => Some("إغلاق"),
+
+        (Locale::Hi, "Import") => Some("आयात करें"),
+        (Locale::Ta, "Import") => Some("இறக்கு"),
+        (Locale::Ar, "Import") => Some("استيراد"),
+
+        (Locale::Hi, "Temporary password") => Some("अस्थायी पासवर्ड"),
+        (Locale::Ta, "Temporary password") => Some("தற்காலிக கடவுச்சொல்"),
+        (Locale::Ar, "Temporary password") => Some("كلمة مرور مؤقتة"),
+
+        (Locale::Hi, "Role") => Some("भूमिका"),
+        (Locale::Ta, "Role") => Some("பாத��திரம்"),
+        (Locale::Ar, "Role") => Some("الدور"),
+
+        (Locale::Hi, "Create user") => Some("उपयोगकर्ता बनाएँ"),
+        (Locale::Ta, "Create user") => Some("பயனரை உருவாக்கு"),
+        (Locale::Ar, "Create user") => Some("إنشاء مستخدم"),
+
+        (Locale::Hi, "Page not found") => Some("पृष्ठ नहीं मिला"),
+        (Locale::Ta, "Page not found") => Some("பக்கம் கிடைக்கவில்லை"),
+        (Locale::Ar, "Page not found") => Some("الصفحة غير موجودة"),
+
+        (Locale::Hi, "Go to dashboard") => Some("डैशबोर्ड पर जाएँ"),
+        (Locale::Ta, "Go to dashboard") => Some("டாஷ்போர்டுக்குச் செல்"),
+        (Locale::Ar, "Go to dashboard") => Some("الذهاب إلى لوحة التحكم"),
+
         _ => None,
     };
     translated.unwrap_or(key)

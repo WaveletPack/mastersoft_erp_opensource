@@ -1035,6 +1035,8 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
     let prefs = use_prefs();
     let locale = (prefs.locale)();
     let mut name = use_signal(String::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut admission = use_signal(String::new);
     let mut email = use_signal(String::new);
     let mut phone = use_signal(String::new);
@@ -1103,10 +1105,10 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
         ui::Modal { title: "New student", open: true, onclose: move |_| on_close.call(()),
             form { onsubmit: submit,
                 div { class: "form-row",
-                    ui::Field { label: "Full name", required: true,
+                    ui::Field { label: t(locale, "Full name").to_string(), required: true,
                         ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
                     }
-                    ui::Field { label: "Admission number", required: true,
+                    ui::Field { label: t(locale, "Admission number").to_string(), required: true,
                         ui::TextInput { value: "{admission}", oninput: move |v| admission.set(v) }
                     }
                     ui::Field { label: "Email",
@@ -1122,7 +1124,7 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                             onchange: move |v| program.set(v),
                         }
                     }
-                    ui::Field { label: "Guardian name",
+                    ui::Field { label: t(locale, "Guardian name").to_string(),
                         ui::TextInput { value: "{guardian}", oninput: move |v| guardian.set(v) }
                     }
                 }
@@ -1131,7 +1133,7 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                 }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), {t(locale, "Cancel")} }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create student" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), {t(locale, "Create student")} }
                 }
             }
         }
@@ -1140,6 +1142,8 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
 
 #[component]
 fn ImportStudentsModal(on_close: EventHandler<()>, on_imported: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut text = use_signal(|| {
         "full_name,admission_number,email,phone,category\nAarav Sharma,NIT2026-X001,aarav@example.test,9810000001,general\n".to_string()
     });
@@ -1166,7 +1170,7 @@ fn ImportStudentsModal(on_close: EventHandler<()>, on_imported: EventHandler<()>
     };
 
     rsx! {
-        ui::Modal { title: "Import students from CSV", open: true, onclose: move |_| on_close.call(()),
+        ui::Modal { title: t(locale, "Import students from CSV").to_string(), open: true, onclose: move |_| on_close.call(()),
             div { class: "small muted", style: "margin-bottom:8px",
                 "Header row required. Columns: full_name, admission_number, email, phone, category. Existing admission numbers are skipped."
             }
@@ -1191,8 +1195,8 @@ fn ImportStudentsModal(on_close: EventHandler<()>, on_imported: EventHandler<()>
                 div { class: "badge badge-danger", style: "margin-top:8px", "{message}" }
             }
             div { class: "row", style: "justify-content:flex-end;margin-top:16px",
-                ui::Button { onclick: move |_| on_close.call(()), "Close" }
-                ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), onclick: submit, "Import" }
+                ui::Button { onclick: move |_| on_close.call(()), {t(locale, "Close")} }
+                ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), onclick: submit, {t(locale, "Import")} }
             }
         }
     }
@@ -1205,6 +1209,8 @@ fn ImportStudentsModal(on_close: EventHandler<()>, on_imported: EventHandler<()>
 #[component]
 fn StudentDetail(id: String) -> Element {
     let mut detail = use_signal(|| None::<Option<StudentDetailDto>>);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut document_pdf = use_signal(|| None::<(String, String)>);
     let mut error = use_signal(|| None::<String>);
     let mut revision = use_signal(|| 0u64);
@@ -1224,7 +1230,7 @@ fn StudentDetail(id: String) -> Element {
     let body = match detail() {
         None => rsx! { ui::Skeleton { height: 200 } },
         Some(None) => {
-            rsx! { ui::EmptyState { title: "Student not found".to_string(), body: None } }
+            rsx! { ui::EmptyState { title: t(locale, "Student not found").to_string(), body: None } }
         }
         Some(Some(student)) => rsx! {
             div { class: "split",
@@ -1239,14 +1245,14 @@ fn StudentDetail(id: String) -> Element {
                     }
                     hr { class: "divider" }
                     dl { class: "kv",
-                        dt { "Program" } dd { "{student.program_name.clone().unwrap_or_default()}" }
-                        dt { "Section" } dd { "{student.section_name.clone().unwrap_or_default()}" }
-                        dt { "Batch" } dd { "{student.batch_name.clone().unwrap_or_default()}" }
-                        dt { "Category" } dd { "{student.category}" }
-                        dt { "Email" } dd { "{student.email.clone().unwrap_or_default()}" }
-                        dt { "Phone" } dd { "{student.phone.clone().unwrap_or_default()}" }
-                        dt { "Guardian" } dd { "{student.guardian_name} · {student.guardian_phone}" }
-                        dt { "Admitted" } dd { {student.admitted_on.map(|d| d.to_string()).unwrap_or_default()} }
+                        dt { {t(locale, "Program")} } dd { "{student.program_name.clone().unwrap_or_default()}" }
+                        dt { {t(locale, "Section")} } dd { "{student.section_name.clone().unwrap_or_default()}" }
+                        dt { {t(locale, "Batch")} } dd { "{student.batch_name.clone().unwrap_or_default()}" }
+                        dt { {t(locale, "Category")} } dd { "{student.category}" }
+                        dt { {t(locale, "Email")} } dd { "{student.email.clone().unwrap_or_default()}" }
+                        dt { {t(locale, "Phone")} } dd { "{student.phone.clone().unwrap_or_default()}" }
+                        dt { {t(locale, "Guardian")} } dd { "{student.guardian_name} · {student.guardian_phone}" }
+                        dt { {t(locale, "Admitted")} } dd { {student.admitted_on.map(|d| d.to_string()).unwrap_or_default()} }
                     }
                     hr { class: "divider" }
                     div { class: "row",
@@ -1261,7 +1267,7 @@ fn StudentDetail(id: String) -> Element {
                                     });
                                 }
                             },
-                            "Suspend"
+                            {t(locale, "Suspend")}
                         }
                         ui::Button { small: true,
                             onclick: {
@@ -1274,7 +1280,7 @@ fn StudentDetail(id: String) -> Element {
                                     });
                                 }
                             },
-                            "Reactivate"
+                            {t(locale, "Reactivate")}
                         }
                         ui::Button { small: true,
                             onclick: {
@@ -1289,7 +1295,7 @@ fn StudentDetail(id: String) -> Element {
                                     });
                                 }
                             },
-                            "ID card"
+                            {t(locale, "ID card")}
                         }
                         ui::Button { small: true,
                             onclick: {
@@ -1304,14 +1310,14 @@ fn StudentDetail(id: String) -> Element {
                                     });
                                 }
                             },
-                            "Bonafide"
+                            {t(locale, "Bonafide")}
                         }
                         if let Some((file_name, data)) = document_pdf() {
                             a {
                                 class: "btn btn-sm",
                                 href: "data:application/pdf;base64,{data}",
                                 download: "{file_name}",
-                                "Download PDF"
+                                {t(locale, "Download PDF")}
                             }
                         }
                     }
@@ -1325,10 +1331,10 @@ fn StudentDetail(id: String) -> Element {
     rsx! {
         div { class: "page",
             ui::PageHeader {
-                eyebrow: "Student record",
-                title: "Student detail",
+                eyebrow: t(locale, "Student record"),
+                title: t(locale, "Student detail").to_string(),
                 actions: Some(rsx! {
-                    Link { to: Route::Students {}, class: "btn", "Back to students" }
+                    Link { to: Route::Students {}, class: "btn", {t(locale, "Back to students")} }
                 }),
             }
             if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
@@ -2175,6 +2181,8 @@ fn OpsInput(
 #[component]
 fn ModulePage(module: String) -> Element {
     let mut overview = use_signal(|| None::<api::ModuleOverview>);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut error = use_signal(|| None::<String>);
     let mut form = use_signal(std::collections::BTreeMap::<String, String>::new);
     let mut edits = use_signal(std::collections::BTreeMap::<String, String>::new);
@@ -2237,7 +2245,7 @@ fn ModulePage(module: String) -> Element {
                         }
                     }
                     div { class: "row", style: "margin-top:12px;justify-content:flex-end",
-                        ui::Button { variant: ui::ButtonVariant::Primary, "Save" }
+                        ui::Button { variant: ui::ButtonVariant::Primary, {t(locale, "Save")} }
                     }
                 }
             }
@@ -2256,11 +2264,15 @@ fn ModulePage(module: String) -> Element {
                     subtitle: Some(format!("{} records", data.count)),
                 }
                 ui::VirtualTable {
-                    headers: vec!["Record".into(), "Detail".into(), "Status".into()],
+                    headers: vec![
+                        t(locale, "Record").to_string(),
+                        t(locale, "Detail").to_string(),
+                        t(locale, "Status").to_string(),
+                    ],
                     rows: data.records.into_iter().map(|r| vec![r.title, r.subtitle, r.status]).collect(),
                 }
                 div { class: "card", style: "margin-top:12px",
-                    div { class: "card-header", h3 { class: "card-title", "Manage records" } }
+                    div { class: "card-header", h3 { class: "card-title", {t(locale, "Manage records")} } }
                     for record in records {
                         div { key: "{record.id}", class: "row", style: "margin-bottom:8px",
                             div { style: "flex:1;min-width:0",
@@ -2270,7 +2282,7 @@ fn ModulePage(module: String) -> Element {
                             input {
                                 class: "input",
                                 style: "max-width:260px",
-                                placeholder: "New value",
+                                placeholder: t(locale, "New value"),
                                 value: edits().get(&record.id).cloned().unwrap_or_default(),
                                 oninput: {
                                     let id = record.id.clone();
@@ -2298,7 +2310,7 @@ fn ModulePage(module: String) -> Element {
                                         });
                                     }
                                 },
-                                "Save"
+                                {t(locale, "Save")}
                             }
                             ui::Button {
                                 small: true,
@@ -2316,7 +2328,7 @@ fn ModulePage(module: String) -> Element {
                                         });
                                     }
                                 },
-                                "Delete"
+                                {t(locale, "Delete")}
                             }
                         }
                     }
@@ -2934,6 +2946,8 @@ fn Users() -> Element {
 
 #[component]
 fn CreateUserModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut email = use_signal(String::new);
     let mut name = use_signal(String::new);
     let mut password = use_signal(String::new);
@@ -2990,17 +3004,17 @@ fn CreateUserModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                     ui::Field { label: "Display name", required: true,
                         ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
                     }
-                    ui::Field { label: "Temporary password", required: true, hint: Some("At least 10 characters; user must change it".into()),
+                    ui::Field { label: t(locale, "Temporary password").to_string(), required: true, hint: Some("At least 10 characters; user must change it".into()),
                         ui::TextInput { value: "{password}", kind: "password", oninput: move |v| password.set(v) }
                     }
-                    ui::Field { label: "Role",
+                    ui::Field { label: t(locale, "Role").to_string(),
                         ui::SelectInput { value: role(), options: role_options, onchange: move |v| role.set(v) }
                     }
                 }
                 if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-top:8px", "{message}" } }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create user" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), {t(locale, "Create user")} }
                 }
             }
         }
@@ -5557,12 +5571,14 @@ fn Settings() -> Element {
 
 #[component]
 fn NotFound(segments: Vec<String>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     rsx! {
         div { class: "page",
             ui::EmptyState {
-                title: "Page not found".to_string(),
+                title: t(locale, "Page not found").to_string(),
                 body: Some(format!("/{} does not exist.", segments.join("/"))),
-                action: Some(rsx! { Link { to: Route::Dashboard {}, class: "btn btn-primary", "Go to dashboard" } }),
+                action: Some(rsx! { Link { to: Route::Dashboard {}, class: "btn btn-primary", {t(locale, "Go to dashboard")} } }),
             }
         }
     }
