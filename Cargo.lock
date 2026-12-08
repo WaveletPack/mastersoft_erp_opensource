@@ -619,6 +619,7 @@ dependencies = [
  "chrono",
  "dioxus",
  "dioxus-router",
+ "dioxus-ssr",
  "serde",
  "serde_json",
 ]

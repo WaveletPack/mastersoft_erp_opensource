@@ -5636,3 +5636,62 @@ fn NotFound(segments: Vec<String>) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod ui_tests {
+    use super::*;
+
+    #[component]
+    fn Harness(children: Element, locale: Locale) -> Element {
+        let session = use_signal(SessionState::default);
+        let theme = use_signal(|| false);
+        let dense = use_signal(|| false);
+        let locale_signal = use_signal(|| locale);
+        use_context_provider(|| SessionCtx(session));
+        use_context_provider(|| Prefs {
+            theme,
+            dense,
+            locale: locale_signal,
+        });
+        rsx! { {children} }
+    }
+
+    fn render_login(locale: Locale) -> String {
+        dioxus_ssr::render_element(rsx! {
+            Harness { locale,
+                LoginScreen {}
+            }
+        })
+    }
+
+    #[test]
+    fn login_is_labelled_and_localized() {
+        let hindi = render_login(Locale::Hi);
+        assert!(hindi.contains("साइन इन"), "{hindi}");
+        assert!(hindi.contains("ईमेल"), "{hindi}");
+        assert!(hindi.contains("पासवर्ड"), "{hindi}");
+        assert!(hindi.contains("<label"), "inputs must be labelled: {hindi}");
+        assert!(hindi.contains("type=\"password\""), "{hindi}");
+
+        let arabic = render_login(Locale::Ar);
+        assert!(arabic.contains("كلمة المرور"), "{arabic}");
+
+        let english = render_login(Locale::En);
+        assert!(english.contains("Sign in"), "{english}");
+        assert!(english.contains("Email"), "{english}");
+    }
+
+    #[test]
+    fn attendance_and_marks_helpers() {
+        let mut marks = std::collections::BTreeMap::new();
+        assert_eq!(default_mark(&marks, "s1"), "present");
+        marks.insert("s1".to_string(), "late".to_string());
+        assert_eq!(default_mark(&marks, "s1"), "late");
+
+        assert_eq!(parse_time("09:30"), 570);
+        assert_eq!(parse_time("bad"), 0);
+        assert_eq!(format_time(570), "09:30");
+        assert_eq!(weekday_name(1), "Monday");
+        assert_eq!(weekday_name(7), "Sunday");
+    }
+}
