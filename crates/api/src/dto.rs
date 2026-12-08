@@ -1302,3 +1302,41 @@ pub struct InvoiceLineItem {
     pub tax_minor: i64,
     pub total_minor: i64,
 }
+
+/// One band of a grading scale.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GradeBandItem {
+    pub grade: String,
+    pub min_bp: i32,
+    pub max_bp: i32,
+}
+
+/// A grading scale.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GradingScaleItem {
+    pub id: String,
+    pub name: String,
+    pub bands: Vec<GradeBandItem>,
+    pub is_default: bool,
+}
+
+/// One weighted component of an exam scheme.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SchemeComponentItem {
+    pub name: String,
+    pub weight_bp: i32,
+}
+
+/// An exam scheme.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExamSchemeItem {
+    pub id: String,
+    pub name: String,
+    pub program_id: Option<String>,
+    pub program_name: Option<String>,
+    pub grading_scale_id: Option<String>,
+    pub components: Vec<SchemeComponentItem>,
+    pub pass_percent_bp: i32,
+    pub is_active: bool,
+    pub events: i64,
+}

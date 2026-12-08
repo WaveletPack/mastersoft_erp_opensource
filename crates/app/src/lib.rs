@@ -3166,6 +3166,7 @@ fn Exams() -> Element {
                 }
                 {grid}
             }
+            ExamConfigCard {}
         }
     }
 }
@@ -3552,6 +3553,263 @@ fn ModulePage(module: String) -> Element {
             }
             {create_card}
             {body}
+        }
+    }
+}
+
+/// Grading scales and exam schemes.
+#[component]
+fn ExamConfigCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut scales = use_signal(Vec::<api::GradingScaleItem>::new);
+    let mut schemes = use_signal(Vec::<api::ExamSchemeItem>::new);
+    let mut programs = use_signal(Vec::<api::LookupOption>::new);
+    let mut scale_name = use_signal(String::new);
+    let mut bands = use_signal(|| {
+        "O = 90-100\nA = 80-89\nB = 70-79\nC = 60-69\nD = 50-59\nF = 0-49".to_string()
+    });
+    let mut make_default = use_signal(|| true);
+    let mut scheme_name = use_signal(String::new);
+    let mut scheme_program = use_signal(String::new);
+    let mut scheme_scale = use_signal(String::new);
+    let mut pass_percent = use_signal(|| "40".to_string());
+    let mut scheme_components = use_signal(|| "Internal = 30\nExternal = 70".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::grading_scales().await {
+                Ok(list) => {
+                    if scheme_scale().is_empty()
+                        && let Some(default) = list.iter().find(|s| s.is_default)
+                    {
+                        scheme_scale.set(default.id.clone());
+                    }
+                    scales.set(list);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::exam_schemes().await {
+                schemes.set(list);
+            }
+            if let Ok(list) = api::master_programs().await {
+                programs.set(list);
+            }
+        });
+    });
+
+    let program_options = std::iter::once((String::new(), t(locale, "All programmes").to_string()))
+        .chain(programs().into_iter().map(|p| (p.id, p.label)))
+        .collect::<Vec<_>>();
+    let scale_options = scales()
+        .into_iter()
+        .map(|s| (s.id, s.name))
+        .collect::<Vec<_>>();
+
+    let create_scale = move |_| {
+        let mut parsed = Vec::new();
+        for line in bands().lines() {
+            let Some((grade, range)) = line.split_once('=') else {
+                continue;
+            };
+            let Some((min, max)) = range.trim().split_once('-') else {
+                continue;
+            };
+            let min: f64 = min.trim().parse().unwrap_or(-1.0);
+            let max: f64 = max.trim().parse().unwrap_or(-1.0);
+            if min < 0.0 || max < 0.0 {
+                continue;
+            }
+            parsed.push(api::GradeBandItem {
+                grade: grade.trim().to_string(),
+                min_bp: (min * 100.0).round() as i32,
+                max_bp: (max * 100.0).round() as i32,
+            });
+        }
+        let default = make_default();
+        spawn(async move {
+            match api::grading_scale_create(scale_name(), parsed, default).await {
+                Ok(_) => {
+                    message.set(Some("Grading scale created".into()));
+                    scale_name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let create_scheme = move |_| {
+        let mut components = Vec::new();
+        for line in scheme_components().lines() {
+            let Some((name, weight)) = line.split_once('=') else {
+                continue;
+            };
+            let weight: f64 = weight.trim().parse().unwrap_or(0.0);
+            if name.trim().is_empty() || weight <= 0.0 {
+                continue;
+            }
+            components.push(api::SchemeComponentItem {
+                name: name.trim().to_string(),
+                weight_bp: (weight * 100.0).round() as i32,
+            });
+        }
+        let pass: f64 = pass_percent().trim().parse().unwrap_or(40.0);
+        let program = scheme_program();
+        let scale = scheme_scale();
+        spawn(async move {
+            match api::exam_scheme_create(
+                scheme_name(),
+                (!program.is_empty()).then_some(program),
+                components,
+                (!scale.is_empty()).then_some(scale),
+                (pass * 100.0).round() as i32,
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Exam scheme created".into()));
+                    scheme_name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Grading scales").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Name").to_string(), required: true,
+                    ui::TextInput { value: "{scale_name}", oninput: move |v| scale_name.set(v) }
+                }
+                label { class: "row", style: "gap:6px;align-items:center",
+                    input { r#type: "checkbox", checked: make_default(), onchange: move |_| make_default.toggle() }
+                    span { class: "small", {t(locale, "Default")} }
+                }
+            }
+            ui::Field { label: t(locale, "Bands").to_string(), hint: Some("One per line: Grade = min-max percent".into()),
+                textarea { class: "textarea", rows: "4", value: "{bands}", oninput: move |e: FormEvent| bands.set(e.value()) }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: create_scale, {t(locale, "Create grading scale")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Name")} }
+                        th { {t(locale, "Bands")} }
+                        th { {t(locale, "Status")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for scale in scales() {
+                            tr { key: "{scale.id}",
+                                td { style: "font-weight:600", "{scale.name}" }
+                                td { class: "xs muted",
+                                    {scale.bands.iter().map(|b| format!("{} {:.0}-{:.0}%", b.grade, b.min_bp as f64 / 100.0, b.max_bp as f64 / 100.0)).collect::<Vec<_>>().join(" · ")}
+                                }
+                                td {
+                                    if scale.is_default { span { class: "badge badge-positive", {t(locale, "Default")} } }
+                                }
+                                td { class: "right",
+                                    ui::Button {
+                                        small: true,
+                                        disabled: scale.is_default,
+                                        onclick: {
+                                            let id = scale.id.clone();
+                                            move |_| {
+                                                let id = id.clone();
+                                                spawn(async move {
+                                                    match api::grading_scale_set_default(id).await {
+                                                        Ok(_) => revision += 1,
+                                                        Err(err) => error.set(Some(err.to_string())),
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        {t(locale, "Set default")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Exam schemes").to_string(),
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Name").to_string(), required: true,
+                    ui::TextInput { value: "{scheme_name}", oninput: move |v| scheme_name.set(v) }
+                }
+                ui::Field { label: t(locale, "Programme").to_string(),
+                    ui::SelectInput { value: scheme_program(), options: program_options, onchange: move |value| scheme_program.set(value) }
+                }
+                ui::Field { label: t(locale, "Grading scale").to_string(),
+                    ui::SelectInput { value: scheme_scale(), options: scale_options, onchange: move |value| scheme_scale.set(value) }
+                }
+                ui::Field { label: t(locale, "Pass percent").to_string(),
+                    ui::TextInput { value: "{pass_percent}", kind: "number", oninput: move |v| pass_percent.set(v) }
+                }
+            }
+            ui::Field { label: t(locale, "Components").to_string(), hint: Some("One per line: Name = weight percent".into()),
+                textarea { class: "textarea", rows: "2", value: "{scheme_components}", oninput: move |e: FormEvent| scheme_components.set(e.value()) }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: create_scheme, {t(locale, "Create scheme")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Name")} }
+                        th { {t(locale, "Programme")} }
+                        th { {t(locale, "Components")} }
+                        th { {t(locale, "Pass percent")} }
+                        th { {t(locale, "Events")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for scheme in schemes() {
+                            tr { key: "{scheme.id}",
+                                td { style: "font-weight:600", "{scheme.name}" }
+                                td { class: "small", {scheme.program_name.clone().unwrap_or_default()} }
+                                td { class: "xs muted",
+                                    {scheme.components.iter().map(|c| format!("{} {:.0}%", c.name, c.weight_bp as f64 / 100.0)).collect::<Vec<_>>().join(" · ")}
+                                }
+                                td { class: "num", {format!("{:.0}%", scheme.pass_percent_bp as f64 / 100.0)} }
+                                td { class: "num", "{scheme.events}" }
+                                td { class: "right",
+                                    ui::Button {
+                                        small: true,
+                                        onclick: {
+                                            let id = scheme.id.clone();
+                                            let active = scheme.is_active;
+                                            move |_| {
+                                                let id = id.clone();
+                                                spawn(async move {
+                                                    match api::exam_scheme_set_active(id, !active).await {
+                                                        Ok(_) => revision += 1,
+                                                        Err(err) => error.set(Some(err.to_string())),
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        if scheme.is_active { {t(locale, "Disable")} } else { {t(locale, "Enable")} }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

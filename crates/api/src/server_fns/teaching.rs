@@ -3,7 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    AttendanceSessionItem, ExamEventItem, ListResponse, MarkRosterItem, ResultListItem, RosterItem,
+    AttendanceSessionItem, ExamEventItem, ExamSchemeItem, GradeBandItem, GradingScaleItem,
+    ListResponse, MarkRosterItem, ResultListItem, RosterItem, SchemeComponentItem,
 };
 use crate::server_fns::api_err;
 
@@ -238,4 +239,163 @@ pub async fn results_publish(term_id: String) -> Result<i64, ServerFnError> {
             .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(i64::try_from(published).unwrap_or(i64::MAX))
+}
+
+// ---------------------------------------------------- exam configuration
+
+#[server]
+pub async fn grading_scales() -> Result<Vec<GradingScaleItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Exams, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::exams::list_grading_scales(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| GradingScaleItem {
+            id: row.id.to_string(),
+            name: row.name,
+            bands: serde_json::from_value(row.bands).unwrap_or_default(),
+            is_default: row.is_default,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn grading_scale_create(
+    name: String,
+    bands: Vec<GradeBandItem>,
+    make_default: bool,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Exams, Action::Create)).await?;
+    let parsed = bands
+        .into_iter()
+        .map(|band| campus_db::exams::GradeBand {
+            grade: band.grade,
+            min_bp: band.min_bp,
+            max_bp: band.max_bp,
+        })
+        .collect::<Vec<_>>();
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::exams::create_grading_scale(
+        &mut tx,
+        context.institution.id,
+        &name,
+        &parsed,
+        make_default,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn grading_scale_set_default(scale_id: String) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Exams, Action::Update)).await?;
+    let id = uuid::Uuid::parse_str(&scale_id)
+        .map_err(|_| ServerFnError::new("invalid grading scale"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let changed = campus_db::exams::set_default_grading_scale(&mut tx, context.institution.id, id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(changed)
+}
+
+#[server]
+pub async fn exam_schemes() -> Result<Vec<ExamSchemeItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Exams, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::exams::list_exam_schemes(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ExamSchemeItem {
+            id: row.id.to_string(),
+            name: row.name,
+            program_id: row.program_id.map(|id| id.to_string()),
+            program_name: row.program_name,
+            grading_scale_id: row.grading_scale_id.map(|id| id.to_string()),
+            components: serde_json::from_value(row.components).unwrap_or_default(),
+            pass_percent_bp: row.pass_percent_bp,
+            is_active: row.is_active,
+            events: row.events,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn exam_scheme_create(
+    name: String,
+    program_id: Option<String>,
+    components: Vec<SchemeComponentItem>,
+    grading_scale_id: Option<String>,
+    pass_percent_bp: i32,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Exams, Action::Create)).await?;
+    let program = program_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid programme"))?;
+    let scale = grading_scale_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid grading scale"))?;
+    let payload = components
+        .into_iter()
+        .map(|component| {
+            serde_json::json!({ "name": component.name, "weight_bp": component.weight_bp })
+        })
+        .collect::<Vec<_>>();
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::exams::create_exam_scheme(
+        &mut tx,
+        context.institution.id,
+        &name,
+        program,
+        None,
+        &payload,
+        scale,
+        pass_percent_bp,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn exam_scheme_set_active(
+    scheme_id: String,
+    active: bool,
+) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Exams, Action::Update)).await?;
+    let id = uuid::Uuid::parse_str(&scheme_id).map_err(|_| ServerFnError::new("invalid scheme"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let changed =
+        campus_db::exams::set_exam_scheme_active(&mut tx, context.institution.id, id, active)
+            .await
+            .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(changed)
 }

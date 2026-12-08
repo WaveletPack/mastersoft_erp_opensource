@@ -1637,6 +1637,94 @@ async fn core_repositories_work_against_postgres() {
         None
     );
 
+    // ------------------------------------------------------ exam configuration
+    let scale = campus_db::exams::create_grading_scale(
+        &mut tx,
+        tenant,
+        "Integration scale",
+        &[
+            campus_db::exams::GradeBand {
+                grade: "A".into(),
+                min_bp: 8_000,
+                max_bp: 10_000,
+            },
+            campus_db::exams::GradeBand {
+                grade: "F".into(),
+                min_bp: 0,
+                max_bp: 7_999,
+            },
+        ],
+        true,
+    )
+    .await
+    .unwrap();
+    let scales = campus_db::exams::list_grading_scales(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(scales.iter().any(|s| s.id == scale && s.is_default));
+    // Overlapping bands are rejected before touching the database.
+    assert!(
+        campus_db::exams::create_grading_scale(
+            &mut tx,
+            tenant,
+            "Overlapping",
+            &[
+                campus_db::exams::GradeBand {
+                    grade: "A".into(),
+                    min_bp: 5_000,
+                    max_bp: 9_000
+                },
+                campus_db::exams::GradeBand {
+                    grade: "B".into(),
+                    min_bp: 8_000,
+                    max_bp: 10_000
+                },
+            ],
+            false,
+        )
+        .await
+        .is_err()
+    );
+    let scheme = campus_db::exams::create_exam_scheme(
+        &mut tx,
+        tenant,
+        "Integration scheme",
+        None,
+        None,
+        &[
+            serde_json::json!({ "name": "Internal", "weight_bp": 3_000 }),
+            serde_json::json!({ "name": "External", "weight_bp": 7_000 }),
+        ],
+        Some(scale),
+        4_000,
+    )
+    .await
+    .unwrap();
+    let schemes = campus_db::exams::list_exam_schemes(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(schemes.iter().any(|s| s.id == scheme && s.is_active));
+    // Component weights must total 100%.
+    assert!(
+        campus_db::exams::create_exam_scheme(
+            &mut tx,
+            tenant,
+            "Bad weights",
+            None,
+            None,
+            &[serde_json::json!({ "name": "Internal", "weight_bp": 2_000 })],
+            None,
+            4_000,
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        campus_db::exams::set_exam_scheme_active(&mut tx, tenant, scheme, false)
+            .await
+            .unwrap()
+    );
+
     tx.rollback().await.unwrap();
 }
 

@@ -185,3 +185,243 @@ pub async fn publish_results(
     .await?;
     Ok(result.rows_affected())
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct GradingScaleRow {
+    pub id: Uuid,
+    pub name: String,
+    pub bands: serde_json::Value,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GradeBand {
+    pub grade: String,
+    pub min_bp: i32,
+    pub max_bp: i32,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ExamSchemeRow {
+    pub id: Uuid,
+    pub name: String,
+    pub program_id: Option<Uuid>,
+    pub program_name: Option<String>,
+    pub term_id: Option<Uuid>,
+    pub components: serde_json::Value,
+    pub grading_scale_id: Option<Uuid>,
+    pub pass_percent_bp: i32,
+    pub is_active: bool,
+    pub events: i64,
+}
+
+pub async fn list_grading_scales(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+) -> DbResult<Vec<GradingScaleRow>> {
+    Ok(sqlx::query_as::<_, GradingScaleRow>(
+        "SELECT id, name, bands, is_default
+         FROM grading_scales
+         WHERE institution_id = $1
+         ORDER BY is_default DESC, name",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_grading_scale(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    bands: &[GradeBand],
+    make_default: bool,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a grading scale needs a name",
+        )));
+    }
+    if bands.is_empty() || bands.len() > 30 {
+        return Err(DbError::Domain(DomainError::validation(
+            "a grading scale needs between 1 and 30 bands",
+        )));
+    }
+    let mut sorted = bands.to_vec();
+    sorted.sort_by_key(|band| band.min_bp);
+    let mut previous_max: Option<i32> = None;
+    for band in &sorted {
+        if band.grade.trim().is_empty() {
+            return Err(DbError::Domain(DomainError::validation(
+                "every band needs a grade",
+            )));
+        }
+        if band.min_bp < 0 || band.max_bp > 10_000 || band.min_bp > band.max_bp {
+            return Err(DbError::Domain(DomainError::validation(
+                "band percentages must be between 0 and 100%",
+            )));
+        }
+        if previous_max.is_some_and(|max| band.min_bp <= max) {
+            return Err(DbError::Domain(DomainError::validation(
+                "grade bands cannot overlap",
+            )));
+        }
+        previous_max = Some(band.max_bp);
+    }
+    let payload = serde_json::to_value(&sorted).map_err(|e| DbError::Integrity(e.to_string()))?;
+    if make_default {
+        sqlx::query(
+            "UPDATE grading_scales SET is_default = false
+             WHERE institution_id = $1 AND is_default",
+        )
+        .bind(tenant)
+        .execute(&mut *conn)
+        .await?;
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO grading_scales (institution_id, name, bands, is_default)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(name.trim())
+    .bind(&payload)
+    .bind(make_default)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "grading scale"))?;
+    Ok(id)
+}
+
+pub async fn set_default_grading_scale(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    scale_id: Uuid,
+) -> DbResult<bool> {
+    let exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM grading_scales WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(scale_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if exists.is_none() {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE grading_scales SET is_default = (id = $2), updated_at = now()
+         WHERE institution_id = $1",
+    )
+    .bind(tenant)
+    .bind(scale_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(true)
+}
+
+pub async fn list_exam_schemes(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+) -> DbResult<Vec<ExamSchemeRow>> {
+    Ok(sqlx::query_as::<_, ExamSchemeRow>(
+        "SELECT s.id, s.name, s.program_id, p.name AS program_name, s.term_id,
+                s.components, s.grading_scale_id, s.pass_percent_bp, s.is_active,
+                (SELECT count(*) FROM exam_events e WHERE e.scheme_id = s.id)::bigint AS events
+         FROM exam_schemes s
+         LEFT JOIN programs p ON p.id = s.program_id
+         WHERE s.institution_id = $1
+         ORDER BY s.is_active DESC, s.name",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_exam_scheme(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    program_id: Option<Uuid>,
+    term_id: Option<Uuid>,
+    components: &[serde_json::Value],
+    grading_scale_id: Option<Uuid>,
+    pass_percent_bp: i32,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "an exam scheme needs a name",
+        )));
+    }
+    if !(0..=10_000).contains(&pass_percent_bp) {
+        return Err(DbError::Domain(DomainError::validation(
+            "the pass percentage must be between 0 and 100%",
+        )));
+    }
+    let mut weight = 0i32;
+    for component in components {
+        let name = component.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let weight_bp = component
+            .get("weight_bp")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
+        if name.trim().is_empty() || weight_bp <= 0 || weight_bp > 10_000 {
+            return Err(DbError::Domain(DomainError::validation(
+                "every component needs a name and a weight between 0 and 100%",
+            )));
+        }
+        weight += weight_bp as i32;
+    }
+    if !components.is_empty() && weight != 10_000 {
+        return Err(DbError::Domain(DomainError::validation(
+            "component weights must add up to 100%",
+        )));
+    }
+    if let Some(scale) = grading_scale_id {
+        let exists: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM grading_scales WHERE institution_id = $1 AND id = $2")
+                .bind(tenant)
+                .bind(scale)
+                .fetch_optional(&mut *conn)
+                .await?;
+        if exists.is_none() {
+            return Err(DbError::Domain(DomainError::not_found("grading scale")));
+        }
+    }
+    let payload =
+        serde_json::to_value(components).map_err(|e| DbError::Integrity(e.to_string()))?;
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO exam_schemes
+           (institution_id, program_id, term_id, name, components, grading_scale_id, pass_percent_bp)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(program_id)
+    .bind(term_id)
+    .bind(name.trim())
+    .bind(&payload)
+    .bind(grading_scale_id)
+    .bind(pass_percent_bp)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn set_exam_scheme_active(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    scheme_id: Uuid,
+    active: bool,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE exam_schemes SET is_active = $3, updated_at = now()
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(scheme_id)
+    .bind(active)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}

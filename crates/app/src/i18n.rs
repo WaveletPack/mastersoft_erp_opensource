@@ -1836,6 +1836,58 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "All programmes") => Some("அனைத்து திட்டங்கள்"),
         (Locale::Ar, "All programmes") => Some("كل البرامج"),
 
+        (Locale::Hi, "Grading scales") => Some("श्रेणी पैमाने"),
+        (Locale::Ta, "Grading scales") => Some("தர அளவுகள்"),
+        (Locale::Ar, "Grading scales") => Some("مقاييس الدرجات"),
+
+        (Locale::Hi, "Bands") => Some("श्रेणी बैंड"),
+        (Locale::Ta, "Bands") => Some("பட்டைகள்"),
+        (Locale::Ar, "Bands") => Some("النطاقات"),
+
+        (Locale::Hi, "One per line: Grade = min-max percent") => {
+            Some("प्रति पंक्ति एक: श्रेणी = न्यूनतम-अधिकतम प्रतिशत")
+        }
+        (Locale::Ta, "One per line: Grade = min-max percent") => {
+            Some("ஒரு வரிக்கு ஒன்று: தரம் = குறைந்தபட்ச-அதிகபட்ச சதவீதம்")
+        }
+        (Locale::Ar, "One per line: Grade = min-max percent") => {
+            Some("واحد في كل سطر: الدرجة = الحد الأدنى-الأقصى نسبة مئوية")
+        }
+
+        (Locale::Hi, "Create grading scale") => Some("श्रेणी पैमाना बनाएँ"),
+        (Locale::Ta, "Create grading scale") => Some("தர அளவை உருவாக்கு"),
+        (Locale::Ar, "Create grading scale") => Some("إنشاء مقياس درجات"),
+
+        (Locale::Hi, "Default") => Some("डिफ़ॉल्ट"),
+        (Locale::Ta, "Default") => Some("இயல்புநிலை"),
+        (Locale::Ar, "Default") => Some("افتراضي"),
+
+        (Locale::Hi, "Set default") => Some("डिफ़ॉल्ट बनाएँ"),
+        (Locale::Ta, "Set default") => Some("இயல்புநிலையாக்கு"),
+        (Locale::Ar, "Set default") => Some("تعيين كافتراضي"),
+
+        (Locale::Hi, "Exam schemes") => Some("परीक्षा योजनाएँ"),
+        (Locale::Ta, "Exam schemes") => Some("தேர்வு திட்டங்கள்"),
+        (Locale::Ar, "Exam schemes") => Some("خطط الاختبارات"),
+
+        (Locale::Hi, "Pass percent") => Some("उत्तीर्ण प्रतिशत"),
+        (Locale::Ta, "Pass percent") => Some("தேர்ச்சி சதவீதம்"),
+        (Locale::Ar, "Pass percent") => Some("نسبة النجاح"),
+
+        (Locale::Hi, "Create scheme") => Some("योजना बनाएँ"),
+        (Locale::Ta, "Create scheme") => Some("திட்டத்தை உருவாக்கு"),
+        (Locale::Ar, "Create scheme") => Some("إنشاء خطة"),
+
+        (Locale::Hi, "One per line: Name = weight percent") => {
+            Some("प्रति पंक्ति एक: नाम = भार प्रतिशत")
+        }
+        (Locale::Ta, "One per line: Name = weight percent") => {
+            Some("ஒரு வரிக்கு ஒன்று: பெயர் = எடை சதவீதம்")
+        }
+        (Locale::Ar, "One per line: Name = weight percent") => {
+            Some("واحد في كل سطر: الاسم = ن��بة الوزن")
+        }
+
         _ => None,
     };
     translated.unwrap_or(key)
