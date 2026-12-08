@@ -5296,6 +5296,155 @@ fn Transport() -> Element {
                     }
                 }
             }
+            FleetCard {}
+        }
+    }
+}
+
+/// Transport vehicles and drivers.
+#[component]
+fn FleetCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut vehicles = use_signal(Vec::<api::TransportVehicleItem>::new);
+    let mut drivers = use_signal(Vec::<api::TransportDriverItem>::new);
+    let mut registration = use_signal(String::new);
+    let mut capacity = use_signal(|| "40".to_string());
+    let mut model = use_signal(String::new);
+    let mut driver_name = use_signal(String::new);
+    let mut driver_phone = use_signal(String::new);
+    let mut license_no = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::transport_vehicles().await {
+                Ok(rows) => vehicles.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            match api::transport_drivers().await {
+                Ok(rows) => drivers.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let add_vehicle = move |_| {
+        let seats = capacity().trim().parse().unwrap_or(0);
+        let vehicle_model = model();
+        spawn(async move {
+            match api::transport_vehicle_create(
+                registration(),
+                seats,
+                (!vehicle_model.is_empty()).then_some(vehicle_model),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Vehicle added".into()));
+                    registration.set(String::new());
+                    model.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let add_driver = move |_| {
+        let phone = driver_phone();
+        spawn(async move {
+            match api::transport_driver_create(
+                driver_name(),
+                (!phone.is_empty()).then_some(phone),
+                license_no(),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Driver added".into()));
+                    driver_name.set(String::new());
+                    driver_phone.set(String::new());
+                    license_no.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Fleet").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Registration").to_string(),
+                    ui::TextInput { value: "{registration}", oninput: move |v| registration.set(v) }
+                }
+                ui::Field { label: t(locale, "Capacity").to_string(),
+                    ui::TextInput { value: "{capacity}", kind: "number", oninput: move |v| capacity.set(v) }
+                }
+                ui::Field { label: t(locale, "Model").to_string(),
+                    ui::TextInput { value: "{model}", oninput: move |v| model.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: add_vehicle, {t(locale, "Add vehicle")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Registration")} }
+                        th { {t(locale, "Model")} }
+                        th { {t(locale, "Capacity")} }
+                    } }
+                    tbody {
+                        for vehicle in vehicles() {
+                            tr { key: "{vehicle.id}",
+                                td { class: "mono small", "{vehicle.registration_no}" }
+                                td { {vehicle.model.clone().unwrap_or_default()} }
+                                td { class: "num", "{vehicle.capacity}" }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "form-row", style: "margin-top:16px",
+                ui::Field { label: t(locale, "Driver name").to_string(),
+                    ui::TextInput { value: "{driver_name}", oninput: move |v| driver_name.set(v) }
+                }
+                ui::Field { label: t(locale, "Phone").to_string(),
+                    ui::TextInput { value: "{driver_phone}", oninput: move |v| driver_phone.set(v) }
+                }
+                ui::Field { label: t(locale, "Licence number").to_string(),
+                    ui::TextInput { value: "{license_no}", oninput: move |v| license_no.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: add_driver, {t(locale, "Add driver")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Driver name")} }
+                        th { {t(locale, "Phone")} }
+                        th { {t(locale, "Licence number")} }
+                    } }
+                    tbody {
+                        for driver in drivers() {
+                            tr { key: "{driver.id}",
+                                td { "{driver.name}" }
+                                td { {driver.phone.clone().unwrap_or_default()} }
+                                td { class: "mono small", "{driver.license_no}" }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

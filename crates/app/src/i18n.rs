@@ -1350,6 +1350,38 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Create plan") => Some("திட்டத்தை உருவாக்கு"),
         (Locale::Ar, "Create plan") => Some("إنشاء خطة"),
 
+        (Locale::Hi, "Fleet") => Some("वाहन बेड़ा"),
+        (Locale::Ta, "Fleet") => Some("வாகனத் தொகுப்பு"),
+        (Locale::Ar, "Fleet") => Some("الأسطول"),
+
+        (Locale::Hi, "Registration") => Some("पंजीकरण"),
+        (Locale::Ta, "Registration") => Some("பதிவு"),
+        (Locale::Ar, "Registration") => Some("التسجيل"),
+
+        (Locale::Hi, "Capacity") => Some("क्षमता"),
+        (Locale::Ta, "Capacity") => Some("கொள்ளளவு"),
+        (Locale::Ar, "Capacity") => Some("السعة"),
+
+        (Locale::Hi, "Model") => Some("मॉडल"),
+        (Locale::Ta, "Model") => Some("மாடல்"),
+        (Locale::Ar, "Model") => Some("الطراز"),
+
+        (Locale::Hi, "Add vehicle") => Some("वाहन जोड़ें"),
+        (Locale::Ta, "Add vehicle") => Some("வாகனத்தைச் சேர்"),
+        (Locale::Ar, "Add vehicle") => Some("إضافة مركبة"),
+
+        (Locale::Hi, "Driver name") => Some("चालक का नाम"),
+        (Locale::Ta, "Driver name") => Some("ஓட்டுநர் பெயர்"),
+        (Locale::Ar, "Driver name") => Some("اسم السائق"),
+
+        (Locale::Hi, "Licence number") => Some("लाइसेंस संख्या"),
+        (Locale::Ta, "Licence number") => Some("உரிம எண்"),
+        (Locale::Ar, "Licence number") => Some("رقم الرخصة"),
+
+        (Locale::Hi, "Add driver") => Some("चालक जोड़ें"),
+        (Locale::Ta, "Add driver") => Some("ஓட்டுநரைச் சேர்"),
+        (Locale::Ar, "Add driver") => Some("إضافة سائق"),
+
         _ => None,
     };
     translated.unwrap_or(key)

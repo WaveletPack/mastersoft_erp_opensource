@@ -1023,6 +1023,53 @@ async fn core_repositories_work_against_postgres() {
         .unwrap()
     );
 
+    // ------------------------------------------------------------ fleet
+    let vehicle = campus_db::transport::create_vehicle(
+        &mut tx,
+        tenant,
+        "KA-01-IT-9999",
+        42,
+        Some("Test bus"),
+    )
+    .await
+    .unwrap();
+    let vehicles = campus_db::transport::list_vehicles(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(vehicles.iter().any(|v| v.id == vehicle && v.capacity == 42));
+    // The registration number is unique per institution. The failed insert
+    // aborts the transaction, so it runs inside a savepoint.
+    sqlx::query("SAVEPOINT fleet_duplicate")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(
+        campus_db::transport::create_vehicle(&mut tx, tenant, "KA-01-IT-9999", 10, None)
+            .await
+            .is_err()
+    );
+    sqlx::query("ROLLBACK TO SAVEPOINT fleet_duplicate")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let driver = campus_db::transport::create_driver(
+        &mut tx,
+        tenant,
+        "Integration Driver",
+        Some("9999988888"),
+        "DL-IT-0001",
+    )
+    .await
+    .unwrap();
+    let drivers = campus_db::transport::list_drivers(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(
+        drivers
+            .iter()
+            .any(|d| d.id == driver && d.license_no == "DL-IT-0001")
+    );
+
     tx.rollback().await.unwrap();
 }
 

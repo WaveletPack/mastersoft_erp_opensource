@@ -206,3 +206,107 @@ pub async fn stop_options(
     .await
     .map_err(DbError::from)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct VehicleRow {
+    pub id: Uuid,
+    pub registration_no: String,
+    pub capacity: i32,
+    pub model: Option<String>,
+    pub insurance_expiry: Option<chrono::NaiveDate>,
+    pub fitness_expiry: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct DriverRow {
+    pub id: Uuid,
+    pub name: String,
+    pub phone: Option<String>,
+    pub license_no: String,
+    pub license_expiry: Option<chrono::NaiveDate>,
+}
+
+pub async fn list_vehicles(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<VehicleRow>> {
+    Ok(sqlx::query_as::<_, VehicleRow>(
+        "SELECT id, registration_no, capacity, model, insurance_expiry, fitness_expiry
+         FROM transport_vehicles
+         WHERE institution_id = $1
+         ORDER BY registration_no",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_vehicle(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    registration_no: &str,
+    capacity: i32,
+    model: Option<&str>,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if registration_no.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a vehicle needs a registration number",
+        )));
+    }
+    if capacity <= 0 || capacity > 200 {
+        return Err(DbError::Domain(DomainError::validation(
+            "capacity must be between 1 and 200",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO transport_vehicles (institution_id, registration_no, capacity, model)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(registration_no.trim().to_uppercase())
+    .bind(capacity)
+    .bind(model.map(str::trim).filter(|v| !v.is_empty()))
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "vehicle"))?;
+    Ok(id)
+}
+
+pub async fn list_drivers(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<DriverRow>> {
+    Ok(sqlx::query_as::<_, DriverRow>(
+        "SELECT id, name, phone, license_no, license_expiry
+         FROM transport_drivers
+         WHERE institution_id = $1
+         ORDER BY name",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_driver(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    phone: Option<&str>,
+    license_no: &str,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() || license_no.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a driver needs a name and a licence number",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO transport_drivers (institution_id, name, phone, license_no)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(name.trim())
+    .bind(phone.map(str::trim).filter(|v| !v.is_empty()))
+    .bind(license_no.trim().to_uppercase())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "driver"))?;
+    Ok(id)
+}

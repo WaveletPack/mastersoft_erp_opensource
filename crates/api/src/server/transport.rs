@@ -5,7 +5,10 @@ use uuid::Uuid;
 use campus_db::transport as repo;
 use campus_domain::rbac::{Action, Module, Permission};
 
-use crate::dto::{LookupOption, TransportAllocationItem, TransportRouteItem, TransportStopItem};
+use crate::dto::{
+    LookupOption, TransportAllocationItem, TransportDriverItem, TransportRouteItem,
+    TransportStopItem, TransportVehicleItem,
+};
 use crate::error::{ApiError, ApiResult};
 use crate::server::request;
 
@@ -137,4 +140,101 @@ pub async fn student_options() -> ApiResult<Vec<LookupOption>> {
             label: s.label,
         })
         .collect())
+}
+
+pub async fn vehicles() -> ApiResult<Vec<TransportVehicleItem>> {
+    let mut scope = request::scope(Permission::view(Module::Transport)).await?;
+    let rows = repo::list_vehicles(&mut scope.tx, scope.ctx.institution.id).await?;
+    scope.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| TransportVehicleItem {
+            id: row.id.to_string(),
+            registration_no: row.registration_no,
+            capacity: row.capacity,
+            model: row.model,
+            insurance_expiry: row.insurance_expiry.map(|d| d.to_string()),
+            fitness_expiry: row.fitness_expiry.map(|d| d.to_string()),
+        })
+        .collect())
+}
+
+pub async fn create_vehicle(
+    registration_no: String,
+    capacity: i32,
+    model: Option<String>,
+) -> ApiResult<String> {
+    let mut scope = request::scope(Permission::new(Module::Transport, Action::Create)).await?;
+    let id = repo::create_vehicle(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        &registration_no,
+        capacity,
+        model.as_deref(),
+    )
+    .await?;
+    campus_db::auth::write_audit(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        Some(scope.ctx.user.id),
+        scope.ctx.impersonated_by,
+        "create",
+        "transport_vehicle",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "registration_no": registration_no, "capacity": capacity })),
+        None,
+        None,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(id.to_string())
+}
+
+pub async fn drivers() -> ApiResult<Vec<TransportDriverItem>> {
+    let mut scope = request::scope(Permission::view(Module::Transport)).await?;
+    let rows = repo::list_drivers(&mut scope.tx, scope.ctx.institution.id).await?;
+    scope.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| TransportDriverItem {
+            id: row.id.to_string(),
+            name: row.name,
+            phone: row.phone,
+            license_no: row.license_no,
+            license_expiry: row.license_expiry.map(|d| d.to_string()),
+        })
+        .collect())
+}
+
+pub async fn create_driver(
+    name: String,
+    phone: Option<String>,
+    license_no: String,
+) -> ApiResult<String> {
+    let mut scope = request::scope(Permission::new(Module::Transport, Action::Create)).await?;
+    let id = repo::create_driver(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        &name,
+        phone.as_deref(),
+        &license_no,
+    )
+    .await?;
+    campus_db::auth::write_audit(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        Some(scope.ctx.user.id),
+        scope.ctx.impersonated_by,
+        "create",
+        "transport_driver",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "name": name, "license_no": license_no })),
+        None,
+        None,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(id.to_string())
 }

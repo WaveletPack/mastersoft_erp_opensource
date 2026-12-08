@@ -1030,3 +1030,24 @@ pub struct MessSubscriptionItem {
     pub ends_on: Option<String>,
     pub status: String,
 }
+
+/// A transport vehicle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransportVehicleItem {
+    pub id: String,
+    pub registration_no: String,
+    pub capacity: i32,
+    pub model: Option<String>,
+    pub insurance_expiry: Option<String>,
+    pub fitness_expiry: Option<String>,
+}
+
+/// A transport driver.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransportDriverItem {
+    pub id: String,
+    pub name: String,
+    pub phone: Option<String>,
+    pub license_no: String,
+    pub license_expiry: Option<String>,
+}

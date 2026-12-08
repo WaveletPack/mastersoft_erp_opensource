@@ -2,7 +2,10 @@
 
 use dioxus::prelude::*;
 
-use crate::dto::{LookupOption, TransportAllocationItem, TransportRouteItem, TransportStopItem};
+use crate::dto::{
+    LookupOption, TransportAllocationItem, TransportDriverItem, TransportRouteItem,
+    TransportStopItem, TransportVehicleItem,
+};
 
 #[server]
 pub async fn transport_routes() -> Result<Vec<TransportRouteItem>, ServerFnError> {
@@ -53,6 +56,42 @@ pub async fn transport_stop_options(route_id: String) -> Result<Vec<LookupOption
 #[server]
 pub async fn transport_student_options() -> Result<Vec<LookupOption>, ServerFnError> {
     crate::server::transport::student_options()
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn transport_vehicles() -> Result<Vec<TransportVehicleItem>, ServerFnError> {
+    crate::server::transport::vehicles()
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn transport_vehicle_create(
+    registration_no: String,
+    capacity: i32,
+    model: Option<String>,
+) -> Result<String, ServerFnError> {
+    crate::server::transport::create_vehicle(registration_no, capacity, model)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn transport_drivers() -> Result<Vec<TransportDriverItem>, ServerFnError> {
+    crate::server::transport::drivers()
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn transport_driver_create(
+    name: String,
+    phone: Option<String>,
+    license_no: String,
+) -> Result<String, ServerFnError> {
+    crate::server::transport::create_driver(name, phone, license_no)
         .await
         .map_err(Into::into)
 }
