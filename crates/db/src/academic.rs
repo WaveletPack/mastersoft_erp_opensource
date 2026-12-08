@@ -356,3 +356,58 @@ pub async fn get_institution(
     .await
     .map_err(DbError::from)
 }
+
+pub async fn create_department(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    code: &str,
+) -> DbResult<Uuid> {
+    if name.trim().is_empty() || code.trim().is_empty() {
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation(
+                "department",
+                "name and code are required",
+            ),
+        ));
+    }
+    let row: (Uuid,) = sqlx::query_as(
+        "INSERT INTO departments (institution_id, name, code) VALUES ($1,$2,$3) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(name.trim())
+    .bind(code.trim().to_uppercase())
+    .fetch_one(conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "department"))?;
+    Ok(row.0)
+}
+
+pub async fn create_section(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    batch_id: Uuid,
+    name: &str,
+    capacity: i32,
+) -> DbResult<Uuid> {
+    if name.trim().is_empty() || capacity <= 0 {
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation(
+                "section",
+                "name is required and capacity must be positive",
+            ),
+        ));
+    }
+    let row: (Uuid,) = sqlx::query_as(
+        "INSERT INTO sections (institution_id, batch_id, name, capacity)
+         VALUES ($1,$2,$3,$4) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(batch_id)
+    .bind(name.trim())
+    .bind(capacity)
+    .fetch_one(conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "section"))?;
+    Ok(row.0)
+}

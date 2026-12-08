@@ -510,3 +510,12 @@ pub struct ImportReport {
     pub skipped: i64,
     pub errors: Vec<String>,
 }
+
+/// One row in an academic setup table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupRow {
+    pub id: String,
+    pub primary: String,
+    pub secondary: String,
+    pub meta: String,
+}

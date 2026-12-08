@@ -11,6 +11,7 @@ pub mod notifications;
 pub mod payments;
 pub mod reports;
 pub mod request;
+pub mod setup;
 pub mod state;
 pub mod timetable;
 pub mod totp;

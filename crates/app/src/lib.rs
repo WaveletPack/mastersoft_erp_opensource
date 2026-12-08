@@ -12,7 +12,7 @@ use api::{
     Receipt, ResultListItem, RoleListItem, RosterItem, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
-use api::{ImportReport, SavedReport};
+use api::{ImportReport, SavedReport, SetupRow};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -223,6 +223,8 @@ pub enum Route {
     Users {},
     #[route("/reports")]
     Reports {},
+    #[route("/setup")]
+    Setup {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -2924,6 +2926,247 @@ fn Reports() -> Element {
                                     }
                                 },
                                 "Delete"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Academic setup
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FieldType {
+    Text,
+    Number,
+    Date,
+    Select(&'static str),
+}
+
+struct FieldSpec {
+    key: &'static str,
+    label: &'static str,
+    field_type: FieldType,
+}
+
+fn setup_fields(kind: &str) -> Vec<FieldSpec> {
+    let f = |key, label, field_type| FieldSpec {
+        key,
+        label,
+        field_type,
+    };
+    match kind {
+        "department" => vec![
+            f("name", "Department name", FieldType::Text),
+            f("code", "Code", FieldType::Text),
+        ],
+        "program" => vec![
+            f("name", "Program name", FieldType::Text),
+            f("code", "Code", FieldType::Text),
+            f(
+                "department_id",
+                "Department",
+                FieldType::Select("departments"),
+            ),
+            f("duration_terms", "Duration (terms)", FieldType::Number),
+            f("credits_required", "Credits required", FieldType::Number),
+        ],
+        "subject" => vec![
+            f("name", "Subject name", FieldType::Text),
+            f("code", "Code", FieldType::Text),
+            f("credits", "Credits", FieldType::Number),
+            f("subject_type", "Type", FieldType::Select("subject_types")),
+            f("program_id", "Program", FieldType::Select("programs")),
+        ],
+        "section" => vec![
+            f("batch_id", "Batch", FieldType::Select("batches")),
+            f("name", "Section name", FieldType::Text),
+            f("capacity", "Capacity", FieldType::Number),
+        ],
+        "holiday" => vec![
+            f("name", "Holiday name", FieldType::Text),
+            f("holiday_on", "Date", FieldType::Date),
+            f("kind", "Kind", FieldType::Select("holiday_kinds")),
+        ],
+        _ => vec![],
+    }
+}
+
+fn setup_tabs() -> Vec<(String, String)> {
+    ["department", "program", "subject", "section", "holiday"]
+        .iter()
+        .map(|kind| {
+            let label = match *kind {
+                "department" => "Departments",
+                "program" => "Programs",
+                "subject" => "Subjects",
+                "section" => "Sections",
+                _ => "Holidays",
+            };
+            (kind.to_string(), label.to_string())
+        })
+        .collect()
+}
+
+#[component]
+fn SetupField(
+    field_key: String,
+    label: String,
+    kind: String,
+    options: Vec<(String, String)>,
+    value: String,
+    onchange: EventHandler<String>,
+) -> Element {
+    let input = match kind.as_str() {
+        "select" => rsx! {
+            ui::SelectInput { value: value.clone(), options, onchange: move |v| onchange.call(v) }
+        },
+        "date" => rsx! {
+            input {
+                class: "input",
+                r#type: "date",
+                value: "{value}",
+                oninput: move |event: FormEvent| onchange.call(event.value()),
+            }
+        },
+        "number" => rsx! {
+            ui::TextInput { value: value.clone(), kind: "number", oninput: move |v| onchange.call(v) }
+        },
+        _ => rsx! {
+            ui::TextInput { value: value.clone(), oninput: move |v| onchange.call(v) }
+        },
+    };
+    let _ = field_key;
+    rsx! { ui::Field { label, {input} } }
+}
+
+#[component]
+fn Setup() -> Element {
+    let mut tab = use_signal(|| "department".to_string());
+    let mut rows = use_signal(Vec::<SetupRow>::new);
+    let mut form = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut departments = use_signal(Vec::<api::LookupOption>::new);
+    let mut programs = use_signal(Vec::<api::LookupOption>::new);
+    let mut batches = use_signal(Vec::<api::LookupOption>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut message = use_signal(|| None::<String>);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::master_departments().await {
+                departments.set(list);
+            }
+            if let Ok(list) = api::master_programs().await {
+                programs.set(list);
+            }
+            if let Ok(list) = api::master_batches().await {
+                batches.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        let kind = tab();
+        spawn(async move {
+            match api::setup_rows(kind).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let options_for = move |source: &str| -> Vec<(String, String)> {
+        match source {
+            "departments" => departments().into_iter().map(|d| (d.id, d.label)).collect(),
+            "programs" => programs().into_iter().map(|d| (d.id, d.label)).collect(),
+            "batches" => batches().into_iter().map(|d| (d.id, d.label)).collect(),
+            "subject_types" => ["core", "lab", "elective", "audit"]
+                .iter()
+                .map(|v| (v.to_string(), v.to_string()))
+                .collect(),
+            "holiday_kinds" => ["public", "institutional", "exam", "emergency"]
+                .iter()
+                .map(|v| (v.to_string(), v.to_string()))
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        message.set(None);
+        error.set(None);
+        spawn(async move {
+            let values: Vec<(String, String)> = form().into_iter().collect();
+            match api::setup_create(tab(), values).await {
+                Ok(_) => {
+                    message.set(Some("Saved".into()));
+                    form.set(std::collections::BTreeMap::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let fields = setup_fields(&tab());
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Institution", title: "Academic setup", subtitle: Some("Departments, programs, subjects, sections and calendar.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            ui::Tabs {
+                items: setup_tabs(),
+                active: tab(),
+                onselect: move |value| {
+                    tab.set(value);
+                    form.set(std::collections::BTreeMap::new());
+                    revision += 1;
+                },
+            }
+            div { class: "bento", style: "margin-top:12px",
+                div { class: "card span-5",
+                    div { class: "card-header", h3 { class: "card-title", "Add record" } }
+                    form { onsubmit: submit,
+                        div { class: "stack",
+                            for spec in fields {
+                                SetupField {
+                                    field_key: spec.key.to_string(),
+                                    label: spec.label.to_string(),
+                                    kind: match spec.field_type { FieldType::Text => "text", FieldType::Number => "number", FieldType::Date => "date", FieldType::Select(_) => "select" }.to_string(),
+                                    options: match spec.field_type { FieldType::Select(source) => options_for(source), _ => Vec::new() },
+                                    value: form().get(spec.key).cloned().unwrap_or_default(),
+                                    onchange: {
+                                        let key = spec.key.to_string();
+                                        move |value: String| {
+                                            let mut map = form();
+                                            map.insert(key.clone(), value);
+                                            form.set(map);
+                                        }
+                                    },
+                                }
+                            }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button { variant: ui::ButtonVariant::Primary, "Save" }
+                        }
+                    }
+                }
+                div { class: "span-7",
+                    ui::Table {
+                        headers: vec!["Record".into(), "Code / reference".into(), "Details".into()],
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td { style: "font-weight:600", "{row.primary}" }
+                                td { class: "mono small", "{row.secondary}" }
+                                td { class: "muted small", "{row.meta}" }
                             }
                         }
                     }

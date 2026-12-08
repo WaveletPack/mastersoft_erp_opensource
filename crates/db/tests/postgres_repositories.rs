@@ -253,6 +253,29 @@ async fn core_repositories_work_against_postgres() {
     let depth = campus_db::jobs::queue_depth(&mut tx).await.unwrap();
     assert!(depth.succeeded >= 1);
 
+    // ------------------------------------------------------ academic setup
+    let departments = campus_db::academic::list_departments(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!departments.is_empty());
+    let _holidays = campus_db::academic::list_holidays(&mut tx, tenant)
+        .await
+        .unwrap();
+    let new_department =
+        campus_db::academic::create_department(&mut tx, tenant, "Integration Dept", "ITD")
+            .await
+            .unwrap();
+    assert_ne!(new_department, Uuid::nil());
+    let batches = campus_db::academic::list_batches(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!batches.is_empty());
+    let new_section =
+        campus_db::academic::create_section(&mut tx, tenant, batches[0].id, "IT1", 30)
+            .await
+            .unwrap();
+    assert_ne!(new_section, Uuid::nil());
+
     // ---------------------------------------------------------- admissions
     let cycles = campus_db::admissions::list_cycles(&mut tx, tenant)
         .await
