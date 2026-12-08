@@ -498,6 +498,42 @@ async fn core_repositories_work_against_postgres() {
         .is_err()
     );
 
+    // -------------------------------------------------------- accreditation
+    let (framework,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO accreditation_frameworks (institution_id, name, version)
+         VALUES ($1, 'NAAC', '2026') RETURNING id",
+    )
+    .bind(tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let data_id = campus_db::accreditation::upsert_data(
+        &mut tx,
+        tenant,
+        framework,
+        "Criterion 1",
+        "Student strength",
+        None,
+        &serde_json::json!({"students": 40}),
+        Some(admin.id),
+    )
+    .await
+    .unwrap();
+    let entries = campus_db::accreditation::list_data(&mut tx, tenant, framework)
+        .await
+        .unwrap();
+    assert!(entries.iter().any(|d| d.id == data_id));
+    assert!(
+        campus_db::accreditation::set_verified(&mut tx, tenant, data_id, true)
+            .await
+            .unwrap()
+    );
+    assert!(
+        campus_db::accreditation::delete_data(&mut tx, tenant, data_id)
+            .await
+            .unwrap()
+    );
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,

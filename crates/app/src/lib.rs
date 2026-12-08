@@ -6,6 +6,12 @@
 pub mod i18n;
 
 use api::{
+    AccreditationDataItem, AccreditationFrameworkItem, HostelAllotmentItem, HostelBedItem,
+    HostelRoomItem, HostelVisitorInput, HostelVisitorItem, ImportReport, LibraryBookItem,
+    LibraryLoanItem, SavedReport, SetupRow, TransportAllocationItem, TransportRouteItem,
+    TransportStopItem,
+};
+use api::{
     AdmissionCycleItem, ApplicantItem, AttendanceSessionItem, AuditItem, CollectPaymentInput,
     CreateUserInput, DashboardSummary, DuesSummaryView, ExamEventItem, InvoiceListItem,
     ListResponse, LoginRequest, MarkRosterItem, NewStudentInput, NotificationItem, PaymentListItem,
@@ -15,11 +21,6 @@ use api::{
 use api::{
     HelpdeskMessageItem, HelpdeskTicketDetail, HelpdeskTicketItem, PayrollRunItem, PayslipItem,
     PlacementApplicationItem, PlacementDriveItem,
-};
-use api::{
-    HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
-    ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow, TransportAllocationItem,
-    TransportRouteItem, TransportStopItem,
 };
 use campus_domain::Money;
 use campus_ui as ui;
@@ -255,6 +256,8 @@ pub enum Route {
     Helpdesk {},
     #[route("/placement")]
     Placement {},
+    #[route("/accreditation")]
+    Accreditation {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -4336,6 +4339,174 @@ fn Placement() -> Element {
                                                     }
                                                     if application.status != "offered" && application.status != "rejected" {
                                                         ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "rejected", None, None, error, revision) }, "Reject" }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Accreditation
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Accreditation() -> Element {
+    let mut frameworks = use_signal(Vec::<AccreditationFrameworkItem>::new);
+    let mut selected = use_signal(|| None::<AccreditationFrameworkItem>);
+    let mut entries = use_signal(Vec::<AccreditationDataItem>::new);
+    let mut years = use_signal(Vec::<api::LookupOption>::new);
+    let mut year = use_signal(String::new);
+    let mut section = use_signal(|| "Criterion 1".to_string());
+    let mut metric = use_signal(String::new);
+    let mut value = use_signal(|| "{}".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(rows) = api::accreditation_frameworks().await {
+                if selected().is_none()
+                    && let Some(first) = rows.first()
+                {
+                    selected.set(Some(first.clone()));
+                }
+                frameworks.set(rows);
+            }
+            if let Ok(list) = api::master_academic_years().await {
+                years.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let Some(framework) = selected() else {
+                return;
+            };
+            match api::accreditation_data(framework.id).await {
+                Ok(rows) => entries.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let year_options = years()
+        .into_iter()
+        .map(|y| (y.id, y.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Quality", title: "Accreditation", subtitle: Some("Framework data collection, verification and export readiness.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "split",
+                div { class: "master-list",
+                    for framework in frameworks() {
+                        div {
+                            key: "{framework.id}",
+                            class: if selected().map(|f| f.id == framework.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let framework = framework.clone();
+                                move |_| selected.set(Some(framework.clone()))
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small", style: "font-weight:600", "{framework.name}" }
+                                div { class: "xs muted", "{framework.version}" }
+                            }
+                            span { class: "badge", "{framework.entries}" }
+                        }
+                    }
+                    if frameworks().is_empty() { div { class: "empty", "No frameworks configured" } }
+                }
+                div { class: "stack",
+                    ui::Card { title: "Add data point",
+                        div { class: "form-row",
+                            ui::Field { label: "Section",
+                                ui::TextInput { value: "{section}", oninput: move |v| section.set(v) }
+                            }
+                            ui::Field { label: "Metric", required: true,
+                                ui::TextInput { value: "{metric}", oninput: move |v| metric.set(v) }
+                            }
+                            ui::Field { label: "Academic year",
+                                ui::SelectInput { value: "{year}", options: year_options, onchange: move |v| year.set(v) }
+                            }
+                        }
+                        ui::Field { label: "Value (JSON)", hint: Some("e.g. {\"students\": 1200, \"faculty\": 84}".into()),
+                            textarea { class: "textarea", value: "{value}", oninput: move |e| value.set(e.value()) }
+                        }
+                        div { class: "row", style: "margin-top:8px;justify-content:flex-end",
+                            ui::Button {
+                                variant: ui::ButtonVariant::Primary,
+                                onclick: move |_| {
+                                    let Some(framework) = selected() else { return; };
+                                    let y = year();
+                                    let payload = value();
+                                    let sec = section();
+                                    let met = metric();
+                                    spawn(async move {
+                                        match api::accreditation_save(framework.id, sec, met, (!y.is_empty()).then_some(y), payload).await {
+                                            Ok(_) => { message.set(Some("Data point saved".into())); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Save"
+                            }
+                        }
+                    }
+                    ui::Card { title: "Collected data",
+                        div { class: "table-wrap",
+                            table { class: "table",
+                                thead { tr { th { "Section" } th { "Metric" } th { "Year" } th { "Value" } th { "Verified" } th { "" } } }
+                                tbody {
+                                    for entry in entries() {
+                                        tr { key: "{entry.id}",
+                                            td { "{entry.section}" }
+                                            td { style: "font-weight:600", "{entry.metric}" }
+                                            td { {entry.academic_year.clone().unwrap_or_default()} }
+                                            td { class: "mono xs", "{entry.value}" }
+                                            td { span { class: if entry.verified { "badge badge-positive" } else { "badge badge-warning" }, if entry.verified { "verified" } else { "pending" } } }
+                                            td { class: "right",
+                                                div { class: "row-tight", style: "justify-content:flex-end",
+                                                    ui::Button { small: true,
+                                                        onclick: {
+                                                            let id = entry.id.clone();
+                                                            let verified = entry.verified;
+                                                            move |_| {
+                                                                let id = id.clone();
+                                                                spawn(async move {
+                                                                    let _ = api::accreditation_verify(id, !verified).await;
+                                                                    revision += 1;
+                                                                });
+                                                            }
+                                                        },
+                                                        if entry.verified { "Unverify" } else { "Verify" }
+                                                    }
+                                                    ui::Button { small: true,
+                                                        onclick: {
+                                                            let id = entry.id.clone();
+                                                            move |_| {
+                                                                let id = id.clone();
+                                                                spawn(async move {
+                                                                    let _ = api::accreditation_delete(id).await;
+                                                                    revision += 1;
+                                                                });
+                                                            }
+                                                        },
+                                                        "Delete"
                                                     }
                                                 }
                                             }

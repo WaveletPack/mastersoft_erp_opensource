@@ -728,3 +728,23 @@ pub struct PlacementApplicationItem {
     pub offer_minor: Option<i64>,
     pub applied_at: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccreditationFrameworkItem {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub is_active: bool,
+    pub entries: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AccreditationDataItem {
+    pub id: String,
+    pub section: String,
+    pub metric: String,
+    pub academic_year: Option<String>,
+    pub value: serde_json::Value,
+    pub verified: bool,
+    pub collected_at: String,
+}

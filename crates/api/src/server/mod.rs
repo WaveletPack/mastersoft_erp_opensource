@@ -1,5 +1,6 @@
 //! Server-side runtime services for CampusRS.
 
+pub mod accreditation;
 pub mod admissions;
 pub mod auth;
 pub mod bootstrap;
