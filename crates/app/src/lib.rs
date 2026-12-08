@@ -4449,6 +4449,61 @@ fn Reports() -> Element {
                     }
                 }
             }
+            ReportRunsCard {}
+        }
+    }
+}
+
+/// History of generated report exports.
+#[component]
+fn ReportRunsCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut runs = use_signal(Vec::<api::ReportRunItem>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::report_runs(Some(30)).await {
+                Ok(list) => runs.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Recent exports").to_string(),
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "row", style: "margin-bottom:8px",
+                span { class: "xs muted", {t(locale, "Every CSV, XLSX and PDF export is recorded here.")} }
+                span { class: "spacer" }
+                ui::Button { small: true, onclick: move |_| revision += 1, {t(locale, "Refresh")} }
+            }
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Module")} }
+                        th { {t(locale, "Format")} }
+                        th { {t(locale, "Rows")} }
+                        th { {t(locale, "By")} }
+                        th { {t(locale, "When")} }
+                    } }
+                    tbody {
+                        for run in runs() {
+                            tr { key: "{run.id}",
+                                td { "{run.module.clone().unwrap_or_default()}" }
+                                td { span { class: "badge", "{run.format}" } }
+                                td { class: "num", {run.row_count.map(|v| v.to_string()).unwrap_or_default()} }
+                                td { class: "xs muted", {run.created_by_name.clone().unwrap_or_default()} }
+                                td { class: "xs muted", "{run.created_at}" }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

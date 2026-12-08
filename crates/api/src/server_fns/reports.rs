@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use crate::dto::SavedReport;
+use crate::dto::{ReportRunItem, SavedReport};
 
 #[server]
 pub async fn reports_saved() -> Result<Vec<SavedReport>, ServerFnError> {
@@ -54,6 +54,13 @@ pub async fn report_run_pdf(
     query: Option<String>,
 ) -> Result<String, ServerFnError> {
     crate::server::reports::run_pdf(module, query)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn report_runs(limit: Option<i64>) -> Result<Vec<ReportRunItem>, ServerFnError> {
+    crate::server::reports::report_runs(limit)
         .await
         .map_err(Into::into)
 }

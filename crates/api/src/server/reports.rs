@@ -68,8 +68,53 @@ pub async fn run_csv(module: String, query: Option<String>) -> ApiResult<String>
         query.as_deref(),
     )
     .await?;
+    let rows = csv.lines().count().saturating_sub(1);
+    repo::record_run(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        &module,
+        "csv",
+        rows,
+        scope.ctx.user.id,
+    )
+    .await?;
     scope.commit().await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(csv))
+}
+
+/// Records a finished export in its own tenant transaction.
+async fn record_export(module: &str, format: &str, rows: usize) -> ApiResult<()> {
+    let mut scope = request::scope(Permission::view(Module::Reports)).await?;
+    repo::record_run(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        module,
+        format,
+        rows,
+        scope.ctx.user.id,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(())
+}
+
+pub async fn report_runs(limit: Option<i64>) -> ApiResult<Vec<crate::dto::ReportRunItem>> {
+    let mut scope = request::scope(Permission::view(Module::Reports)).await?;
+    let rows =
+        repo::list_runs(&mut scope.tx, scope.ctx.institution.id, limit.unwrap_or(30)).await?;
+    scope.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| crate::dto::ReportRunItem {
+            id: row.id.to_string(),
+            module: row.module,
+            format: row.format,
+            status: row.status,
+            row_count: row.row_count,
+            created_at: row.created_at.to_rfc3339(),
+            created_by_name: row.created_by_name,
+        })
+        .collect())
 }
 
 use campus_db::directory::{DirectoryRecord, export as directory_export};
@@ -144,6 +189,7 @@ pub async fn run_xlsx(module: String, query: Option<String>) -> ApiResult<String
         .map_err(|e| ApiError::internal(e.to_string()))?;
     let bytes = tokio::fs::read(&path).await?;
     let _ = tokio::fs::remove_file(&path).await;
+    record_export(&module, "xlsx", rows.len()).await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
@@ -199,5 +245,6 @@ pub async fn run_pdf(module: String, query: Option<String>) -> ApiResult<String>
             "Truncated to the first 45 rows; use CSV or XLSX for the full set.",
         );
     }
+    record_export(&module, "pdf", rows.len()).await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf.build()))
 }

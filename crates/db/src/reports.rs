@@ -1,5 +1,6 @@
 //! Saved report filters and CSV execution.
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -107,4 +108,60 @@ pub async fn run_csv(
         out.push('\n');
     }
     Ok(out)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ReportRunRow {
+    pub id: Uuid,
+    pub module: Option<String>,
+    pub format: String,
+    pub status: String,
+    pub row_count: Option<i32>,
+    pub created_at: DateTime<Utc>,
+    pub created_by_name: Option<String>,
+}
+
+/// Records a finished export so the Reports screen can show its history.
+pub async fn record_run(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    module: &str,
+    format: &str,
+    row_count: usize,
+    created_by: Uuid,
+) -> DbResult<Uuid> {
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO report_runs
+           (institution_id, module, format, status, row_count, created_by, completed_at)
+         VALUES ($1, $2, $3, 'ready', $4, $5, now())
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(module)
+    .bind(format)
+    .bind(row_count.min(i32::MAX as usize) as i32)
+    .bind(created_by)
+    .fetch_one(conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn list_runs(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    limit: i64,
+) -> DbResult<Vec<ReportRunRow>> {
+    Ok(sqlx::query_as::<_, ReportRunRow>(
+        "SELECT r.id, r.module, r.format, r.status, r.row_count, r.created_at,
+                u.display_name AS created_by_name
+         FROM report_runs r
+         LEFT JOIN users u ON u.id = r.created_by
+         WHERE r.institution_id = $1
+         ORDER BY r.created_at DESC
+         LIMIT $2",
+    )
+    .bind(tenant)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
 }

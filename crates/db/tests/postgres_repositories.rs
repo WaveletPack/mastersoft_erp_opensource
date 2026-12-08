@@ -1501,6 +1501,20 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
 
+    // ------------------------------------------------------ report runs
+    let admin_user = admin.id;
+    let run = campus_db::reports::record_run(&mut tx, tenant, "students", "csv", 42, admin_user)
+        .await
+        .unwrap();
+    let runs = campus_db::reports::list_runs(&mut tx, tenant, 10)
+        .await
+        .unwrap();
+    let recorded = runs.iter().find(|r| r.id == run).unwrap();
+    assert_eq!(recorded.module.as_deref(), Some("students"));
+    assert_eq!(recorded.format, "csv");
+    assert_eq!(recorded.row_count, Some(42));
+    assert_eq!(recorded.status, "ready");
+
     tx.rollback().await.unwrap();
 }
 

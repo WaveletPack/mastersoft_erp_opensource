@@ -1722,6 +1722,32 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "inactive") => Some("இயங்காதது"),
         (Locale::Ar, "inactive") => Some("غير نشط"),
 
+        (Locale::Hi, "Recent exports") => Some("हाल के निर्यात"),
+        (Locale::Ta, "Recent exports") => Some("சமீபத்திய ஏற்றுமதிகள்"),
+        (Locale::Ar, "Recent exports") => Some("التصديرات الأخيرة"),
+
+        (Locale::Hi, "Every CSV, XLSX and PDF export is recorded here.") => {
+            Some("प्रत्येक CSV, XLSX और PDF निर्यात यहाँ दर्ज होता है।")
+        }
+        (Locale::Ta, "Every CSV, XLSX and PDF export is recorded here.") => {
+            Some("ஒவ்வொரு CSV, XLSX மற்றும் PDF ஏற்றுமதியும் இங்கே பதிவாகும்.")
+        }
+        (Locale::Ar, "Every CSV, XLSX and PDF export is recorded here.") => {
+            Some("يُسجل كل تصدير CSV وXLSX وPDF هنا.")
+        }
+
+        (Locale::Hi, "Refresh") => Some("ताज़ा करें"),
+        (Locale::Ta, "Refresh") => Some("புதுப்பி"),
+        (Locale::Ar, "Refresh") => Some("تحديث"),
+
+        (Locale::Hi, "Format") => Some("प्रारूप"),
+        (Locale::Ta, "Format") => Some("வடிவம்"),
+        (Locale::Ar, "Format") => Some("التنسيق"),
+
+        (Locale::Hi, "Rows") => Some("पंक्तियाँ"),
+        (Locale::Ta, "Rows") => Some("வரிசைகள்"),
+        (Locale::Ar, "Rows") => Some("الصفوف"),
+
         _ => None,
     };
     translated.unwrap_or(key)

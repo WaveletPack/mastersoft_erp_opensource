@@ -1257,3 +1257,15 @@ pub struct NotificationTemplateItem {
     pub is_active: bool,
     pub updated_at: String,
 }
+
+/// A recorded report export.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRunItem {
+    pub id: String,
+    pub module: Option<String>,
+    pub format: String,
+    pub status: String,
+    pub row_count: Option<i32>,
+    pub created_at: String,
+    pub created_by_name: Option<String>,
+}
