@@ -804,6 +804,132 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Multiple choice") => Some("பல தேர்வு"),
         (Locale::Ar, "Multiple choice") => Some("اختيار متعدد"),
 
+        (Locale::Hi, "User") => Some("उपयोगकर्ता"),
+        (Locale::Ta, "User") => Some("பயனர்"),
+        (Locale::Ar, "User") => Some("المستخدم"),
+
+        (Locale::Hi, "Last login") => Some("अंतिम लॉगिन"),
+        (Locale::Ta, "Last login") => Some("கடைசி உள்நுழைவு"),
+        (Locale::Ar, "Last login") => Some("آخر تسجيل دخول"),
+
+        (Locale::Hi, "Invite user") => Some("उपयोगकर्ता आमंत्रित करें"),
+        (Locale::Ta, "Invite user") => Some("பயனரை அழை"),
+        (Locale::Ar, "Invite user") => Some("دعوة مستخدم"),
+
+        (Locale::Hi, "Search name or email…") => Some("नाम या ईमेल खोजें…"),
+        (Locale::Ta, "Search name or email…") => Some("பெயர் அல்லது மின்னஞ்சலைத் தேடு…"),
+        (Locale::Ar, "Search name or email…") => Some("ابحث بالاسم أو البريد الإلكتروني…"),
+
+        (Locale::Hi, "Roles & permissions") => Some("भूमिकाएँ और अनुमतियाँ"),
+        (Locale::Ta, "Roles & permissions") => Some("பாத்திரங்கள் மற்றும் அனுமதிகள்"),
+        (Locale::Ar, "Roles & permissions") => Some("الأدوار والصلاحيات"),
+
+        (Locale::Hi, "Select a role") => Some("भूमिका चुनें"),
+        (Locale::Ta, "Select a role") => Some("பாத்திரத்தைத் தேர்ந்தெடு"),
+        (Locale::Ar, "Select a role") => Some("اختر دورًا"),
+
+        (Locale::Hi, "Choose a role on the left to review its grants.") => {
+            Some("अनुमतियों की समीक्षा के लिए बाईं ओर भूमिका चुनें।")
+        }
+        (Locale::Ta, "Choose a role on the left to review its grants.") => {
+            Some("அனுமதிகளைப் பார்க்க இடதுபுறம் ஒரு பாத்திரத்தைத் தேர்ந்தெடுக்கவும்.")
+        }
+        (Locale::Ar, "Choose a role on the left to review its grants.") => {
+            Some("اختر دورًا من اليسار لمراجعة صلاحياته.")
+        }
+
+        (Locale::Hi, "Permissions") => Some("अनुमतियाँ"),
+        (Locale::Ta, "Permissions") => Some("அனுமதிகள்"),
+        (Locale::Ar, "Permissions") => Some("الصلاحيات"),
+
+        (Locale::Hi, "Save permissions") => Some("अनुमतियाँ सहेजें"),
+        (Locale::Ta, "Save permissions") => Some("அனுமதிகளைச் சேமி"),
+        (Locale::Ar, "Save permissions") => Some("حفظ الصلاحيات"),
+
+        (Locale::Hi, "Inbox zero") => Some("इनबॉक्स शून्य"),
+        (Locale::Ta, "Inbox zero") => Some("இன்பாக்ஸ் காலி"),
+        (Locale::Ar, "Inbox zero") => Some("صندوق الوارد فارغ"),
+
+        (Locale::Hi, "When") => Some("कब"),
+        (Locale::Ta, "When") => Some("எப்போது"),
+        (Locale::Ar, "When") => Some("متى"),
+
+        (Locale::Hi, "Actor") => Some("कर्ता"),
+        (Locale::Ta, "Actor") => Some("செயல்படுத்தியவர்"),
+        (Locale::Ar, "Actor") => Some("المنفذ"),
+
+        (Locale::Hi, "Action") => Some("क्रिया"),
+        (Locale::Ta, "Action") => Some("செயல்"),
+        (Locale::Ar, "Action") => Some("الإجراء"),
+
+        (Locale::Hi, "Entity") => Some("इकाई"),
+        (Locale::Ta, "Entity") => Some("பொருள்"),
+        (Locale::Ar, "Entity") => Some("الكيان"),
+
+        (Locale::Hi, "Entity id") => Some("इकाई आईडी"),
+        (Locale::Ta, "Entity id") => Some("பொருள் ஐடி"),
+        (Locale::Ar, "Entity id") => Some("معرف الكيان"),
+
+        (Locale::Hi, "IP") => Some("आईपी"),
+        (Locale::Ta, "IP") => Some("IP"),
+        (Locale::Ar, "IP") => Some("IP"),
+
+        (Locale::Hi, "Two-factor authentication") => Some("दो-चरणीय प्रमाणीकरण"),
+        (Locale::Ta, "Two-factor authentication") => Some("இரு படி அங்கீகாரம்"),
+        (Locale::Ar, "Two-factor authentication") => Some("المصادقة الثنائية"),
+
+        (Locale::Hi, "Enabled") => Some("सक्षम"),
+        (Locale::Ta, "Enabled") => Some("இயக்கப்பட்டது"),
+        (Locale::Ar, "Enabled") => Some("ممكّن"),
+
+        (Locale::Hi, "Disable 2FA") => Some("2FA बंद करें"),
+        (Locale::Ta, "Disable 2FA") => Some("2FA ஐ முடக்கு"),
+        (Locale::Ar, "Disable 2FA") => Some("تعطيل 2FA"),
+
+        (Locale::Hi, "Enable 2FA") => Some("2FA चालू करें"),
+        (Locale::Ta, "Enable 2FA") => Some("2FA ஐ இயக்கு"),
+        (Locale::Ar, "Enable 2FA") => Some("تفعيل 2FA"),
+
+        (Locale::Hi, "Set up 2FA") => Some("2FA सेट करें"),
+        (Locale::Ta, "Set up 2FA") => Some("2FA அமை"),
+        (Locale::Ar, "Set up 2FA") => Some("إعداد 2FA"),
+
+        (Locale::Hi, "Revoke") => Some("निरस्त करें"),
+        (Locale::Ta, "Revoke") => Some("ரத்து செய்"),
+        (Locale::Ar, "Revoke") => Some("إبطال"),
+
+        (Locale::Hi, "Session") => Some("सत्र"),
+        (Locale::Ta, "Session") => Some("அமர்வு"),
+        (Locale::Ar, "Session") => Some("الجلسة"),
+
+        (Locale::Hi, "Expires") => Some("समाप्ति"),
+        (Locale::Ta, "Expires") => Some("காலா���தி"),
+        (Locale::Ar, "Expires") => Some("تنتهي"),
+
+        (Locale::Hi, "Password to disable") => Some("बंद करने के लिए पासवर्ड"),
+        (Locale::Ta, "Password to disable") => Some("முடக்க கடவுச்சொல்"),
+        (Locale::Ar, "Password to disable") => Some("كلمة المرور للتعطيل"),
+
+        (Locale::Hi, "6-digit code") => Some("6-अंकीय कोड"),
+        (Locale::Ta, "6-digit code") => Some("6 இலக்கக் குறியீடு"),
+        (Locale::Ar, "6-digit code") => Some("رمز مكوّن من 6 أرقام"),
+
+        (Locale::Hi, "Light · Paper") => Some("हल्का · कागज़"),
+        (Locale::Ta, "Light · Paper") => Some("ஒளி · தாள்"),
+        (Locale::Ar, "Light · Paper") => Some("فاتح · ورق"),
+
+        (Locale::Hi, "Dark · Graphite") => Some("गहरा · ग्रेफाइट"),
+        (Locale::Ta, "Dark · Graphite") => Some("இருள் · கிராஃபைட்"),
+        (Locale::Ar, "Dark · Graphite") => Some("داكن · جرافيت"),
+
+        (Locale::Hi, "Comfortable") => Some("आरामदायक"),
+        (Locale::Ta, "Comfortable") => Some("வசதியானது"),
+        (Locale::Ar, "Comfortable") => Some("مريح"),
+
+        (Locale::Hi, "Compact") => Some("संक्षिप्त"),
+        (Locale::Ta, "Compact") => Some("சுருக்கம்"),
+        (Locale::Ar, "Compact") => Some("مضغوط"),
+
         _ => None,
     };
     translated.unwrap_or(key)

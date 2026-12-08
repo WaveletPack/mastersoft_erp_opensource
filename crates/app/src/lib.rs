@@ -1965,6 +1965,8 @@ fn Exams() -> Element {
 #[component]
 fn Notifications() -> Element {
     let mut items = use_signal(Vec::<NotificationItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut revision = use_signal(|| 0u64);
     use_effect(move || {
         let _ = revision();
@@ -1978,7 +1980,7 @@ fn Notifications() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Inbox",
-                title: "Notifications",
+                title: t(locale, "Notifications").to_string(),
                 actions: Some(rsx! {
                     ui::Button {
                         onclick: move |_| {
@@ -2023,7 +2025,7 @@ fn Notifications() -> Element {
                     }
                 }
                 if items().is_empty() {
-                    ui::EmptyState { title: "Inbox zero".to_string(), body: Some("No notifications yet.".to_string()) }
+                    ui::EmptyState { title: {t(locale, "Inbox zero")}.to_string(), body: Some("No notifications yet.".to_string()) }
                 }
             }
         }
@@ -2037,6 +2039,8 @@ fn Notifications() -> Element {
 #[component]
 fn Audit() -> Element {
     let mut items = use_signal(Vec::<AuditItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     use_effect(move || {
         spawn(async move {
             if let Ok(rows) = api::audit_recent(Some(100)).await {
@@ -2046,9 +2050,16 @@ fn Audit() -> Element {
     });
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Administration", title: "Audit log", subtitle: Some("Every create, update and delete with actor and source.".into()) }
+            ui::PageHeader { eyebrow: "Administration", title: t(locale, "Audit log").to_string(), subtitle: Some("Every create, update and delete with actor and source.".into()) }
             ui::Table {
-                headers: vec!["When".into(), "Actor".into(), "Action".into(), "Entity".into(), "Entity id".into(), "IP".into()],
+                headers: vec![
+                    t(locale, "When").to_string(),
+                    t(locale, "Actor").to_string(),
+                    t(locale, "Action").to_string(),
+                    t(locale, "Entity").to_string(),
+                    t(locale, "Entity id").to_string(),
+                    t(locale, "IP").to_string(),
+                ],
                 for entry in items() {
                     tr { key: "{entry.id}",
                         td { class: "xs muted nowrap", "{entry.occurred_at}" }
@@ -2488,6 +2499,8 @@ fn PermissionChip(
 #[component]
 fn Roles() -> Element {
     let mut roles = use_signal(Vec::<RoleListItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<RoleListItem>);
     let mut permissions = use_signal(std::collections::BTreeSet::<String>::new);
     let mut message = use_signal(|| None::<String>);
@@ -2506,8 +2519,8 @@ fn Roles() -> Element {
 
     let editor = match selected() {
         None => rsx! {
-            ui::Card { title: "Permissions",
-                ui::EmptyState { title: "Select a role".to_string(), body: Some("Choose a role on the left to review its grants.".to_string()) }
+            ui::Card { title: t(locale, "Permissions").to_string(),
+                ui::EmptyState { title: t(locale, "Select a role").to_string(), body: Some(t(locale, "Choose a role on the left to review its grants.").to_string()) }
             }
         },
         Some(role) => {
@@ -2528,7 +2541,7 @@ fn Roles() -> Element {
                                     }
                                 });
                             },
-                            "Save permissions"
+                            {t(locale, "Save permissions")}
                         }
                     }),
                     div { class: "xs muted", style: "margin-bottom:8px",
@@ -2571,7 +2584,7 @@ fn Roles() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Administration",
-                title: "Roles & permissions",
+                title: t(locale, "Roles & permissions").to_string(),
                 subtitle: Some("Customisable role-based access control. Built-in roles are templates and can be edited.".into()),
             }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
@@ -2813,6 +2826,8 @@ fn Timetable() -> Element {
 #[component]
 fn Users() -> Element {
     let mut rows = use_signal(|| None::<ListResponse<UserListItem>>);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut query = use_signal(String::new);
     let mut revision = use_signal(|| 0u64);
     let mut error = use_signal(|| None::<String>);
@@ -2877,20 +2892,26 @@ fn Users() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Administration",
-                title: "Users",
+                title: t(locale, "Users").to_string(),
                 subtitle: Some("Staff and portal accounts for this institution.".into()),
                 actions: Some(rsx! {
-                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: move |_| show_create.set(true), "Invite user" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: move |_| show_create.set(true), {t(locale, "Invite user")} }
                 }),
             }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             ui::Table {
-                headers: vec!["User".into(), "Roles".into(), "Status".into(), "Last login".into(), "".into()],
+                headers: vec![
+                    t(locale, "User").to_string(),
+                    t(locale, "Roles").to_string(),
+                    t(locale, "Status").to_string(),
+                    t(locale, "Last login").to_string(),
+                    String::new(),
+                ],
                 toolbar: Some(rsx! {
                     input {
                         class: "input",
-                        placeholder: "Search name or email…",
+                        placeholder: t(locale, "Search name or email…"),
                         value: "{query}",
                         oninput: move |event| query.set(event.value()),
                         onkeydown: move |event: KeyboardEvent| {
@@ -5333,6 +5354,7 @@ fn OnlineExams() -> Element {
 #[component]
 fn Settings() -> Element {
     let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let session = use_session();
     let current_user = match session() {
         SessionState::SignedIn(user) => Some(user),
@@ -5383,7 +5405,7 @@ fn Settings() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Account", title: "Settings", subtitle: Some("Appearance, security and active sessions.".into()) }
+            ui::PageHeader { eyebrow: "Account", title: t(locale, "Settings").to_string(), subtitle: Some("Appearance, security and active sessions.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "bento",
@@ -5393,7 +5415,7 @@ fn Settings() -> Element {
                         ui::Field { label: "Theme",
                             ui::SelectInput {
                                 value: (if prefs.theme() { "dark" } else { "light" }).to_string(),
-                                options: vec![("light".into(), "Light · Paper".into()), ("dark".into(), "Dark · Graphite".into())],
+                                options: vec![("light".into(), t(locale, "Light · Paper").to_string()), ("dark".into(), t(locale, "Dark · Graphite").to_string())],
                                 onchange: move |value| {
                                     let mut theme = prefs.theme;
                                     theme.set(value == "dark");
@@ -5403,7 +5425,7 @@ fn Settings() -> Element {
                         ui::Field { label: "Density",
                             ui::SelectInput {
                                 value: (if prefs.dense() { "compact" } else { "comfortable" }).to_string(),
-                                options: vec![("comfortable".into(), "Comfortable".into()), ("compact".into(), "Compact".into())],
+                                options: vec![("comfortable".into(), t(locale, "Comfortable").to_string()), ("compact".into(), t(locale, "Compact").to_string())],
                                 onchange: move |value| {
                                     let mut dense = prefs.dense;
                                     dense.set(value == "compact");
@@ -5435,11 +5457,11 @@ fn Settings() -> Element {
                     }
                 }
                 div { class: "card span-6",
-                    div { class: "card-header", h3 { class: "card-title", "Two-factor authentication" } }
+                    div { class: "card-header", h3 { class: "card-title", {t(locale, "Two-factor authentication")} } }
                     if totp_active() {
                         div { class: "stack",
-                            ui::Badge { tone: "badge-positive", "Enabled" }
-                            ui::Field { label: "Password to disable",
+                            ui::Badge { tone: "badge-positive", {t(locale, "Enabled")} }
+                            ui::Field { label: t(locale, "Password to disable").to_string(),
                                 ui::TextInput { value: "{totp_password}", kind: "password", oninput: move |v| totp_password.set(v) }
                             }
                             ui::Button {
@@ -5451,7 +5473,7 @@ fn Settings() -> Element {
                                         }
                                     });
                                 },
-                                "Disable 2FA"
+                                {t(locale, "Disable 2FA")}
                             }
                         }
                     } else if let Some((secret, uri)) = totp_setup_data() {
@@ -5459,7 +5481,7 @@ fn Settings() -> Element {
                             div { class: "small", "Add this account to your authenticator app, then enter the 6-digit code." }
                             code { class: "mono small", style: "word-break:break-all;background:var(--paper-sunken);padding:8px;border-radius:4px", "{secret}" }
                             div { class: "xs muted", style: "word-break:break-all", "{uri}" }
-                            ui::Field { label: "6-digit code",
+                            ui::Field { label: t(locale, "6-digit code").to_string(),
                                 ui::TextInput { value: "{totp_code}", oninput: move |v| totp_code.set(v) }
                             }
                             ui::Button {
@@ -5472,7 +5494,7 @@ fn Settings() -> Element {
                                         }
                                     });
                                 },
-                                "Enable 2FA"
+                                {t(locale, "Enable 2FA")}
                             }
                         }
                     } else {
@@ -5487,7 +5509,7 @@ fn Settings() -> Element {
                                         }
                                     });
                                 },
-                                "Set up 2FA"
+                                {t(locale, "Set up 2FA")}
                             }
                         }
                     }
@@ -5499,7 +5521,7 @@ fn Settings() -> Element {
                     div { class: "card-header", h3 { class: "card-title", "Active sessions" } }
                     div { class: "table-wrap",
                         table { class: "table",
-                            thead { tr { th { "Session" } th { "Kind" } th { "Expires" } th { "" } } }
+                            thead { tr { th { {t(locale, "Session")} } th { {t(locale, "Kind")} } th { {t(locale, "Expires")} } th { "" } } }
                             tbody {
                                 for session in sessions() {
                                     tr { key: "{session.id}",
@@ -5516,7 +5538,7 @@ fn Settings() -> Element {
                                                         revision += 1;
                                                     });
                                                 }
-                                            }, "Revoke" }
+                                            }, {t(locale, "Revoke")} }
                                         }
                                     }
                                 }
