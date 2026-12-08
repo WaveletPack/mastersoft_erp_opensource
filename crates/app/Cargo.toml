@@ -13,6 +13,7 @@ desktop = ["dioxus/desktop"]
 mobile = ["dioxus/mobile"]
 
 [dependencies]
+uuid = { workspace = true }
 campus-domain = { workspace = true }
 campus-ui = { workspace = true }
 api = { package = "campus-api", path = "../api", default-features = false }

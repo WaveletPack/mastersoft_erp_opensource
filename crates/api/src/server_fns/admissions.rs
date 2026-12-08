@@ -123,6 +123,32 @@ pub async fn public_admission_apply(
     input: PublicApplicationInput,
 ) -> Result<String, ServerFnError> {
     let (institution_id, mut tx) = public_tenant(&input.institution_code).await?;
+    let idempotency = input
+        .idempotency_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    if let Some(key) = idempotency {
+        match campus_db::idempotency::claim(&mut tx, institution_id, None, key)
+            .await
+            .map_err(api_err)?
+        {
+            campus_db::idempotency::Claim::Replay(value) => {
+                tx.commit().await.map_err(api_err)?;
+                return Ok(value
+                    .get("application_no")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string());
+            }
+            campus_db::idempotency::Claim::InFlight => {
+                return Err(ServerFnError::new(
+                    "the application is still being submitted; please retry",
+                ));
+            }
+            campus_db::idempotency::Claim::Fresh => {}
+        }
+    }
     let full_name = input.full_name.trim();
     let email = input.email.trim().to_lowercase();
     if full_name.is_empty() || full_name.chars().count() > 120 {
@@ -217,6 +243,16 @@ pub async fn public_admission_apply(
     .execute(&mut *tx)
     .await
     .map_err(api_err)?;
+    if let Some(key) = idempotency {
+        campus_db::idempotency::complete(
+            &mut tx,
+            institution_id,
+            key,
+            &serde_json::json!({ "application_no": application_no }),
+        )
+        .await
+        .map_err(api_err)?;
+    }
     tx.commit().await.map_err(api_err)?;
     Ok(application_no)
 }

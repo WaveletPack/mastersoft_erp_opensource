@@ -24,6 +24,7 @@ pub mod fees;
 pub mod helpdesk;
 pub mod hostel;
 pub mod hr;
+pub mod idempotency;
 pub mod inventory;
 pub mod jobs;
 pub mod leaves;

@@ -947,6 +947,9 @@ pub struct PublicApplicationInput {
     pub phone: Option<String>,
     pub category: String,
     pub statement: Option<String>,
+    /// Random per-form key so a retried submission returns the first
+    /// application number instead of creating a duplicate.
+    pub idempotency_key: Option<String>,
 }
 
 /// A student leave request in the approval queue.

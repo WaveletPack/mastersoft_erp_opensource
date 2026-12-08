@@ -541,6 +541,7 @@ fn Apply() -> Element {
     let mut application_no = use_signal(|| None::<String>);
     let mut busy = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
+    let idempotency_key = use_signal(|| uuid::Uuid::new_v4().to_string());
 
     let load_cycles = move |_| {
         let code = institution_code();
@@ -573,6 +574,7 @@ fn Apply() -> Element {
                 phone: (!phone().is_empty()).then_some(phone()),
                 category: category(),
                 statement: (!statement().is_empty()).then_some(statement()),
+                idempotency_key: Some(idempotency_key()),
             };
             match api::public_admission_apply(input).await {
                 Ok(number) => application_no.set(Some(number)),

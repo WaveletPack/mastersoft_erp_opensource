@@ -1873,6 +1873,44 @@ async fn core_repositories_work_against_postgres() {
     assert_eq!(verified.status, "verified");
     assert_eq!(verified.notes.as_deref(), Some("Checked"));
 
+    // --------------------------------------------------------- idempotency
+    let idem_key = "it-idempotency-key-1";
+    assert_eq!(
+        campus_db::idempotency::claim(&mut tx, tenant, Some(admin.id), idem_key)
+            .await
+            .unwrap(),
+        campus_db::idempotency::Claim::Fresh
+    );
+    // While the first request holds the key it is in flight.
+    assert_eq!(
+        campus_db::idempotency::claim(&mut tx, tenant, Some(admin.id), idem_key)
+            .await
+            .unwrap(),
+        campus_db::idempotency::Claim::InFlight
+    );
+    let response = serde_json::json!({ "application_no": "APP-IT-1" });
+    campus_db::idempotency::complete(&mut tx, tenant, idem_key, &response)
+        .await
+        .unwrap();
+    assert_eq!(
+        campus_db::idempotency::claim(&mut tx, tenant, Some(admin.id), idem_key)
+            .await
+            .unwrap(),
+        campus_db::idempotency::Claim::Replay(response)
+    );
+    // Another institution cannot reuse the key.
+    assert!(
+        campus_db::idempotency::claim(&mut tx, Uuid::new_v4(), None, idem_key)
+            .await
+            .is_err()
+    );
+    // Too-short keys are rejected.
+    assert!(
+        campus_db::idempotency::claim(&mut tx, tenant, None, "short")
+            .await
+            .is_err()
+    );
+
     tx.rollback().await.unwrap();
 }
 
