@@ -994,6 +994,79 @@ async fn core_repositories_work_against_postgres() {
             .is_err()
     );
 
+    // ---------------------------------------------- application form fields
+    let field_id = campus_db::admissions::save_application_field(
+        &mut tx,
+        tenant,
+        None,
+        "previous_school",
+        "Previous school",
+        "text",
+        true,
+        &[],
+        1,
+    )
+    .await
+    .unwrap();
+    let active_fields = campus_db::admissions::list_application_fields(&mut tx, tenant, true)
+        .await
+        .unwrap();
+    let configured = active_fields.iter().find(|f| f.id == field_id).unwrap();
+    assert_eq!(configured.key, "previous_school");
+    assert!(configured.required);
+    // Keys are lowercase snake case.
+    assert!(
+        campus_db::admissions::save_application_field(
+            &mut tx,
+            tenant,
+            None,
+            "Bad Key",
+            "Bad",
+            "text",
+            false,
+            &[],
+            0,
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        campus_db::admissions::set_application_field_active(&mut tx, tenant, field_id, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        campus_db::admissions::list_application_fields(&mut tx, tenant, true)
+            .await
+            .unwrap()
+            .iter()
+            .all(|f| f.id != field_id)
+    );
+    // The upload credential is the exact application number and email.
+    let applicant = &applicant_rows[0];
+    assert!(
+        campus_db::admissions::find_public_applicant(
+            &mut tx,
+            tenant,
+            &applicant.application_no,
+            &applicant.email,
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    assert!(
+        campus_db::admissions::find_public_applicant(
+            &mut tx,
+            tenant,
+            &applicant.application_no,
+            "nobody@example.com",
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+
     // ---------------------------------------------------------- accounting
     let asset =
         campus_db::accounting::create_head(&mut tx, tenant, "TEST-1000", "Test cash", "asset")

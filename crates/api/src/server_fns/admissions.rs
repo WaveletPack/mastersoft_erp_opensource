@@ -5,8 +5,8 @@ use dioxus::prelude::*;
 use crate::server_fns::api_err;
 
 use crate::dto::{
-    AdmissionCycleItem, ApplicantItem, ListResponse, PublicAdmissionCycle, PublicApplicationInput,
-    SeatMatrixItem,
+    AdmissionCycleItem, ApplicantItem, ApplicationFieldInput, ApplicationFieldItem, ListResponse,
+    PublicAdmissionCycle, PublicApplicationInput, SeatMatrixItem,
 };
 
 #[server]
@@ -226,12 +226,42 @@ pub async fn public_admission_apply(
             .await
             .map_err(api_err)?;
     let application_no = format!("APP-{}-{sequence:04}", chrono::Utc::now().format("%Y"));
+    // Configurable fields: validate against the institution's current
+    // configuration and store only the known, non-empty answers.
+    let field_rows = campus_db::admissions::list_application_fields(&mut tx, institution_id, true)
+        .await
+        .map_err(api_err)?;
+    let fields = field_rows
+        .iter()
+        .map(campus_db::admissions::ApplicationFieldRow::to_field)
+        .collect::<Vec<_>>();
+    let answers = input
+        .custom_fields
+        .iter()
+        .cloned()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    campus_domain::admissions::validate_application_values(&fields, &answers)
+        .map_err(|error| ServerFnError::new(error.to_string()))?;
+    let custom_fields = serde_json::Value::Object(
+        field_rows
+            .iter()
+            .filter_map(|row| {
+                let value = answers.get(&row.key)?.trim();
+                (!value.is_empty()).then(|| {
+                    (
+                        row.key.clone(),
+                        serde_json::Value::String(value.to_string()),
+                    )
+                })
+            })
+            .collect(),
+    );
     let scores = serde_json::json!({ "statement": statement });
     sqlx::query(
         "INSERT INTO applicants
            (institution_id, cycle_id, application_no, full_name, email, phone,
-            category, academic_scores, status, submitted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'submitted', now())",
+            category, academic_scores, custom_fields, status, submitted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'submitted', now())",
     )
     .bind(institution_id)
     .bind(cycle)
@@ -241,6 +271,7 @@ pub async fn public_admission_apply(
     .bind(phone)
     .bind(&category)
     .bind(&scores)
+    .bind(&custom_fields)
     .execute(&mut *tx)
     .await
     .map_err(api_err)?;
@@ -272,6 +303,43 @@ pub async fn admission_seat_matrix_save(
     reserved: Vec<(String, u32)>,
 ) -> Result<bool, ServerFnError> {
     crate::server::admissions::save_seat_matrix(&cycle_id, total, reserved)
+        .await
+        .map_err(Into::into)
+}
+
+/// Fields the public application form should show. No account is needed.
+#[server]
+pub async fn public_application_fields(
+    institution_code: String,
+) -> Result<Vec<ApplicationFieldItem>, ServerFnError> {
+    let (institution_id, mut tx) = public_tenant(&institution_code).await?;
+    let rows = campus_db::admissions::list_application_fields(&mut tx, institution_id, true)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(crate::server::admissions::field_item)
+        .collect())
+}
+
+#[server]
+pub async fn application_fields() -> Result<Vec<ApplicationFieldItem>, ServerFnError> {
+    crate::server::admissions::application_fields()
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn application_field_save(input: ApplicationFieldInput) -> Result<String, ServerFnError> {
+    crate::server::admissions::save_application_field(input)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn application_field_set_active(id: String, active: bool) -> Result<bool, ServerFnError> {
+    crate::server::admissions::set_application_field_active(&id, active)
         .await
         .map_err(Into::into)
 }

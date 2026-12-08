@@ -112,6 +112,21 @@ Generated PDFs are also stored server-side under `CAMPUS_UPLOAD_DIR`
 | `accounting_post_voucher(date, narration, lines)` | `accounting:create` | Lines must balance and reference active heads |
 | `accounting_trial_balance()` | `accounting:view` | Debits/credits per head plus income/expense/net |
 
+## Admissions application form
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `public_application_fields(institution_code)` | Public | Active fields for the public form |
+| `application_fields()` | `admissions:view` | All fields, including inactive |
+| `application_field_save(input)` | `admissions:update` | Create or update; validated; audited |
+| `application_field_set_active(id, active)` | `admissions:update` | Show or hide a field |
+| `public_applicant_documents(institution_code, application_no, email)` | Public | Uploaded documents and their status |
+| `public_applicant_upload(institution_code, application_no, email, kind, file_name, data_base64)` | Public | PDF/PNG/JPEG sniffed server-side, at most 1 MB |
+
+`public_admission_apply` accepts `custom_fields` (key/value pairs) which are
+validated against the institution's active field configuration; required
+fields are enforced server-side.
+
 ## Admissions seats
 
 | Function | Permission | Notes |

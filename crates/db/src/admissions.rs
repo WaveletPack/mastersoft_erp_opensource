@@ -53,6 +53,7 @@ pub struct ApplicantRow {
     pub interview_score: Option<i32>,
     pub merit_score_bp: Option<i32>,
     pub merit_rank: Option<i32>,
+    pub custom_fields: Value,
 }
 
 pub async fn list_applicants(
@@ -68,7 +69,8 @@ pub async fn list_applicants(
     let rows = sqlx::query_as::<_, ApplicantRow>(
         r#"SELECT id, application_no, full_name, email, category, status,
                   coalesce((academic_scores->>'percentage')::int, 0) AS academic_bp,
-                  entrance_score, interview_score, merit_score_bp, merit_rank
+                  entrance_score, interview_score, merit_score_bp, merit_rank,
+                  custom_fields
            FROM applicants
            WHERE institution_id = $1 AND cycle_id = $2
              AND ($3::text IS NULL OR full_name ILIKE $3 ESCAPE '\' OR application_no ILIKE $3 ESCAPE '\')
@@ -547,5 +549,154 @@ pub async fn seat_usage(
     .bind(tenant)
     .bind(cycle_id)
     .fetch_all(conn)
+    .await?)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ApplicationFieldRow {
+    pub id: Uuid,
+    pub key: String,
+    pub label: String,
+    pub field_type: String,
+    pub required: bool,
+    pub options: Value,
+    pub sort_order: i32,
+    pub active: bool,
+}
+
+impl ApplicationFieldRow {
+    /// The domain shape used for validation.
+    pub fn to_field(&self) -> campus_domain::admissions::ApplicationField {
+        campus_domain::admissions::ApplicationField {
+            key: self.key.clone(),
+            label: self.label.clone(),
+            field_type: self.field_type.clone(),
+            required: self.required,
+            options: self
+                .options
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| item.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
+}
+
+pub async fn list_application_fields(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    only_active: bool,
+) -> DbResult<Vec<ApplicationFieldRow>> {
+    Ok(sqlx::query_as::<_, ApplicationFieldRow>(
+        "SELECT id, key, label, field_type, required, options, sort_order, active
+         FROM application_form_fields
+         WHERE institution_id = $1 AND (NOT $2 OR active)
+         ORDER BY sort_order, label",
+    )
+    .bind(tenant)
+    .bind(only_active)
+    .fetch_all(conn)
+    .await?)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn save_application_field(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    id: Option<Uuid>,
+    key: &str,
+    label: &str,
+    field_type: &str,
+    required: bool,
+    options: &[String],
+    sort_order: i32,
+) -> DbResult<Uuid> {
+    let field = campus_domain::admissions::ApplicationField {
+        key: key.trim().to_string(),
+        label: label.trim().to_string(),
+        field_type: field_type.to_string(),
+        required,
+        options: options.to_vec(),
+    };
+    field.validate()?;
+    let options =
+        serde_json::to_value(&field.options).map_err(|e| DbError::Integrity(e.to_string()))?;
+    let saved = if let Some(id) = id {
+        sqlx::query(
+            "UPDATE application_form_fields
+             SET key = $3, label = $4, field_type = $5, required = $6,
+                 options = $7, sort_order = $8, updated_at = now()
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(id)
+        .bind(&field.key)
+        .bind(&field.label)
+        .bind(&field.field_type)
+        .bind(field.required)
+        .bind(options)
+        .bind(sort_order)
+        .execute(&mut *conn)
+        .await?;
+        id
+    } else {
+        sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO application_form_fields
+               (institution_id, key, label, field_type, required, options, sort_order)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             RETURNING id",
+        )
+        .bind(tenant)
+        .bind(&field.key)
+        .bind(&field.label)
+        .bind(&field.field_type)
+        .bind(field.required)
+        .bind(options)
+        .bind(sort_order)
+        .fetch_one(&mut *conn)
+        .await?
+    };
+    Ok(saved)
+}
+
+pub async fn set_application_field_active(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    id: Uuid,
+    active: bool,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE application_form_fields SET active = $3, updated_at = now()
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(id)
+    .bind(active)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Finds an applicant for the applicant-facing document upload. The
+/// application number plus the email it was filed with act as the credential.
+pub async fn find_public_applicant(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    application_no: &str,
+    email: &str,
+) -> DbResult<Option<(Uuid, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, full_name FROM applicants
+         WHERE institution_id = $1 AND application_no = $2
+           AND lower(email) = lower($3)",
+    )
+    .bind(tenant)
+    .bind(application_no.trim())
+    .bind(email.trim())
+    .fetch_optional(conn)
     .await?)
 }

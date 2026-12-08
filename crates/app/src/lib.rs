@@ -538,6 +538,8 @@ fn Apply() -> Element {
     let locale = (prefs.locale)();
     let mut institution_code = use_signal(String::new);
     let mut cycles = use_signal(|| None::<Vec<api::PublicAdmissionCycle>>);
+    let mut fields = use_signal(Vec::<api::ApplicationFieldItem>::new);
+    let mut answers = use_signal(std::collections::BTreeMap::<String, String>::new);
     let mut cycle = use_signal(String::new);
     let mut full_name = use_signal(String::new);
     let mut email = use_signal(String::new);
@@ -545,15 +547,21 @@ fn Apply() -> Element {
     let mut category = use_signal(|| "general".to_string());
     let mut statement = use_signal(String::new);
     let mut application_no = use_signal(|| None::<String>);
+    let mut submitted_email = use_signal(String::new);
+    let mut upload_kind = use_signal(|| "marksheet".to_string());
+    let mut upload_file = use_signal(|| None::<(String, Vec<u8>)>);
+    let mut uploaded = use_signal(Vec::<api::ApplicantDocumentItem>::new);
+    let mut upload_revision = use_signal(|| 0u64);
     let mut busy = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
     let idempotency_key = use_signal(|| uuid::Uuid::new_v4().to_string());
 
     let load_cycles = move |_| {
         let code = institution_code();
         error.set(None);
         spawn(async move {
-            match api::public_admission_cycles(code).await {
+            match api::public_admission_cycles(code.clone()).await {
                 Ok(rows) => {
                     if let Some(first) = rows.first() {
                         cycle.set(first.id.clone());
@@ -562,8 +570,28 @@ fn Apply() -> Element {
                 }
                 Err(err) => error.set(Some(err.to_string())),
             }
+            match api::public_application_fields(code).await {
+                Ok(list) => fields.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
         });
     };
+
+    // Reload the applicant's documents whenever an upload succeeds.
+    use_effect(move || {
+        let _ = upload_revision();
+        let Some(number) = application_no() else {
+            return;
+        };
+        let code = institution_code();
+        let applicant_email = submitted_email();
+        spawn(async move {
+            match api::public_applicant_documents(code, number, applicant_email).await {
+                Ok(list) => uploaded.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
 
     let submit = move |event: FormEvent| {
         event.prevent_default();
@@ -571,6 +599,7 @@ fn Apply() -> Element {
             return;
         }
         busy.set(true);
+        error.set(None);
         spawn(async move {
             let input = api::PublicApplicationInput {
                 institution_code: institution_code(),
@@ -581,12 +610,43 @@ fn Apply() -> Element {
                 category: category(),
                 statement: (!statement().is_empty()).then_some(statement()),
                 idempotency_key: Some(idempotency_key()),
+                custom_fields: answers().into_iter().collect(),
             };
             match api::public_admission_apply(input).await {
-                Ok(number) => application_no.set(Some(number)),
+                Ok(number) => {
+                    submitted_email.set(email());
+                    application_no.set(Some(number));
+                }
                 Err(err) => error.set(Some(err.to_string())),
             }
             busy.set(false);
+        });
+    };
+
+    let upload = move |_| {
+        let Some((file_name, bytes)) = upload_file() else {
+            error.set(Some("Choose a file first".into()));
+            return;
+        };
+        let Some(number) = application_no() else {
+            return;
+        };
+        let code = institution_code();
+        let applicant_email = submitted_email();
+        let kind = upload_kind();
+        let data = base64_bytes(&bytes);
+        error.set(None);
+        spawn(async move {
+            match api::public_applicant_upload(code, number, applicant_email, kind, file_name, data)
+                .await
+            {
+                Ok(_) => {
+                    message.set(Some("Document uploaded".into()));
+                    upload_file.set(None);
+                    upload_revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
         });
     };
 
@@ -603,6 +663,87 @@ fn Apply() -> Element {
                     div { class: "mono", style: "font-size:var(--text-xl);font-weight:650;margin-top:4px", "{number}" }
                     div { class: "small muted", style: "margin-top:8px",
                         {t(locale, "Keep it safe; the admissions office uses it to track your application.")}
+                    }
+                    div { style: "height:20px" }
+                    h3 { class: "section-title", {t(locale, "Supporting documents")} }
+                    if let Some(message) = message() {
+                        div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" }
+                    }
+                    if let Some(message) = error() {
+                        div { class: "badge badge-danger", style: "margin-bottom:8px", role: "alert", "{message}" }
+                    }
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Document kind").to_string(),
+                            ui::SelectInput {
+                                value: upload_kind(),
+                                options: api::APPLICANT_DOCUMENT_KINDS
+                                    .iter()
+                                    .map(|kind| (kind.to_string(), kind.replace('_', " ")))
+                                    .collect::<Vec<_>>(),
+                                onchange: move |value| upload_kind.set(value),
+                            }
+                        }
+                        ui::Field { label: t(locale, "File").to_string(), hint: Some(t(locale, "PDF, PNG or JPEG, up to 1 MB").to_string()),
+                            input {
+                                class: "input",
+                                r#type: "file",
+                                accept: ".pdf,.png,.jpg,.jpeg",
+                                onchange: move |event: FormEvent| {
+                                    if let Some(file) = event.files().first() {
+                                        let name = file.name();
+                                        let file = file.clone();
+                                        spawn(async move {
+                                            match file.read_bytes().await {
+                                                Ok(bytes) => upload_file.set(Some((name, bytes.to_vec()))),
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                            }
+                        }
+                    }
+                    if let Some((name, bytes)) = upload_file() {
+                        div { class: "small muted", style: "margin-top:4px",
+                            "{name} · {format_bytes(bytes.len() as u64)}"
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { onclick: upload, disabled: upload_file().is_none(),
+                            {t(locale, "Upload document")}
+                        }
+                    }
+                    if !uploaded().is_empty() {
+                        div { class: "table-wrap", style: "margin-top:12px",
+                            table { class: "table",
+                                thead { tr {
+                                    th { {t(locale, "Document")} }
+                                    th { {t(locale, "File")} }
+                                    th { {t(locale, "Status")} }
+                                } }
+                                tbody {
+                                    for row in uploaded() {
+                                        tr { key: "{row.id}",
+                                            td { class: "small", {row.kind.replace('_', " ")} }
+                                            td { class: "small", "{row.file_name}" }
+                                            td {
+                                                span {
+                                                    class: match row.status.as_str() {
+                                                        "verified" => "badge badge-positive",
+                                                        "rejected" => "badge badge-danger",
+                                                        _ => "badge",
+                                                    },
+                                                    "{row.status}"
+                                                }
+                                                if let Some(notes) = row.notes.clone() {
+                                                    div { class: "xs muted", "{notes}" }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Link { to: Route::Dashboard {}, class: "btn", style: "margin-top:12px",
                         {t(locale, "Back to sign in")}
@@ -659,6 +800,16 @@ fn Apply() -> Element {
                                         }
                                     }
                                 }
+                                for field in fields() {
+                                    DynamicField {
+                                        key: "{field.key}",
+                                        value: answers().get(&field.key).cloned().unwrap_or_default(),
+                                        field: field.clone(),
+                                        onchange: move |(key, value): (String, String)| {
+                                            answers.write().insert(key, value);
+                                        },
+                                    }
+                                }
                                 ui::Field { label: t(locale, "Statement").to_string(),
                                     textarea {
                                         class: "textarea",
@@ -675,6 +826,76 @@ fn Apply() -> Element {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// One configurable application field, rendered by its configured type.
+#[component]
+fn DynamicField(
+    field: api::ApplicationFieldItem,
+    value: String,
+    onchange: EventHandler<(String, String)>,
+) -> Element {
+    let key = field.key.clone();
+    let label = field.label.clone();
+    let required = field.required;
+    if field.field_type == "select" {
+        let options = field
+            .options
+            .iter()
+            .map(|option| (option.clone(), option.clone()))
+            .collect::<Vec<_>>();
+        rsx! {
+            ui::Field { label: label.clone(), required,
+                ui::SelectInput { value: value.clone(), options,
+                    onchange: {
+                        let key = key.clone();
+                        move |choice| onchange.call((key.clone(), choice))
+                    },
+                }
+            }
+        }
+    } else if field.field_type == "textarea" {
+        rsx! {
+            ui::Field { label: label.clone(), required,
+                textarea {
+                    class: "textarea",
+                    rows: "3",
+                    value: "{value}",
+                    oninput: {
+                        let key = key.clone();
+                        move |event: FormEvent| onchange.call((key.clone(), event.value()))
+                    },
+                }
+            }
+        }
+    } else if field.field_type == "checkbox" {
+        let checked = value == "true";
+        rsx! {
+            label { class: "row", style: "gap:6px;align-items:center;margin:8px 0",
+                input {
+                    r#type: "checkbox",
+                    checked,
+                    onchange: {
+                        let key = key.clone();
+                        move |_| onchange.call((key.clone(), if checked { "false".into() } else { "true".into() }))
+                    },
+                }
+                span { class: "small", "{label}" }
+                if required { span { " *" } }
+            }
+        }
+    } else {
+        rsx! {
+            ui::Field { label: label.clone(), required,
+                ui::TextInput { value: value.clone(), kind: field.field_type.clone(),
+                    oninput: {
+                        let key = key.clone();
+                        move |v| onchange.call((key.clone(), v))
+                    },
                 }
             }
         }
@@ -1828,6 +2049,17 @@ fn EnrolmentCard(student_id: String) -> Element {
     }
 }
 
+/// Human-readable file size for upload hints.
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1_048_576 {
+        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
+    } else if bytes >= 1024 {
+        format!("{:.0} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
 /// Consent records, personal-data export and retention purging.
 #[component]
 fn PrivacyCard(student_id: String) -> Element {
@@ -1974,8 +2206,11 @@ fn PrivacyCard(student_id: String) -> Element {
 
 /// Base64 for a data-URL download (the JSON is already UTF-8 text).
 fn base64_json(value: String) -> String {
+    base64_bytes(value.as_bytes())
+}
+
+fn base64_bytes(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bytes = value.as_bytes();
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b = [
@@ -5304,6 +5539,9 @@ fn Admissions() -> Element {
                     td {
                         div { style: "font-weight:600", "{applicant.full_name}" }
                         div { class: "xs muted", "{applicant.email}" }
+                        for (key, value) in applicant.custom_fields.clone() {
+                            div { class: "xs muted", key: "{key}", "{key}: {value}" }
+                        }
                     }
                     td { span { class: "badge", "{applicant.category}" } }
                     td { class: "num", {applicant.merit_score_bp.map(|v| format!("{:.2}%", v as f64 / 100.0)).unwrap_or_default()} }
@@ -5460,6 +5698,7 @@ fn Admissions() -> Element {
                             }
                         }
                         SeatMatrixCard { cycle_id: selected_id.clone() }
+                        ApplicationFieldsCard {}
                     }
                     ui::Table {
                         headers: vec![
@@ -5681,6 +5920,186 @@ fn SeatMatrixCard(cycle_id: String) -> Element {
             }
             div { class: "row", style: "margin-top:12px;justify-content:flex-end",
                 ui::Button { onclick: save, {t(locale, "Save seat matrix")} }
+            }
+        }
+    }
+}
+
+/// Configures the extra fields shown on the public application form.
+#[component]
+fn ApplicationFieldsCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::ApplicationFieldItem>::new);
+    let mut editing = use_signal(|| None::<String>);
+    let mut key = use_signal(String::new);
+    let mut label = use_signal(String::new);
+    let mut field_type = use_signal(|| "text".to_string());
+    let mut required = use_signal(|| false);
+    let mut options = use_signal(String::new);
+    let mut order = use_signal(|| "0".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::application_fields().await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let reset = move |_| {
+        editing.set(None);
+        key.set(String::new());
+        label.set(String::new());
+        field_type.set("text".into());
+        required.set(false);
+        options.set(String::new());
+        order.set("0".into());
+    };
+
+    let save = move |_| {
+        let input = api::ApplicationFieldInput {
+            id: editing(),
+            key: key(),
+            label: label(),
+            field_type: field_type(),
+            required: required(),
+            options: options()
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .collect(),
+            sort_order: order().trim().parse().unwrap_or(0),
+        };
+        spawn(async move {
+            match api::application_field_save(input).await {
+                Ok(_) => {
+                    message.set(Some("Field saved".into()));
+                    editing.set(None);
+                    key.set(String::new());
+                    label.set(String::new());
+                    options.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:12px" }
+        ui::Card { title: t(locale, "Application form fields").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            if rows().is_empty() {
+                div { class: "small muted", style: "margin-bottom:8px",
+                    {t(locale, "The public application form has no extra fields yet.")}
+                }
+            } else {
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr {
+                            th { {t(locale, "Field")} }
+                            th { {t(locale, "Type")} }
+                            th { {t(locale, "Required")} }
+                            th { {t(locale, "Active")} }
+                            th { "" }
+                        } }
+                        tbody {
+                            for row in rows() {
+                                tr { key: "{row.id}",
+                                    td {
+                                        div { style: "font-weight:600", "{row.label}" }
+                                        div { class: "xs muted mono", "{row.key}" }
+                                    }
+                                    td { span { class: "badge", "{row.field_type}" } }
+                                    td { if row.required { span { class: "badge badge-warning", {t(locale, "Required")} } } }
+                                    td { if row.active { span { class: "badge badge-positive", {t(locale, "Active")} } } }
+                                    td { class: "right",
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let row = row.clone();
+                                                move |_| {
+                                                    editing.set(Some(row.id.clone()));
+                                                    key.set(row.key.clone());
+                                                    label.set(row.label.clone());
+                                                    field_type.set(row.field_type.clone());
+                                                    required.set(row.required);
+                                                    options.set(row.options.join(", "));
+                                                    order.set(row.sort_order.to_string());
+                                                }
+                                            },
+                                            {t(locale, "Edit")}
+                                        }
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                let active = row.active;
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    spawn(async move {
+                                                        match api::application_field_set_active(id, !active).await {
+                                                            Ok(_) => revision += 1,
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            if row.active { {t(locale, "Deactivate")} } else { {t(locale, "Activate")} }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "form-row", style: "margin-top:12px",
+                ui::Field { label: t(locale, "Key").to_string(), required: true, hint: Some(t(locale, "lowercase_letters_and_underscores").to_string()),
+                    ui::TextInput { value: "{key}", oninput: move |v| key.set(v) }
+                }
+                ui::Field { label: t(locale, "Label").to_string(), required: true,
+                    ui::TextInput { value: "{label}", oninput: move |v| label.set(v) }
+                }
+                ui::Field { label: t(locale, "Type").to_string(),
+                    ui::SelectInput {
+                        value: field_type(),
+                        options: vec![
+                            ("text".into(), "Text".into()),
+                            ("textarea".into(), "Long text".into()),
+                            ("select".into(), "Choice".into()),
+                            ("number".into(), "Number".into()),
+                            ("date".into(), "Date".into()),
+                            ("checkbox".into(), "Yes/no".into()),
+                        ],
+                        onchange: move |value| field_type.set(value),
+                    }
+                }
+                ui::Field { label: t(locale, "Order").to_string(),
+                    ui::TextInput { value: "{order}", kind: "number", oninput: move |v| order.set(v) }
+                }
+            }
+            div { class: "form-row", style: "margin-top:8px",
+                ui::Field { label: t(locale, "Options").to_string(), hint: Some(t(locale, "Comma separated, for choice fields").to_string()),
+                    ui::TextInput { value: "{options}", oninput: move |v| options.set(v) }
+                }
+                label { class: "row", style: "gap:6px;align-items:center;margin-top:20px",
+                    input { r#type: "checkbox", checked: required(), onchange: move |_| required.toggle() }
+                    span { class: "small", {t(locale, "Required")} }
+                }
+                span { class: "spacer" }
+                ui::Button { onclick: reset, {t(locale, "New field")} }
+                ui::Button { variant: ui::ButtonVariant::Primary, onclick: save,
+                    if editing().is_some() { {t(locale, "Update field")} } else { {t(locale, "Add field")} }
+                }
             }
         }
     }

@@ -10,7 +10,8 @@ use campus_domain::admissions::{
 use campus_domain::rbac::{Action, Module, Permission};
 
 use crate::dto::{
-    AdmissionCycleItem, ApplicantItem, ListResponse, SeatCategoryCount, SeatMatrixItem,
+    AdmissionCycleItem, ApplicantItem, ApplicationFieldInput, ApplicationFieldItem, ListResponse,
+    SeatCategoryCount, SeatMatrixItem,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::server::request;
@@ -83,6 +84,18 @@ pub async fn applicants(
                 interview_score: a.interview_score,
                 merit_score_bp: a.merit_score_bp,
                 merit_rank: a.merit_rank,
+                custom_fields: a
+                    .custom_fields
+                    .as_object()
+                    .map(|fields| {
+                        fields
+                            .iter()
+                            .filter_map(|(key, value)| {
+                                value.as_str().map(|value| (key.clone(), value.to_string()))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             })
             .collect(),
         None,
@@ -297,4 +310,85 @@ pub async fn save_seat_matrix(
     .await?;
     scope.commit().await?;
     Ok(saved)
+}
+
+/// Maps a stored field row to the shared DTO.
+pub(crate) fn field_item(row: campus_db::admissions::ApplicationFieldRow) -> ApplicationFieldItem {
+    ApplicationFieldItem {
+        id: row.id.to_string(),
+        key: row.key,
+        label: row.label,
+        field_type: row.field_type,
+        required: row.required,
+        options: row
+            .options
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        sort_order: row.sort_order,
+        active: row.active,
+    }
+}
+
+pub async fn application_fields() -> ApiResult<Vec<ApplicationFieldItem>> {
+    let mut scope = request::scope(Permission::view(Module::Admissions)).await?;
+    let rows =
+        repo::list_application_fields(&mut scope.tx, scope.ctx.institution.id, false).await?;
+    scope.commit().await?;
+    Ok(rows.into_iter().map(field_item).collect())
+}
+
+pub async fn save_application_field(input: ApplicationFieldInput) -> ApiResult<String> {
+    let mut scope = request::scope(Permission::new(Module::Admissions, Action::Update)).await?;
+    let id = input
+        .id
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .map(|value| parse_id(value, "id"))
+        .transpose()?;
+    let saved = repo::save_application_field(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        id,
+        &input.key,
+        &input.label,
+        &input.field_type,
+        input.required,
+        &input.options,
+        input.sort_order,
+    )
+    .await?;
+    campus_db::auth::write_audit(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        Some(scope.ctx.user.id),
+        scope.ctx.impersonated_by,
+        if id.is_some() { "update" } else { "create" },
+        "application_form_field",
+        Some(&saved.to_string()),
+        None,
+        Some(&serde_json::json!({
+            "key": input.key, "label": input.label, "field_type": input.field_type,
+        })),
+        None,
+        None,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(saved.to_string())
+}
+
+pub async fn set_application_field_active(id: &str, active: bool) -> ApiResult<bool> {
+    let mut scope = request::scope(Permission::new(Module::Admissions, Action::Update)).await?;
+    let id = parse_id(id, "id")?;
+    let changed =
+        repo::set_application_field_active(&mut scope.tx, scope.ctx.institution.id, id, active)
+            .await?;
+    scope.commit().await?;
+    Ok(changed)
 }

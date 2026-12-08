@@ -501,6 +501,8 @@ pub struct ApplicantItem {
     pub interview_score: Option<i32>,
     pub merit_score_bp: Option<i32>,
     pub merit_rank: Option<i32>,
+    /// Answers to the configurable application fields, as (key, value).
+    pub custom_fields: Vec<(String, String)>,
 }
 
 /// Outcome of a bulk CSV import.
@@ -950,6 +952,8 @@ pub struct PublicApplicationInput {
     /// Random per-form key so a retried submission returns the first
     /// application number instead of creating a duplicate.
     pub idempotency_key: Option<String>,
+    /// Answers to the institution's configurable fields, keyed by field key.
+    pub custom_fields: Vec<(String, String)>,
 }
 
 /// A student leave request in the approval queue.
@@ -1460,4 +1464,29 @@ pub struct OpacBookItem {
     pub category: Option<String>,
     pub copies_total: i64,
     pub copies_available: i64,
+}
+
+/// A configurable field on the public application form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplicationFieldItem {
+    pub id: String,
+    pub key: String,
+    pub label: String,
+    pub field_type: String,
+    pub required: bool,
+    pub options: Vec<String>,
+    pub sort_order: i32,
+    pub active: bool,
+}
+
+/// Create or update a configurable application-form field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplicationFieldInput {
+    pub id: Option<String>,
+    pub key: String,
+    pub label: String,
+    pub field_type: String,
+    pub required: bool,
+    pub options: Vec<String>,
+    pub sort_order: i32,
 }

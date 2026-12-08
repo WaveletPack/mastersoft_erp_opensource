@@ -72,7 +72,13 @@ impersonated user and the administrator.
 - **Admissions**: pick a cycle on the left. *Generate merit list* ranks
   applicants with the configured rules. Each applicant row offers
   *Offer* (issue an offer letter) or *Admit* (create the student record and
-  fee liability).
+  fee liability), and *Documents* opens the verification panel for uploaded
+  files (verify or reject with notes). Answers to the extra application
+  fields appear under the applicant's name.
+- **Application form fields** (Admissions): add fields to the public form
+  (text, long text, choice, number, date or yes/no), mark them required,
+  reorder them, edit them or deactivate them. Choice fields take a comma
+  separated option list.
 - **Seat matrix**: set the total seats and each reserved category for the
   cycle; offers are refused once a category is full. The matrix table shows
   seats, offers already issued and what remains.
@@ -233,7 +239,12 @@ impersonated user and the administrator.
 - **Public application form** at `/apply` (linked from the sign-in screen): no
   account is needed. Enter the institution code (the demo is
   `campusrs-demo`), continue, and fill the form for an open admission cycle.
-  The submission returns an application number to keep.
+  The institution can add its own fields (see the admissions office section),
+  and they appear on this form automatically.
+- The submission returns an application number to keep. On the same page you
+  can upload supporting documents (PDF, PNG or JPEG, up to 1 MB each) using the
+  application number and the email you applied with, and see each document's
+  verification status.
 - Signed-in applicants can track the status (submitted, verified,
   merit-listed, offered, admitted) from the admissions screen. Once admitted,
   the applicant becomes a student.

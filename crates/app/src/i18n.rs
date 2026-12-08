@@ -2116,6 +2116,110 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Transfer") => Some("மாற்று"),
         (Locale::Ar, "Transfer") => Some("نقل"),
 
+        (Locale::Hi, "Supporting documents") => Some("सहायक दस्तावेज़"),
+        (Locale::Ta, "Supporting documents") => Some("துணை ஆவணங்கள்"),
+        (Locale::Ar, "Supporting documents") => Some("المستندات الداعمة"),
+
+        (Locale::Hi, "Document kind") => Some("दस्तावेज़ प्रकार"),
+        (Locale::Ta, "Document kind") => Some("ஆவண வகை"),
+        (Locale::Ar, "Document kind") => Some("نوع المستند"),
+
+        (Locale::Hi, "PDF, PNG or JPEG, up to 1 MB") => Some("PDF, PNG या JPEG, अधिकतम 1 MB"),
+        (Locale::Ta, "PDF, PNG or JPEG, up to 1 MB") => Some("PDF, PNG அல்லது JPEG, அதிகபட்சம் 1 MB"),
+        (Locale::Ar, "PDF, PNG or JPEG, up to 1 MB") => {
+            Some("PDF أو PNG أو JPEG، بحد أقصى 1 ميغابايت")
+        }
+
+        (Locale::Hi, "Upload document") => Some("दस्तावेज़ अपलोड करें"),
+        (Locale::Ta, "Upload document") => Some("ஆவணத்தைப் பதிவேற்று"),
+        (Locale::Ar, "Upload document") => Some("رفع المستند"),
+
+        (Locale::Hi, "Document") => Some("दस्तावेज़"),
+        (Locale::Ta, "Document") => Some("ஆவணம்"),
+        (Locale::Ar, "Document") => Some("المستند"),
+
+        (Locale::Hi, "Application form fields") => Some("आवेदन फॉर्म फ़ील्ड"),
+        (Locale::Ta, "Application form fields") => Some("விண்ணப்ப படிவ புலங்கள்"),
+        (Locale::Ar, "Application form fields") => Some("حقول نموذج الطلب"),
+
+        (Locale::Hi, "The public application form has no extra fields yet.") => {
+            Some("सार्वजनिक आवेदन फॉर्म में अभी कोई अतिरिक्त फ़ील्ड नहीं है।")
+        }
+        (Locale::Ta, "The public application form has no extra fields yet.") => {
+            Some("பொது விண்ணப்ப படிவத்தில் இன்னும் கூடுதல் புலங்கள் இல்லை.")
+        }
+        (Locale::Ar, "The public application form has no extra fields yet.") => {
+            Some("لا توجد حقول إضافية في نموذج الطلب العام بعد.")
+        }
+
+        (Locale::Hi, "Field") => Some("फ़ील्ड"),
+        (Locale::Ta, "Field") => Some("புலம்"),
+        (Locale::Ar, "Field") => Some("حقل"),
+
+        (Locale::Hi, "Type") => Some("प्रकार"),
+        (Locale::Ta, "Type") => Some("வகை"),
+        (Locale::Ar, "Type") => Some("النوع"),
+
+        (Locale::Hi, "Required") => Some("आवश्यक"),
+        (Locale::Ta, "Required") => Some("கட்டாயம��"),
+        (Locale::Ar, "Required") => Some("مطلوب"),
+
+        (Locale::Hi, "Active") => Some("सक्रिय"),
+        (Locale::Ta, "Active") => Some("செயலில்"),
+        (Locale::Ar, "Active") => Some("نشط"),
+
+        (Locale::Hi, "Edit") => Some("संपादित करें"),
+        (Locale::Ta, "Edit") => Some("திருத்து"),
+        (Locale::Ar, "Edit") => Some("تحرير"),
+
+        (Locale::Hi, "Deactivate") => Some("निष्क्रिय करें"),
+        (Locale::Ta, "Deactivate") => Some("செயலிழக்கச் செய்"),
+        (Locale::Ar, "Deactivate") => Some("إلغاء التنشيط"),
+
+        (Locale::Hi, "Activate") => Some("सक्रिय करें"),
+        (Locale::Ta, "Activate") => Some("செயல்படுத்து"),
+        (Locale::Ar, "Activate") => Some("تنشيط"),
+
+        (Locale::Hi, "Key") => Some("कुंजी"),
+        (Locale::Ta, "Key") => Some("விசை"),
+        (Locale::Ar, "Key") => Some("المفتاح"),
+
+        (Locale::Hi, "lowercase_letters_and_underscores") => Some("छोटे अक्षर और अंडरस्कोर"),
+        (Locale::Ta, "lowercase_letters_and_underscores") => Some("சிறிய எழுத்துகள் மற்றும் அடிக்கோடு"),
+        (Locale::Ar, "lowercase_letters_and_underscores") => Some("أحرف صغيرة وشرطات سفلية"),
+
+        (Locale::Hi, "Label") => Some("लेबल"),
+        (Locale::Ta, "Label") => Some("லேபிள்"),
+        (Locale::Ar, "Label") => Some("التسمية"),
+
+        (Locale::Hi, "Order") => Some("क्रम"),
+        (Locale::Ta, "Order") => Some("வரிசை"),
+        (Locale::Ar, "Order") => Some("الترتيب"),
+
+        (Locale::Hi, "Options") => Some("विकल्प"),
+        (Locale::Ta, "Options") => Some("விருப்பங்கள்"),
+        (Locale::Ar, "Options") => Some("الخيارات"),
+
+        (Locale::Hi, "Comma separated, for choice fields") => {
+            Some("अल्पविराम से अलग, विकल्प फ़ील्ड के लिए")
+        }
+        (Locale::Ta, "Comma separated, for choice fields") => {
+            Some("காற்புள்ளியால் பிரிக்கப்பட்டது, தேர்வு புலங்களுக்கு")
+        }
+        (Locale::Ar, "Comma separated, for choice fields") => Some("مفصولة بفواصل، لحقول الاختيار"),
+
+        (Locale::Hi, "New field") => Some("नई फ़ील्ड"),
+        (Locale::Ta, "New field") => Some("புதிய புலம்"),
+        (Locale::Ar, "New field") => Some("حقل جديد"),
+
+        (Locale::Hi, "Update field") => Some("फ़ील्ड अपडेट करें"),
+        (Locale::Ta, "Update field") => Some("புலத்தைப் புதுப்பி"),
+        (Locale::Ar, "Update field") => Some("تحديث الحقل"),
+
+        (Locale::Hi, "Add field") => Some("फ़ील्ड जोड़ें"),
+        (Locale::Ta, "Add field") => Some("புலத்தைச் சேர்"),
+        (Locale::Ar, "Add field") => Some("إضافة حقل"),
+
         _ => None,
     };
     translated.unwrap_or(key)
