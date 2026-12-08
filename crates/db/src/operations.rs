@@ -196,3 +196,65 @@ pub async fn create(
     };
     Ok(row.0)
 }
+
+/// Editable column per module page. Static allow-list; never user input.
+fn editable(module: &str) -> Option<(&'static str, &'static str)> {
+    match module {
+        "events" => Some(("events", "title")),
+        "inventory" => Some(("inventory_items", "name")),
+        "lms" => Some(("lms_courses", "title")),
+        "hr" => Some(("staff", "designation")),
+        "alumni" => Some(("alumni_records", "current_company")),
+        _ => None,
+    }
+}
+
+/// Deletes one record from a module page.
+pub async fn delete(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    module: &str,
+    id: Uuid,
+) -> DbResult<bool> {
+    let (table, _) = editable(module).ok_or_else(|| {
+        DbError::Domain(campus_domain::DomainError::validation(format!(
+            "module {module} has no delete operation"
+        )))
+    })?;
+    let sql = format!("DELETE FROM {table} WHERE institution_id = $1 AND id = $2");
+    let result = sqlx::query(&sql)
+        .bind(tenant)
+        .bind(id)
+        .execute(conn)
+        .await
+        .map_err(|e| DbError::from_sqlx(e, module))?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Updates the primary editable field of a module record.
+pub async fn update(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    module: &str,
+    id: Uuid,
+    value: &str,
+) -> DbResult<bool> {
+    let (table, column) = editable(module).ok_or_else(|| {
+        DbError::Domain(campus_domain::DomainError::validation(format!(
+            "module {module} has no update operation"
+        )))
+    })?;
+    if value.trim().is_empty() {
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation(column, "cannot be empty"),
+        ));
+    }
+    let sql = format!("UPDATE {table} SET {column} = $3 WHERE institution_id = $1 AND id = $2");
+    let result = sqlx::query(&sql)
+        .bind(tenant)
+        .bind(id)
+        .bind(value.trim())
+        .execute(conn)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}

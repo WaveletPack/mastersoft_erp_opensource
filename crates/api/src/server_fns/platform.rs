@@ -264,3 +264,74 @@ pub async fn module_create(
     tx.commit().await.map_err(api_err)?;
     Ok(id.to_string())
 }
+
+/// Deletes a record from a module page.
+#[server]
+pub async fn module_delete(module: String, id: String) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module as RbacModule, Permission};
+    let parsed: RbacModule = module
+        .parse()
+        .map_err(|_| ServerFnError::new("unknown module"))?;
+    let context = auth::require(Permission::new(parsed, Action::Delete)).await?;
+    let record = uuid::Uuid::parse_str(&id).map_err(|_| ServerFnError::new("invalid id"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let deleted = campus_db::operations::delete(&mut tx, context.institution.id, &module, record)
+        .await
+        .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "delete",
+        &module,
+        Some(&id),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(deleted)
+}
+
+/// Updates the primary editable field of a module record.
+#[server]
+pub async fn module_update(
+    module: String,
+    id: String,
+    value: String,
+) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module as RbacModule, Permission};
+    let parsed: RbacModule = module
+        .parse()
+        .map_err(|_| ServerFnError::new("unknown module"))?;
+    let context = auth::require(Permission::new(parsed, Action::Update)).await?;
+    let record = uuid::Uuid::parse_str(&id).map_err(|_| ServerFnError::new("invalid id"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let updated =
+        campus_db::operations::update(&mut tx, context.institution.id, &module, record, &value)
+            .await
+            .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "update",
+        &module,
+        Some(&id),
+        None,
+        Some(&serde_json::json!({ "value": value })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(updated)
+}

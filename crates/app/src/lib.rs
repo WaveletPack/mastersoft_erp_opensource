@@ -139,6 +139,8 @@ pub fn App() -> Element {
 
 #[component]
 fn LoginScreen() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut session = use_session();
     let mut email = use_signal(|| "admin@demo.campusrs.test".to_string());
     let mut password = use_signal(String::new);
@@ -177,10 +179,10 @@ fn LoginScreen() -> Element {
                         div { class: "xs muted", "Ink & Paper Education ERP" }
                     }
                 }
-                h1 { class: "login-title", "Sign in" }
+                h1 { class: "login-title", {t(locale, "Sign in")} }
                 p { class: "login-sub", "Use your institution account to continue." }
                 form { class: "login-form", onsubmit: submit,
-                    ui::Field { label: "Email", required: true,
+                    ui::Field { label: t(locale, "Email").to_string(), required: true,
                         ui::TextInput {
                             value: "{email}",
                             kind: "email",
@@ -188,7 +190,7 @@ fn LoginScreen() -> Element {
                             oninput: move |value| email.set(value),
                         }
                     }
-                    ui::Field { label: "Password", required: true,
+                    ui::Field { label: t(locale, "Password").to_string(), required: true,
                         ui::TextInput {
                             value: "{password}",
                             kind: "password",
@@ -200,7 +202,7 @@ fn LoginScreen() -> Element {
                         div { class: "badge badge-danger", role: "alert", "{message}" }
                     }
                     ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(),
-                        if busy() { "Signing in…" } else { "Sign in" }
+                        {if busy() { "Signing in…" } else { t(locale, "Sign in") }}
                     }
                 }
                 div { class: "login-hint",
@@ -596,7 +598,7 @@ fn Shell() -> Element {
                         class: "btn btn-ghost btn-sm hide-mobile",
                         r#type: "button",
                         onclick: move |_| palette_open.set(true),
-                        span { class: "muted", "Jump to…" }
+                        span { class: "muted", {t(locale, "Jump to…")} }
                         span { class: "kbd", "Ctrl K" }
                     }
                     div { class: "topbar-spacer" }
@@ -685,6 +687,8 @@ fn Shell() -> Element {
 
 #[component]
 fn Dashboard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut summary = use_signal(|| None::<DashboardSummary>);
     let mut error = use_signal(|| None::<String>);
     use_effect(move || {
@@ -717,23 +721,23 @@ fn Dashboard() -> Element {
             rsx! {
                 div { class: "bento",
                     ui::StatTile {
-                        label: "Students",
+                        label: t(locale, "Students").to_string(),
                         value: format!("{}", data.students_total),
                         hint: Some(format!("{} active", data.students_active)),
                     }
                     ui::StatTile {
-                        label: "Fees collected",
+                        label: t(locale, "Fees collected").to_string(),
                         value: Money::from_minor(data.fee_collected_minor).format_inr(),
                         hint: Some(format!("{} overdue invoices", data.overdue_invoices)),
                         spark: fee_spark,
                     }
                     ui::StatTile {
-                        label: "Outstanding",
+                        label: t(locale, "Outstanding").to_string(),
                         value: Money::from_minor(data.fee_outstanding_minor).format_inr(),
                         hint: Some("Across all open invoices".into()),
                     }
                     ui::StatTile {
-                        label: "Attendance today",
+                        label: t(locale, "Attendance today").to_string(),
                         value: data
                             .attendance_today_bp
                             .map(|bp| format!("{:.1}%", f64::from(bp) / 100.0))
@@ -741,7 +745,7 @@ fn Dashboard() -> Element {
                         hint: Some(format!("{} exams upcoming", data.upcoming_exams)),
                     }
                     div { class: "card span-8",
-                        div { class: "card-header", h3 { class: "card-title", "Fee collection · last 6 months" } }
+                        div { class: "card-header", h3 { class: "card-title", {t(locale, "Fee collection · last 6 months")} } }
                         if bar_data.is_empty() {
                             ui::EmptyState { title: "No collections yet".to_string(), body: Some("Payments recorded by the accounts desk appear here.".to_string()) }
                         } else {
@@ -749,7 +753,7 @@ fn Dashboard() -> Element {
                         }
                     }
                     div { class: "card span-4",
-                        div { class: "card-header", h3 { class: "card-title", "Admission funnel" } }
+                        div { class: "card-header", h3 { class: "card-title", {t(locale, "Admission funnel")} } }
                         div { class: "stack",
                             for stage in data.admission_funnel.clone() {
                                 div { key: "{stage.stage}", class: "row",
@@ -764,7 +768,7 @@ fn Dashboard() -> Element {
                         }
                     }
                     div { class: "card span-8",
-                        div { class: "card-header", h3 { class: "card-title", "Attendance · last 14 days" } }
+                        div { class: "card-header", h3 { class: "card-title", {t(locale, "Attendance · last 14 days")} } }
                         div { class: "row", style: "gap:4px",
                             for cell in data.attendance_heatmap {
                                 div {
@@ -776,7 +780,7 @@ fn Dashboard() -> Element {
                         }
                     }
                     div { class: "card span-4",
-                        div { class: "card-header", h3 { class: "card-title", "At a glance" } }
+                        div { class: "card-header", h3 { class: "card-title", {t(locale, "At a glance")} } }
                         dl { class: "kv",
                             dt { "Staff" } dd { class: "num", "{data.staff_total}" }
                             dt { "Library issued" } dd { class: "num", "{data.library_issued}" }
@@ -2123,6 +2127,7 @@ fn ModulePage(module: String) -> Element {
     let mut overview = use_signal(|| None::<api::ModuleOverview>);
     let mut error = use_signal(|| None::<String>);
     let mut form = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut edits = use_signal(std::collections::BTreeMap::<String, String>::new);
     let mut revision = use_signal(|| 0u64);
     let module_key = module.clone();
 
@@ -2192,17 +2197,82 @@ fn ModulePage(module: String) -> Element {
 
     let body = match overview() {
         None => rsx! { ui::Skeleton { height: 240 } },
-        Some(data) => rsx! {
-            ui::PageHeader {
-                eyebrow: "Module".to_string(),
-                title: data.title.clone(),
-                subtitle: Some(format!("{} records", data.count)),
+        Some(data) => {
+            let records = data.records.clone();
+            rsx! {
+                ui::PageHeader {
+                    eyebrow: "Module".to_string(),
+                    title: data.title.clone(),
+                    subtitle: Some(format!("{} records", data.count)),
+                }
+                ui::VirtualTable {
+                    headers: vec!["Record".into(), "Detail".into(), "Status".into()],
+                    rows: data.records.into_iter().map(|r| vec![r.title, r.subtitle, r.status]).collect(),
+                }
+                div { class: "card", style: "margin-top:12px",
+                    div { class: "card-header", h3 { class: "card-title", "Manage records" } }
+                    for record in records {
+                        div { key: "{record.id}", class: "row", style: "margin-bottom:8px",
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small", style: "font-weight:600", "{record.title}" }
+                                div { class: "xs muted", "{record.subtitle}" }
+                            }
+                            input {
+                                class: "input",
+                                style: "max-width:260px",
+                                placeholder: "New value",
+                                value: edits().get(&record.id).cloned().unwrap_or_default(),
+                                oninput: {
+                                    let id = record.id.clone();
+                                    move |event: FormEvent| {
+                                        let mut map = edits();
+                                        map.insert(id.clone(), event.value());
+                                        edits.set(map);
+                                    }
+                                },
+                            }
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = record.id.clone();
+                                    let module = module.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let module = module.clone();
+                                        let value = edits().get(&id).cloned().unwrap_or_default();
+                                        spawn(async move {
+                                            match api::module_update(module, id, value).await {
+                                                Ok(_) => revision += 1,
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                "Save"
+                            }
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = record.id.clone();
+                                    let module = module.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let module = module.clone();
+                                        spawn(async move {
+                                            match api::module_delete(module, id).await {
+                                                Ok(_) => revision += 1,
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                "Delete"
+                            }
+                        }
+                    }
+                }
             }
-            ui::VirtualTable {
-                headers: vec!["Record".into(), "Detail".into(), "Status".into()],
-                rows: data.records.into_iter().map(|r| vec![r.title, r.subtitle, r.status]).collect(),
-            }
-        },
+        }
     };
 
     rsx! {
