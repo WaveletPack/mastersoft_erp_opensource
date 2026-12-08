@@ -186,7 +186,8 @@ unless noted.
 ### Operations
 - Library: catalog, circulation (issue/return with capped fines and
   reservation promotion).
-- Hostel: occupancy, bed allotment/vacating, visitor log.
+- Hostel: occupancy, bed allotment/vacating, visitor log, outpass requests
+  with approval.
 - Transport: routes/stops, student allocation/cancellation.
 - HR/payroll: staff, salary structures, statutory rules, payroll runs with
   domain-computed payslips (PF/ESI/PT/TDS).
