@@ -666,6 +666,144 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Net") => Some("நிகரம்"),
         (Locale::Ar, "Net") => Some("الصافي"),
 
+        (Locale::Hi, "Resolve") => Some("हल करें"),
+        (Locale::Ta, "Resolve") => Some("தீர்"),
+        (Locale::Ar, "Resolve") => Some("حل"),
+
+        (Locale::Hi, "Assign") => Some("सौंपें"),
+        (Locale::Ta, "Assign") => Some("ஒதுக்கு"),
+        (Locale::Ar, "Assign") => Some("تعيين"),
+
+        (Locale::Hi, "Write a reply…") => Some("उत्तर लिखें…"),
+        (Locale::Ta, "Write a reply…") => Some("பதிலை எழுது…"),
+        (Locale::Ar, "Write a reply…") => Some("اكتب ردًا…"),
+
+        (Locale::Hi, "Send") => Some("भेजें"),
+        (Locale::Ta, "Send") => Some("அனுப்பு"),
+        (Locale::Ar, "Send") => Some("إرسال"),
+
+        (Locale::Hi, "Applications") => Some("आवेदन"),
+        (Locale::Ta, "Applications") => Some("விண்ணப்பங்கள்"),
+        (Locale::Ar, "Applications") => Some("الطلبات"),
+
+        (Locale::Hi, "Round") => Some("दौर"),
+        (Locale::Ta, "Round") => Some("சுற்று"),
+        (Locale::Ar, "Round") => Some("الجولة"),
+
+        (Locale::Hi, "Shortlist") => Some("शॉर्टलिस्ट"),
+        (Locale::Ta, "Shortlist") => Some("பட்டியலிடு"),
+        (Locale::Ar, "Shortlist") => Some("القائمة المختصرة"),
+
+        (Locale::Hi, "Interview") => Some("साक्षात्कार"),
+        (Locale::Ta, "Interview") => Some("நேர்காணல்"),
+        (Locale::Ar, "Interview") => Some("المقابلة"),
+
+        (Locale::Hi, "Reject") => Some("अस्वीकार"),
+        (Locale::Ta, "Reject") => Some("நிராகரி"),
+        (Locale::Ar, "Reject") => Some("رفض"),
+
+        (Locale::Hi, "Add data point") => Some("डेटा बिंदु जोड़ें"),
+        (Locale::Ta, "Add data point") => Some("தரவு புள்ளியைச் சேர்"),
+        (Locale::Ar, "Add data point") => Some("إضافة نقطة بيانات"),
+
+        (Locale::Hi, "Metric") => Some("मापदंड"),
+        (Locale::Ta, "Metric") => Some("அளவீடு"),
+        (Locale::Ar, "Metric") => Some("المؤشر"),
+
+        (Locale::Hi, "Academic year") => Some("शैक्षणिक वर्ष"),
+        (Locale::Ta, "Academic year") => Some("கல்வி ஆண்டு"),
+        (Locale::Ar, "Academic year") => Some("العام الدراسي"),
+
+        (Locale::Hi, "Value (JSON)") => Some("मान (JSON)"),
+        (Locale::Ta, "Value (JSON)") => Some("மதிப்பு (JSON)"),
+        (Locale::Ar, "Value (JSON)") => Some("القيمة (JSON)"),
+
+        (Locale::Hi, "Year") => Some("वर्ष"),
+        (Locale::Ta, "Year") => Some("ஆண்டு"),
+        (Locale::Ar, "Year") => Some("السنة"),
+
+        (Locale::Hi, "Value") => Some("मान"),
+        (Locale::Ta, "Value") => Some("மதிப்பு"),
+        (Locale::Ar, "Value") => Some("القيمة"),
+
+        (Locale::Hi, "Verified") => Some("सत्यापित"),
+        (Locale::Ta, "Verified") => Some("சரிபார்க்கப்பட்டது"),
+        (Locale::Ar, "Verified") => Some("تم التحقق"),
+
+        (Locale::Hi, "Collected data") => Some("एकत्रित डेटा"),
+        (Locale::Ta, "Collected data") => Some("சேகரிக்கப்பட்ட தரவு"),
+        (Locale::Ar, "Collected data") => Some("البيانات المجمعة"),
+
+        (Locale::Hi, "Save") => Some("सहेजें"),
+        (Locale::Ta, "Save") => Some("சேமி"),
+        (Locale::Ar, "Save") => Some("حفظ"),
+
+        (Locale::Hi, "Context") => Some("संदर्भ"),
+        (Locale::Ta, "Context") => Some("சூழல்"),
+        (Locale::Ar, "Context") => Some("السياق"),
+
+        (Locale::Hi, "CO → PO mapping (click to cycle level 0-3)") => {
+            Some("CO → PO मैपिंग (स्तर 0-3 के लिए क्लिक करें)")
+        }
+        (Locale::Ta, "CO → PO mapping (click to cycle level 0-3)") => {
+            Some("CO → PO மேப்பிங் (நிலை 0-3 மாற மிகவும்)")
+        }
+        (Locale::Ar, "CO → PO mapping (click to cycle level 0-3)") => {
+            Some("ربط CO → PO (انقر للتبديل بين المستويات 0-3)")
+        }
+
+        (Locale::Hi, "CO") => Some("सीओ"),
+        (Locale::Ta, "CO") => Some("CO"),
+        (Locale::Ar, "CO") => Some("CO"),
+
+        (Locale::Hi, "Attainment %") => Some("प्राप्ति %"),
+        (Locale::Ta, "Attainment %") => Some("அடைவு %"),
+        (Locale::Ar, "Attainment %") => Some("نسبة التحقق %"),
+
+        (Locale::Hi, "Outcome-based education") => Some("परिणाम आधारित शिक्षा"),
+        (Locale::Ta, "Outcome-based education") => Some("விளைவு அடிப்படையிலான கல்வி"),
+        (Locale::Ar, "Outcome-based education") => Some("التعليم القائم على النتائج"),
+
+        (Locale::Hi, "No active attempt") => Some("कोई सक्रिय प्रयास नहीं"),
+        (Locale::Ta, "No active attempt") => Some("செயலில் உள்ள முயற்சி இல்லை"),
+        (Locale::Ar, "No active attempt") => Some("لا توجد محاولة نشطة"),
+
+        (Locale::Hi, "Pick an exam below to start.") => Some("शुरू करने के लिए नीचे परीक्षा चुनें।"),
+        (Locale::Ta, "Pick an exam below to start.") => Some("தொடங்க கீழே ஒரு தேர்வைத் தேர்ந்தெடுக்கவும்."),
+        (Locale::Ar, "Pick an exam below to start.") => Some("اختر امتحانًا أدناه للبدء."),
+
+        (Locale::Hi, "Question") => Some("प्रश्न"),
+        (Locale::Ta, "Question") => Some("கேள்வி"),
+        (Locale::Ar, "Question") => Some("السؤال"),
+
+        (Locale::Hi, "Options (comma separated)") => Some("विकल्प (कॉमा से अलग)"),
+        (Locale::Ta, "Options (comma separated)") => Some("விருப்பங்கள் (காற்புள்ளியால் பிரிக்கப்பட்டது)"),
+        (Locale::Ar, "Options (comma separated)") => Some("الخيارات (مفصولة بفواصل)"),
+
+        (Locale::Hi, "Correct option indexes") => Some("सही विकल्प सूचकांक"),
+        (Locale::Ta, "Correct option indexes") => Some("சரியான விருப்பக் குறியீடுகள்"),
+        (Locale::Ar, "Correct option indexes") => Some("فهارس الخيارات الصحيحة"),
+
+        (Locale::Hi, "Kind") => Some("प्रकार"),
+        (Locale::Ta, "Kind") => Some("வகை"),
+        (Locale::Ar, "Kind") => Some("النوع"),
+
+        (Locale::Hi, "Answer") => Some("उत्तर"),
+        (Locale::Ta, "Answer") => Some("பதில்"),
+        (Locale::Ar, "Answer") => Some("الإجابة"),
+
+        (Locale::Hi, "Submit exam") => Some("परीक्षा जमा करें"),
+        (Locale::Ta, "Submit exam") => Some("தேர்வைச் சமர்ப்பி"),
+        (Locale::Ar, "Submit exam") => Some("تسليم الامتحان"),
+
+        (Locale::Hi, "Single choice") => Some("एकल चयन"),
+        (Locale::Ta, "Single choice") => Some("ஒற்றைத் தேர்வு"),
+        (Locale::Ar, "Single choice") => Some("اختيار واحد"),
+
+        (Locale::Hi, "Multiple choice") => Some("बहुविकल्पीय"),
+        (Locale::Ta, "Multiple choice") => Some("பல தேர்வு"),
+        (Locale::Ar, "Multiple choice") => Some("اختيار متعدد"),
+
         _ => None,
     };
     translated.unwrap_or(key)

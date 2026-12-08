@@ -4357,6 +4357,8 @@ fn Payroll() -> Element {
 #[component]
 fn Helpdesk() -> Element {
     let mut tickets = use_signal(Vec::<HelpdeskTicketItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<HelpdeskTicketItem>);
     let mut detail = use_signal(|| None::<HelpdeskTicketDetail>);
     let mut messages = use_signal(Vec::<HelpdeskMessageItem>::new);
@@ -4436,7 +4438,7 @@ fn Helpdesk() -> Element {
                                     });
                                 }
                             },
-                            "Resolve"
+                            {t(locale, "Resolve")}
                         }
                     }
                     div { class: "small", style: "white-space:pre-wrap", "{ticket.description}" }
@@ -4473,11 +4475,11 @@ fn Helpdesk() -> Element {
                                     });
                                 }
                             },
-                            "Assign"
+                            {t(locale, "Assign")}
                         }
                     }
                     div { class: "row", style: "margin-top:12px",
-                        input { class: "input", placeholder: "Write a reply…", value: "{reply}", oninput: move |event| reply.set(event.value()) }
+                        input { class: "input", placeholder: t(locale, "Write a reply…"), value: "{reply}", oninput: move |event| reply.set(event.value()) }
                         ui::Button {
                             variant: ui::ButtonVariant::Primary,
                             onclick: {
@@ -4493,7 +4495,7 @@ fn Helpdesk() -> Element {
                                     });
                                 }
                             },
-                            "Send"
+                            {t(locale, "Send")}
                         }
                     }
                 }
@@ -4503,7 +4505,7 @@ fn Helpdesk() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Campus", title: "Helpdesk", subtitle: Some("Support tickets with SLA tracking and resolution.".into()) }
+            ui::PageHeader { eyebrow: "Campus", title: t(locale, "Helpdesk").to_string(), subtitle: Some("Support tickets with SLA tracking and resolution.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "split",
@@ -4562,6 +4564,8 @@ fn advance_application(
 #[component]
 fn Placement() -> Element {
     let mut drives = use_signal(Vec::<PlacementDriveItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<PlacementDriveItem>);
     let mut applications = use_signal(Vec::<PlacementApplicationItem>::new);
     let mut offer_amount = use_signal(|| "8500000".to_string());
@@ -4600,7 +4604,7 @@ fn Placement() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Learning", title: "Placement", subtitle: Some("Drives, application pipeline and offers.".into()) }
+            ui::PageHeader { eyebrow: "Learning", title: t(locale, "Placement").to_string(), subtitle: Some("Drives, application pipeline and offers.".into()) }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "split",
                 div { class: "master-list",
@@ -4629,10 +4633,10 @@ fn Placement() -> Element {
                             }
                         }
                     }
-                    ui::Card { title: "Applications",
+                    ui::Card { title: t(locale, "Applications").to_string(),
                         div { class: "table-wrap",
                             table { class: "table",
-                                thead { tr { th { "Student" } th { "Status" } th { "Round" } th { "Offer" } th { "" } } }
+                                thead { tr { th { {t(locale, "Student")} } th { {t(locale, "Status")} } th { {t(locale, "Round")} } th { {t(locale, {t(locale, "Offer")})} } th { "" } } }
                                 tbody {
                                     for application in applications() {
                                         tr { key: "{application.id}",
@@ -4646,14 +4650,14 @@ fn Placement() -> Element {
                                             td { class: "right",
                                                 div { class: "row-tight", style: "justify-content:flex-end",
                                                     if application.status == "applied" {
-                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "shortlisted", Some("Aptitude"), None, error, revision) }, "Shortlist" }
+                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "shortlisted", Some("Aptitude"), None, error, revision) }, {t(locale, "Shortlist")} }
                                                     } else if application.status == "shortlisted" {
-                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "interviewed", Some("Technical"), None, error, revision) }, "Interview" }
+                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "interviewed", Some("Technical"), None, error, revision) }, {t(locale, "Interview")} }
                                                     } else if application.status == "interviewed" {
-                                                        ui::Button { small: true, variant: ui::ButtonVariant::Primary, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "offered", Some("Offer"), offer_amount().parse::<i64>().ok(), error, revision) }, "Offer" }
+                                                        ui::Button { small: true, variant: ui::ButtonVariant::Primary, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "offered", Some({t(locale, "Offer")}), offer_amount().parse::<i64>().ok(), error, revision) }, {t(locale, "Offer")} }
                                                     }
                                                     if application.status != "offered" && application.status != "rejected" {
-                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "rejected", None, None, error, revision) }, "Reject" }
+                                                        ui::Button { small: true, onclick: { let id = application.id.clone(); move |_| advance_application(id.clone(), "rejected", None, None, error, revision) }, {t(locale, "Reject")} }
                                                     }
                                                 }
                                             }
@@ -4676,6 +4680,8 @@ fn Placement() -> Element {
 #[component]
 fn Accreditation() -> Element {
     let mut frameworks = use_signal(Vec::<AccreditationFrameworkItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<AccreditationFrameworkItem>);
     let mut entries = use_signal(Vec::<AccreditationDataItem>::new);
     let mut years = use_signal(Vec::<api::LookupOption>::new);
@@ -4724,7 +4730,7 @@ fn Accreditation() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Quality", title: "Accreditation", subtitle: Some("Framework data collection, verification and export readiness.".into()) }
+            ui::PageHeader { eyebrow: "Quality", title: t(locale, "Accreditation").to_string(), subtitle: Some("Framework data collection, verification and export readiness.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "split",
@@ -4747,19 +4753,19 @@ fn Accreditation() -> Element {
                     if frameworks().is_empty() { div { class: "empty", "No frameworks configured" } }
                 }
                 div { class: "stack",
-                    ui::Card { title: "Add data point",
+                    ui::Card { title: t(locale, "Add data point").to_string(),
                         div { class: "form-row",
-                            ui::Field { label: "Section",
+                            ui::Field { label: t(locale, "Section").to_string(),
                                 ui::TextInput { value: "{section}", oninput: move |v| section.set(v) }
                             }
-                            ui::Field { label: "Metric", required: true,
+                            ui::Field { label: t(locale, "Metric").to_string(), required: true,
                                 ui::TextInput { value: "{metric}", oninput: move |v| metric.set(v) }
                             }
-                            ui::Field { label: "Academic year",
+                            ui::Field { label: t(locale, "Academic year").to_string(),
                                 ui::SelectInput { value: "{year}", options: year_options, onchange: move |v| year.set(v) }
                             }
                         }
-                        ui::Field { label: "Value (JSON)", hint: Some("e.g. {\"students\": 1200, \"faculty\": 84}".into()),
+                        ui::Field { label: t(locale, "Value (JSON)").to_string(), hint: Some("e.g. {\"students\": 1200, \"faculty\": 84}".into()),
                             textarea { class: "textarea", value: "{value}", oninput: move |e| value.set(e.value()) }
                         }
                         div { class: "row", style: "margin-top:8px;justify-content:flex-end",
@@ -4778,14 +4784,14 @@ fn Accreditation() -> Element {
                                         }
                                     });
                                 },
-                                "Save"
+                                {t(locale, "Save")}
                             }
                         }
                     }
-                    ui::Card { title: "Collected data",
+                    ui::Card { title: t(locale, "Collected data").to_string(),
                         div { class: "table-wrap",
                             table { class: "table",
-                                thead { tr { th { "Section" } th { "Metric" } th { "Year" } th { "Value" } th { "Verified" } th { "" } } }
+                                thead { tr { th { {t(locale, "Section")} } th { {t(locale, "Metric")} } th { {t(locale, "Year")} } th { {t(locale, "Value")} } th { {t(locale, "Verified")} } th { "" } } }
                                 tbody {
                                     for entry in entries() {
                                         tr { key: "{entry.id}",
@@ -4852,6 +4858,8 @@ fn obe_level(mappings: &[ObeMappingItem], co: &str, po: &str) -> i16 {
 #[component]
 fn Obe() -> Element {
     let mut subjects = use_signal(Vec::<api::LookupOption>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut terms = use_signal(Vec::<api::LookupOption>::new);
     let mut subject = use_signal(String::new);
     let mut term = use_signal(String::new);
@@ -4934,7 +4942,7 @@ fn Obe() -> Element {
             div { class: "table-wrap",
                 table { class: "table",
                     thead { tr {
-                        th { "CO" }
+                        th { {t(locale, "CO")} }
                         for po in set.program_outcomes.clone() {
                             th { key: "{po.id}", title: "{po.statement}", "{po.code}" }
                         }
@@ -4981,21 +4989,21 @@ fn Obe() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Quality", title: "Outcome-based education", subtitle: Some("CO-PO mapping and attainment roll-up.".into()) }
+            ui::PageHeader { eyebrow: "Quality", title: t(locale, "Outcome-based education").to_string(), subtitle: Some("CO-PO mapping and attainment roll-up.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
-            ui::Card { title: "Context",
+            ui::Card { title: t(locale, "Context").to_string(),
                 div { class: "form-row",
-                    ui::Field { label: "Subject",
+                    ui::Field { label: t(locale, "Subject").to_string(),
                         ui::SelectInput { value: subject(), options: subject_options, onchange: move |value| subject.set(value) }
                     }
-                    ui::Field { label: "Term",
+                    ui::Field { label: t(locale, "Term").to_string(),
                         ui::SelectInput { value: term(), options: term_options, onchange: move |value| term.set(value) }
                     }
                 }
             }
             div { style: "height:16px" }
-            ui::Card { title: "CO → PO mapping (click to cycle level 0-3)",
+            ui::Card { title: t(locale, "CO → PO mapping (click to cycle level 0-3)").to_string(),
                 {matrix}
             }
             div { style: "height:16px" }
@@ -5004,7 +5012,7 @@ fn Obe() -> Element {
                     div { class: "card-header", h3 { class: "card-title", "CO attainment" } }
                     div { class: "table-wrap",
                         table { class: "table",
-                            thead { tr { th { "CO" } th { "Attainment %" } th { "" } } }
+                            thead { tr { th { {t(locale, "CO")} } th { {t(locale, "Attainment %")} } th { "" } } }
                             tbody {
                                 for co in outcomes().map(|s| s.course_outcomes).unwrap_or_default() {
                                     tr { key: "{co.id}",
@@ -5084,6 +5092,8 @@ fn Obe() -> Element {
 fn OnlineExams() -> Element {
     let mut tab = use_signal(|| "exams".to_string());
     let mut exams = use_signal(Vec::<OnlineExamItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut questions = use_signal(Vec::<QuestionBankItem>::new);
     let mut students = use_signal(Vec::<api::LookupOption>::new);
     let mut student = use_signal(String::new);
@@ -5186,20 +5196,20 @@ fn OnlineExams() -> Element {
                                 });
                             }
                         },
-                        "Submit exam"
+                        {t(locale, "Submit exam")}
                     }
                 }
             }
         }
     } else {
         rsx! {
-            ui::EmptyState { title: "No active attempt".to_string(), body: Some("Pick an exam below to start.".to_string()) }
+            ui::EmptyState { title: t(locale, "No active attempt").to_string(), body: Some(t(locale, "Pick an exam below to start.").to_string()) }
         }
     };
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Learning", title: "Online exams", subtitle: Some("Timed attempts with autosave and server-side grading.".into()) }
+            ui::PageHeader { eyebrow: "Learning", title: t(locale, "Online exams").to_string(), subtitle: Some("Timed attempts with autosave and server-side grading.".into()) }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "row", style: "margin-bottom:8px",
                 span { class: "small muted", "Attempt as" }
@@ -5249,20 +5259,20 @@ fn OnlineExams() -> Element {
                     div { class: "card span-5",
                         div { class: "card-header", h3 { class: "card-title", "Add question" } }
                         div { class: "stack",
-                            ui::Field { label: "Question", required: true,
+                            ui::Field { label: t(locale, "Question").to_string(), required: true,
                                 ui::TextArea { value: "{q_text}", oninput: move |v| q_text.set(v) }
                             }
-                            ui::Field { label: "Options (comma separated)", required: true,
+                            ui::Field { label: t(locale, "Options (comma separated)").to_string(), required: true,
                                 ui::TextInput { value: "{q_options}", oninput: move |v| q_options.set(v) }
                             }
-                            ui::Field { label: "Correct option indexes", hint: Some("e.g. 0 or 0,2".into()),
+                            ui::Field { label: t(locale, "Correct option indexes").to_string(), hint: Some("e.g. 0 or 0,2".into()),
                                 ui::TextInput { value: "{q_correct}", oninput: move |v| q_correct.set(v) }
                             }
                             div { class: "form-row",
-                                ui::Field { label: "Kind",
-                                    ui::SelectInput { value: q_kind(), options: vec![("mcq".into(), "Single choice".into()), ("multi".into(), "Multiple choice".into())], onchange: move |v| q_kind.set(v) }
+                                ui::Field { label: t(locale, "Kind").to_string(),
+                                    ui::SelectInput { value: q_kind(), options: vec![("mcq".into(), t(locale, "Single choice").to_string()), ("multi".into(), t(locale, "Multiple choice").to_string())], onchange: move |v| q_kind.set(v) }
                                 }
-                                ui::Field { label: "Marks",
+                                ui::Field { label: t(locale, "Marks").to_string(),
                                     ui::TextInput { value: "{q_marks}", kind: "number", oninput: move |v| q_marks.set(v) }
                                 }
                             }
@@ -5294,7 +5304,12 @@ fn OnlineExams() -> Element {
                     }
                     div { class: "span-7",
                         ui::Table {
-                            headers: vec!["Question".into(), "Kind".into(), "Marks".into(), "Answer".into()],
+                            headers: vec![
+                        t(locale, "Question").to_string(),
+                        t(locale, "Kind").to_string(),
+                        t(locale, "Marks").to_string(),
+                        t(locale, "Answer").to_string(),
+                    ],
                             for question in questions() {
                                 tr { key: "{question.id}",
                                     td { "{question.question}" }
