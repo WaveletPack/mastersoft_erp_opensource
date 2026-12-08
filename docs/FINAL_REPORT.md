@@ -106,3 +106,48 @@ table exists.
 4. Implement the native SQLite outbox and web service worker.
 5. Add integration tests with a real Postgres, then the i18n and
    accessibility passes.
+
+---
+
+## Update after continued build
+
+Additional working features since the first report (all committed and compiling):
+
+- Fees collection UI with receipts, dues, payment history; PDF receipts, CSV
+  and XLSX exports.
+- Attendance marking, exam marks entry, results listing/publishing,
+  notifications inbox, audit log.
+- Timetable builder with server-side faculty/room/section clash detection.
+- Admissions workflow: merit ranking (domain engine), offers, admission
+  confirmation into a student record, seeded cycle, UI.
+- RBAC permission-matrix editor and user administration (invite, roles,
+  enable/disable, password reset).
+- Academic setup master data (departments, programs, subjects, sections,
+  holidays) with generic forms.
+- TOTP two-factor setup/enable/disable UI.
+- i18n catalogs (en/hi/ta/ar) with RTL and a language switcher.
+- Report builder: saved filters + CSV execution across module directories.
+- Virtualized (windowed) table with tested range math, used by module pages.
+- Offline: SQLite cache/outbox/conflicts store with tests, and a server sync
+  endpoint implementing the LWW/never-silently-overwrite policy.
+- Payments gateway abstraction (manual, sandbox, Razorpay-style signature
+  verification only - no Razorpay integration), Postgres job worker with
+  notification/fee-reminder/attendance/ push handlers, push token storage.
+- 50k-student benchmark meeting the 100 ms p95 list budget after index and
+  query optimisation.
+- Postgres integration tests covering auth, academics, students, fees,
+  attendance, exams, dashboard, notifications, audit, jobs, admissions and
+  operations creates.
+
+### Still genuinely open
+
+- Native desktop/mobile builds and their UI polish: the platform SDKs
+  (WebKitGTK, Android NDK, Xcode) are not available in this container, so these
+  targets cannot be built or verified here.
+- Deeper operations workflows (library issue/return, hostel allotment,
+  transport allocation, payroll runs, placement offers, inventory movements,
+  helpdesk resolution) beyond the implemented create flows.
+- Online-exam proctoring UI, OBE attainment screens, accreditation data pack
+  screens (schema exists).
+- Full browser push subscription (needs VAPID keys), real payment settlement.
+- Accessibility audit and full UI test automation.
