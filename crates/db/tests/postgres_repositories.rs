@@ -1515,6 +1515,51 @@ async fn core_repositories_work_against_postgres() {
     assert_eq!(recorded.row_count, Some(42));
     assert_eq!(recorded.status, "ready");
 
+    // ----------------------------------------------------- password resets
+    let token_hash = b"integration-reset-token-hash";
+    let reset = campus_db::auth::store_password_reset_token(
+        &mut tx,
+        tenant,
+        admin.id,
+        token_hash,
+        chrono::Utc::now() + chrono::Duration::minutes(30),
+    )
+    .await
+    .unwrap();
+    assert_ne!(reset, Uuid::nil());
+    let institution = campus_db::auth::password_reset_institution(&mut tx, token_hash)
+        .await
+        .unwrap();
+    assert_eq!(institution, Some(tenant));
+    let consumed = campus_db::auth::consume_password_reset_token(&mut tx, token_hash)
+        .await
+        .unwrap();
+    assert_eq!(consumed, Some(admin.id));
+    // A token works once.
+    assert_eq!(
+        campus_db::auth::consume_password_reset_token(&mut tx, token_hash)
+            .await
+            .unwrap(),
+        None
+    );
+    // Expired tokens are not resolvable.
+    let expired_hash = b"integration-expired-hash";
+    campus_db::auth::store_password_reset_token(
+        &mut tx,
+        tenant,
+        admin.id,
+        expired_hash,
+        chrono::Utc::now() - chrono::Duration::minutes(5),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        campus_db::auth::password_reset_institution(&mut tx, expired_hash)
+            .await
+            .unwrap(),
+        None
+    );
+
     tx.rollback().await.unwrap();
 }
 

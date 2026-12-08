@@ -403,3 +403,77 @@ pub async fn permissions_for_user(
         codes.iter().filter_map(|code| code.parse().ok()),
     ))
 }
+
+/// Stores a hashed one-time password-reset token for a user, expiring any
+/// earlier unused tokens. The plaintext token is never persisted.
+pub async fn store_password_reset_token(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    user_id: Uuid,
+    token_hash: &[u8],
+    expires_at: DateTime<Utc>,
+) -> DbResult<Uuid> {
+    let user: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM users
+         WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(tenant)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if user.is_none() {
+        return Err(DbError::NotFound);
+    }
+    sqlx::query(
+        "UPDATE password_reset_tokens SET used_at = now()
+         WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO password_reset_tokens (institution_id, user_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(user_id)
+    .bind(token_hash)
+    .bind(expires_at)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// Institution owning a live reset token, resolved without tenant context
+/// (the table is deliberately exempt from RLS for this lookup).
+pub async fn password_reset_institution(
+    conn: &mut PgConnection,
+    token_hash: &[u8],
+) -> DbResult<Option<Uuid>> {
+    Ok(sqlx::query_as::<_, (Uuid,)>(
+        "SELECT institution_id FROM password_reset_tokens
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()",
+    )
+    .bind(token_hash)
+    .fetch_optional(conn)
+    .await?
+    .map(|(id,)| id))
+}
+
+/// Marks a live token used and returns its user. Must run in a tenant
+/// transaction for the owning institution.
+pub async fn consume_password_reset_token(
+    conn: &mut PgConnection,
+    token_hash: &[u8],
+) -> DbResult<Option<Uuid>> {
+    Ok(sqlx::query_as::<_, (Uuid,)>(
+        "UPDATE password_reset_tokens SET used_at = now()
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING user_id",
+    )
+    .bind(token_hash)
+    .fetch_optional(conn)
+    .await?
+    .map(|(id,)| id))
+}

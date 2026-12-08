@@ -1748,6 +1748,48 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Rows") => Some("வரிசைகள்"),
         (Locale::Ar, "Rows") => Some("الصفوف"),
 
+        (Locale::Hi, "Reset link") => Some("रीसेट लिंक"),
+        (Locale::Ta, "Reset link") => Some("மீட்டமைப்பு இணைப்பு"),
+        (Locale::Ar, "Reset link") => Some("رابط إعادة التعيين"),
+
+        (Locale::Hi, "Password reset link") => Some("पासवर्ड रीसेट लिंक"),
+        (Locale::Ta, "Password reset link") => Some("கடவுச்சொல் மீட்டமைப்பு இணைப்பு"),
+        (Locale::Ar, "Password reset link") => Some("رابط إعادة تعيين كلمة المرور"),
+
+        (Locale::Hi, "Share this link with the user; it expires in an hour and works once.") => {
+            Some("यह लिंक उपयोगकर्ता के साथ साझा करें; यह एक घंटे में समाप्त होता है और एक बार काम करता है।")
+        }
+        (Locale::Ta, "Share this link with the user; it expires in an hour and works once.") => {
+            Some(
+                "இந்த இணைப்பை பயனருடன் பகிருங்கள்; ஒரு மணி நேரத்தில் காலாவதியாகும், ஒருமுறை மட்டும் வேலை செய்யும்.",
+            )
+        }
+        (Locale::Ar, "Share this link with the user; it expires in an hour and works once.") => {
+            Some("شارك هذا الرابط مع المستخدم؛ تنتهي صلاحيته بعد ساعة ويعمل مرة واحدة.")
+        }
+
+        (Locale::Hi, "Password updated") => Some("पासवर्ड अपडेट हुआ"),
+        (Locale::Ta, "Password updated") => Some("கடவுச்சொல் புதுப்பிக்கப்பட்டது"),
+        (Locale::Ar, "Password updated") => Some("تم تحديث كلمة المرور"),
+
+        (Locale::Hi, "Sign in with your new password.") => Some("अपने नए पासवर्ड से साइन इन करें।"),
+        (Locale::Ta, "Sign in with your new password.") => {
+            Some("உங்கள் புதிய கடவுச்சொல்லுடன் உள்நுழையவும்.")
+        }
+        (Locale::Ar, "Sign in with your new password.") => Some("سجل الدخول بكلمة المرور الجديدة."),
+
+        (Locale::Hi, "Choose a new password") => Some("नया पासवर्ड चुनें"),
+        (Locale::Ta, "Choose a new password") => Some("புதிய கடவுச்சொல்லைத் தேர்ந்தெடு"),
+        (Locale::Ar, "Choose a new password") => Some("اختر كلمة مرور جديدة"),
+
+        (Locale::Hi, "Confirm password") => Some("पासवर्ड की पुष्टि करें"),
+        (Locale::Ta, "Confirm password") => Some("கடவுச்சொல்லை உறுதிசெய்"),
+        (Locale::Ar, "Confirm password") => Some("تأكيد كلمة المرور"),
+
+        (Locale::Hi, "The passwords do not match") => Some("पासवर्ड मेल नहीं खाते"),
+        (Locale::Ta, "The passwords do not match") => Some("கடவுச்சொற்கள் பொருந்தவில்லை"),
+        (Locale::Ar, "The passwords do not match") => Some("كلمتا المرور غير متطابقتين"),
+
         _ => None,
     };
     translated.unwrap_or(key)

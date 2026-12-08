@@ -91,3 +91,22 @@ pub async fn totp_disable(password: String) -> Result<(), ServerFnError> {
         .await
         .map_err(Into::into)
 }
+
+/// Admin: issues a one-time password-reset token for a user.
+#[server]
+pub async fn password_reset_link(user_id: String) -> Result<String, ServerFnError> {
+    crate::server::auth::password_reset_link(&user_id)
+        .await
+        .map_err(Into::into)
+}
+
+/// Public: redeems a reset token and sets a new password.
+#[server]
+pub async fn password_reset_confirm(
+    token: String,
+    new_password: String,
+) -> Result<(), ServerFnError> {
+    crate::server::auth::password_reset_confirm(&token, &new_password)
+        .await
+        .map_err(Into::into)
+}

@@ -230,6 +230,9 @@ pub enum Route {
     /// Public admission application form (no account required).
     #[route("/apply")]
     Apply {},
+    /// Public password reset form (the token comes from an administrator).
+    #[route("/reset/:token")]
+    Reset { token: String },
     #[layout(Shell)]
     #[route("/")]
     Dashboard {},
@@ -661,6 +664,81 @@ fn Apply() -> Element {
                                         {t(locale, "Submit application")}
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Public password reset form.
+#[component]
+fn Reset(token: String) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut password = use_signal(String::new);
+    let mut confirm = use_signal(String::new);
+    let mut done = use_signal(|| false);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    let submit = {
+        let token = token.clone();
+        move |event: FormEvent| {
+            event.prevent_default();
+            if busy() {
+                return;
+            }
+            if password() != confirm() {
+                error.set(Some(t(locale, "The passwords do not match").to_string()));
+                return;
+            }
+            busy.set(true);
+            let token = token.clone();
+            spawn(async move {
+                match api::password_reset_confirm(token, password()).await {
+                    Ok(()) => done.set(true),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+                busy.set(false);
+            });
+        }
+    };
+
+    rsx! {
+        div { class: "page", style: "max-width:480px;margin:0 auto;padding-top:64px",
+            div { class: "login-brand",
+                div { class: "brand-mark", "C" }
+                div { class: "brand-name", "CampusRS" }
+            }
+            if done() {
+                ui::Card { title: t(locale, "Password updated").to_string(),
+                    div { class: "small", {t(locale, "Sign in with your new password.")} }
+                    Link { to: Route::Dashboard {}, class: "btn btn-primary", style: "margin-top:12px",
+                        {t(locale, "Sign in")}
+                    }
+                }
+            } else {
+                ui::Card { title: t(locale, "Choose a new password").to_string(),
+                    if let Some(message) = error() {
+                        div { class: "badge badge-danger", style: "margin-bottom:8px", role: "alert", "{message}" }
+                    }
+                    form { onsubmit: submit,
+                        ui::Field { label: t(locale, "New password").to_string(), required: true,
+                            ui::TextInput { value: "{password}", kind: "password", autocomplete: "new-password",
+                                oninput: move |value| password.set(value)
+                            }
+                        }
+                        ui::Field { label: t(locale, "Confirm password").to_string(), required: true,
+                            ui::TextInput { value: "{confirm}", kind: "password", autocomplete: "new-password",
+                                oninput: move |value| confirm.set(value)
+                            }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(),
+                                {t(locale, "Update password")}
                             }
                         }
                     }
@@ -3827,6 +3905,7 @@ fn Users() -> Element {
     let mut error = use_signal(|| None::<String>);
     let mut message = use_signal(|| None::<String>);
     let mut show_create = use_signal(|| false);
+    let mut reset_link = use_signal(|| None::<(String, String)>);
 
     use_effect(move || {
         let _ = revision();
@@ -3875,6 +3954,24 @@ fn Users() -> Element {
                                 },
                                 if user.status == "active" { "Disable" } else { "Enable" }
                             }
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = user.id.clone();
+                                    let name = user.display_name.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let name = name.clone();
+                                        spawn(async move {
+                                            match api::password_reset_link(id).await {
+                                                Ok(token) => reset_link.set(Some((name, token))),
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                {t(locale, "Reset link")}
+                            }
                         }
                     }
                 }
@@ -3916,6 +4013,22 @@ fn Users() -> Element {
                     ui::Button { small: true, onclick: move |_| revision += 1, "Search" }
                 }),
                 {table_rows}
+            }
+            if let Some((name, token)) = reset_link() {
+                div { class: "card", style: "margin-top:12px;padding:12px",
+                    div { style: "font-weight:600", {format!("{} · {name}", t(locale, "Password reset link"))} }
+                    div { class: "xs muted", style: "margin-top:4px",
+                        {t(locale, "Share this link with the user; it expires in an hour and works once.")}
+                    }
+                    div { class: "row", style: "margin-top:8px;gap:8px",
+                        input { class: "input mono", readonly: true, value: "/reset/{token}", onclick: move |event: MouseEvent| { let _ = event; } }
+                        ui::Button {
+                            small: true,
+                            onclick: move |_| reset_link.set(None),
+                            {t(locale, "Dismiss")}
+                        }
+                    }
+                }
             }
             if show_create() {
                 CreateUserModal {

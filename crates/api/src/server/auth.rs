@@ -540,3 +540,100 @@ pub async fn totp_disable(password: &str) -> Result<(), ApiError> {
     auth_db::set_totp_secret(&mut conn, current.user.id, None, false).await?;
     Ok(())
 }
+
+/// Hashes a reset token for storage and lookup.
+fn hash_reset_token(token: &str) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+fn new_reset_token() -> String {
+    use base64::Engine;
+    use rand::RngCore;
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Admin action: issues a one-time password-reset token for a user. The
+/// administrator shares the link; there is no email transport configured.
+pub async fn password_reset_link(user_id: &str) -> Result<String, ApiError> {
+    use campus_domain::rbac::{Action, Module, Permission};
+    let app = state().await?;
+    let context = require(Permission::new(Module::Users, Action::Update)).await?;
+    let id = Uuid::parse_str(user_id).map_err(|_| ApiError::validation("user_id", "invalid id"))?;
+    let token = new_reset_token();
+    let hash = hash_reset_token(&token);
+    let mut tx = app.db.begin_tenant(context.institution.id).await?;
+    auth_db::store_password_reset_token(
+        &mut tx,
+        context.institution.id,
+        id,
+        &hash,
+        chrono::Utc::now() + chrono::Duration::minutes(60),
+    )
+    .await?;
+    auth_db::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "issue",
+        "password_reset",
+        Some(&id.to_string()),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(token)
+}
+
+/// Public: redeems a reset token and sets a new password. All sessions of the
+/// user are revoked.
+pub async fn password_reset_confirm(token: &str, new_password: &str) -> Result<(), ApiError> {
+    if new_password.chars().count() < 10 {
+        return Err(ApiError::validation(
+            "new_password",
+            "use at least 10 characters",
+        ));
+    }
+    if token.trim().is_empty() {
+        return Err(ApiError::validation(
+            "token",
+            "the reset link is missing its token",
+        ));
+    }
+    let app = state().await?;
+    let hash = hash_reset_token(token.trim());
+    let mut conn = app.db.pool().acquire().await?;
+    let institution = auth_db::password_reset_institution(&mut conn, &hash)
+        .await?
+        .ok_or_else(|| ApiError::validation("token", "invalid or expired reset link"))?;
+    drop(conn);
+    let new_hash = hash_password(new_password)?;
+    let mut tx = app.db.begin_tenant(institution).await?;
+    let user = auth_db::consume_password_reset_token(&mut tx, &hash)
+        .await?
+        .ok_or_else(|| ApiError::validation("token", "invalid or expired reset link"))?;
+    auth_db::update_password(&mut tx, user, &new_hash).await?;
+    auth_db::revoke_all_sessions(&mut tx, user, None).await?;
+    auth_db::write_audit(
+        &mut tx,
+        institution,
+        Some(user),
+        None,
+        "reset",
+        "password",
+        Some(&user.to_string()),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
