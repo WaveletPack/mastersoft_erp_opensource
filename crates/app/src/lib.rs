@@ -3948,6 +3948,187 @@ fn Results() -> Element {
                     {t(locale, "Download marksheet")}
                 }
             }
+            RevaluationCard {}
+        }
+    }
+}
+
+/// Revaluation requests: filing, revision and rejection.
+#[component]
+fn RevaluationCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut requests = use_signal(Vec::<api::RevaluationItem>::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut courses = use_signal(Vec::<api::ResultCourseItem>::new);
+    let mut student = use_signal(String::new);
+    let [mut course] = [use_signal(String::new)];
+    let mut reason = use_signal(String::new);
+    let mut fee = use_signal(|| "0".to_string());
+    let mut revised = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        let target = student();
+        spawn(async move {
+            match api::revaluations(None, Some(100)).await {
+                Ok(list) => requests.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::student_lookup(None).await {
+                students.set(list);
+            }
+            match api::result_courses((!target.is_empty()).then_some(target)).await {
+                Ok(list) => {
+                    if let Some(first) = list.first() {
+                        course.set(first.id.clone());
+                    }
+                    courses.set(list);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let student_options = std::iter::once((String::new(), t(locale, "Myself").to_string()))
+        .chain(students().into_iter().map(|s| (s.id, s.label)))
+        .collect::<Vec<_>>();
+    let course_options = courses()
+        .into_iter()
+        .map(|c| {
+            (
+                c.id,
+                format!(
+                    "{} · {} · {:.1}%",
+                    c.subject_name,
+                    c.grade,
+                    c.percentage_bp as f64 / 100.0
+                ),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    let request = move |_| {
+        let fee_value: i64 = fee().trim().parse().unwrap_or(0);
+        let target = student();
+        spawn(async move {
+            match api::revaluation_request(
+                course(),
+                (!target.is_empty()).then_some(target),
+                reason(),
+                fee_value,
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Revaluation requested".into()));
+                    reason.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let resolve = move |id: String, revise: bool| {
+        let value: Option<i32> = if revise {
+            let percent: f64 = revised().trim().parse().unwrap_or(-1.0);
+            (percent >= 0.0).then(|| (percent * 100.0).round() as i32)
+        } else {
+            None
+        };
+        spawn(async move {
+            match api::revaluation_resolve(id, revise, value).await {
+                Ok(_) => {
+                    message.set(Some(if revise {
+                        "Result revised".into()
+                    } else {
+                        "Revaluation rejected".into()
+                    }));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Revaluations").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Student").to_string(),
+                    ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
+                }
+                ui::Field { label: t(locale, "Subject").to_string(), required: true,
+                    ui::SelectInput { value: course(), options: course_options, onchange: move |value| course.set(value) }
+                }
+                ui::Field { label: t(locale, "Reason").to_string(), required: true,
+                    ui::TextInput { value: "{reason}", oninput: move |v| reason.set(v) }
+                }
+                ui::Field { label: t(locale, "Fee (paise)").to_string(),
+                    ui::TextInput { value: "{fee}", kind: "number", oninput: move |v| fee.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: request, {t(locale, "Request revaluation")} }
+            }
+            div { class: "row", style: "margin-top:16px;gap:8px;align-items:flex-end",
+                ui::Field { label: t(locale, "Revised percent").to_string(),
+                    ui::TextInput { value: "{revised}", kind: "number", oninput: move |v| revised.set(v) }
+                }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Student")} }
+                        th { {t(locale, "Subject")} }
+                        th { {t(locale, "Original")} }
+                        th { {t(locale, "Revised")} }
+                        th { {t(locale, "Status")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in requests() {
+                            tr { key: "{row.id}",
+                                td {
+                                    div { style: "font-weight:600", "{row.student_name}" }
+                                    div { class: "xs muted", "{row.admission_number}" }
+                                }
+                                td { "{row.subject_name}" }
+                                td { class: "num", {row.original_bp.map(|v| format!("{:.1}%", v as f64 / 100.0)).unwrap_or_default()} }
+                                td { class: "num", {row.revised_bp.map(|v| format!("{:.1}%", v as f64 / 100.0)).unwrap_or_default()} }
+                                td { span { class: "badge", "{row.state}" } }
+                                td { class: "right",
+                                    if ["requested", "fee_pending", "under_review"].contains(&row.state.as_str()) {
+                                        ui::Button {
+                                            small: true,
+                                            variant: ui::ButtonVariant::Primary,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| resolve(id.clone(), true)
+                                            },
+                                            {t(locale, "Revise")}
+                                        }
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| resolve(id.clone(), false)
+                                            },
+                                            {t(locale, "Reject")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

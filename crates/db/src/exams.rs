@@ -425,3 +425,219 @@ pub async fn set_exam_scheme_active(
     .await?;
     Ok(result.rows_affected() > 0)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct RevaluationRow {
+    pub id: Uuid,
+    pub result_course_id: Uuid,
+    pub student_id: Uuid,
+    pub student_name: String,
+    pub admission_number: String,
+    pub subject_name: String,
+    pub state: String,
+    pub fee_minor: i64,
+    pub reason: Option<String>,
+    pub original_bp: Option<i32>,
+    pub revised_bp: Option<i32>,
+    pub requested_at: DateTime<Utc>,
+    pub resolved_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ResultCourseRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub subject_name: String,
+    pub grade: String,
+    pub points: i16,
+    pub percentage_bp: i32,
+    pub is_pass: bool,
+}
+
+/// Passing mark used when a result course is revised (40%).
+pub const DEFAULT_PASS_BP: i32 = 4_000;
+
+pub async fn list_result_courses(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Option<Uuid>,
+    limit: i64,
+) -> DbResult<Vec<ResultCourseRow>> {
+    Ok(sqlx::query_as::<_, ResultCourseRow>(
+        "SELECT rc.id, r.student_id, sub.name AS subject_name, rc.grade, rc.points,
+                rc.percentage_bp, rc.is_pass
+         FROM result_courses rc
+         JOIN results r ON r.id = rc.result_id
+         JOIN subjects sub ON sub.id = rc.subject_id
+         WHERE rc.institution_id = $1 AND ($2::uuid IS NULL OR r.student_id = $2)
+         ORDER BY sub.name
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(limit.clamp(1, 500))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn list_revaluations(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    state: Option<&str>,
+    limit: i64,
+) -> DbResult<Vec<RevaluationRow>> {
+    Ok(sqlx::query_as::<_, RevaluationRow>(
+        "SELECT v.id, v.result_course_id, v.student_id, st.full_name AS student_name,
+                st.admission_number, sub.name AS subject_name, v.state, v.fee_minor,
+                v.reason, v.original_bp, v.revised_bp, v.requested_at, v.resolved_at
+         FROM revaluation_requests v
+         JOIN students st ON st.id = v.student_id
+         JOIN result_courses rc ON rc.id = v.result_course_id
+         JOIN subjects sub ON sub.id = rc.subject_id
+         WHERE v.institution_id = $1 AND ($2::text IS NULL OR v.state = $2)
+         ORDER BY v.requested_at DESC
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(state)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn request_revaluation(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    result_course_id: Uuid,
+    student_id: Uuid,
+    reason: &str,
+    fee_minor: i64,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if fee_minor < 0 {
+        return Err(DbError::Domain(DomainError::validation(
+            "the fee cannot be negative",
+        )));
+    }
+    if reason.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a revaluation needs a reason",
+        )));
+    }
+    let course: Option<(i32,)> = sqlx::query_as(
+        "SELECT rc.percentage_bp
+         FROM result_courses rc
+         JOIN results r ON r.id = rc.result_id
+         WHERE rc.institution_id = $1 AND rc.id = $2 AND r.student_id = $3",
+    )
+    .bind(tenant)
+    .bind(result_course_id)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((original_bp,)) = course else {
+        return Err(DbError::Domain(DomainError::not_found(
+            "result course for this student",
+        )));
+    };
+    let open: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM revaluation_requests
+         WHERE institution_id = $1 AND result_course_id = $2
+           AND state NOT IN ('revised','rejected','closed')",
+    )
+    .bind(tenant)
+    .bind(result_course_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if open.is_some() {
+        return Err(DbError::Domain(DomainError::conflict(
+            "a revaluation for this subject is already open",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO revaluation_requests
+           (institution_id, result_course_id, student_id, fee_minor, reason, original_bp)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(result_course_id)
+    .bind(student_id)
+    .bind(fee_minor)
+    .bind(reason.trim())
+    .bind(original_bp)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// Decides a revaluation: a revision updates the result course's percentage
+/// and pass flag; a rejection closes it unchanged.
+pub async fn resolve_revaluation(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    request_id: Uuid,
+    revise: bool,
+    revised_bp: Option<i32>,
+) -> DbResult<bool> {
+    use campus_domain::DomainError;
+    let row: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT result_course_id, state FROM revaluation_requests
+         WHERE institution_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(tenant)
+    .bind(request_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((result_course_id, state)) = row else {
+        return Err(DbError::NotFound);
+    };
+    if !["requested", "fee_pending", "under_review"].contains(&state.as_str()) {
+        return Err(DbError::Conflict(format!("the request is already {state}")));
+    }
+    if revise {
+        let value = revised_bp.ok_or_else(|| {
+            DbError::Domain(DomainError::validation(
+                "a revision needs the revised percentage",
+            ))
+        })?;
+        if !(0..=10_000).contains(&value) {
+            return Err(DbError::Domain(DomainError::validation(
+                "the revised percentage must be between 0 and 100%",
+            )));
+        }
+        sqlx::query(
+            "UPDATE result_courses
+             SET percentage_bp = $3, is_pass = $3 >= $4
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(result_course_id)
+        .bind(value)
+        .bind(DEFAULT_PASS_BP)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "UPDATE revaluation_requests
+             SET state = 'revised', revised_bp = $3, resolved_at = now()
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(request_id)
+        .bind(value)
+        .execute(&mut *conn)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE revaluation_requests
+             SET state = 'rejected', resolved_at = now()
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(request_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(true)
+}

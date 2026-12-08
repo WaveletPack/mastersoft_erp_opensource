@@ -1725,6 +1725,83 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
 
+    // ------------------------------------------------------- revaluations
+    let (result_course,): (Uuid,) = sqlx::query_as(
+        "WITH r AS (
+             INSERT INTO results (institution_id, student_id, term_id)
+             VALUES ($1, $2, (SELECT id FROM terms WHERE institution_id = $1 LIMIT 1))
+             RETURNING id
+         )
+         INSERT INTO result_courses
+           (institution_id, result_id, subject_id, credits, grade, points, percentage_bp, is_pass)
+         SELECT $1, r.id, (SELECT id FROM subjects WHERE institution_id = $1 LIMIT 1),
+                3, 'C', 5, 5500, true
+         FROM r
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(new_id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let courses = campus_db::exams::list_result_courses(&mut tx, tenant, Some(new_id), 10)
+        .await
+        .unwrap();
+    assert!(courses.iter().any(|c| c.id == result_course));
+    let revaluation = campus_db::exams::request_revaluation(
+        &mut tx,
+        tenant,
+        result_course,
+        new_id,
+        "Recount requested",
+        500,
+    )
+    .await
+    .unwrap();
+    // A second open request for the same subject is refused.
+    assert!(
+        campus_db::exams::request_revaluation(
+            &mut tx,
+            tenant,
+            result_course,
+            new_id,
+            "Again",
+            500,
+        )
+        .await
+        .is_err()
+    );
+    let open = campus_db::exams::list_revaluations(&mut tx, tenant, Some("requested"), 10)
+        .await
+        .unwrap();
+    assert!(
+        open.iter()
+            .any(|r| r.id == revaluation && r.original_bp == Some(5_500))
+    );
+    // Revising updates the result course.
+    assert!(
+        campus_db::exams::resolve_revaluation(&mut tx, tenant, revaluation, true, Some(7_200))
+            .await
+            .unwrap()
+    );
+    let (percentage, pass): (i32, bool) = sqlx::query_as(
+        "SELECT percentage_bp, is_pass FROM result_courses
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(result_course)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(percentage, 7_200);
+    assert!(pass);
+    // A resolved request cannot be resolved again.
+    assert!(
+        campus_db::exams::resolve_revaluation(&mut tx, tenant, revaluation, false, None)
+            .await
+            .is_err()
+    );
+
     tx.rollback().await.unwrap();
 }
 

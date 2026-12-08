@@ -4,7 +4,8 @@ use dioxus::prelude::*;
 
 use crate::dto::{
     AttendanceSessionItem, ExamEventItem, ExamSchemeItem, GradeBandItem, GradingScaleItem,
-    ListResponse, MarkRosterItem, ResultListItem, RosterItem, SchemeComponentItem,
+    ListResponse, MarkRosterItem, ResultCourseItem, ResultListItem, RevaluationItem, RosterItem,
+    SchemeComponentItem,
 };
 use crate::server_fns::api_err;
 
@@ -398,4 +399,195 @@ pub async fn exam_scheme_set_active(
             .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(changed)
+}
+
+// ------------------------------------------------------------- revaluation
+
+#[server]
+pub async fn result_courses(
+    student_id: Option<String>,
+) -> Result<Vec<ResultCourseItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Results, Action::View)).await?;
+    let requested = student_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid student"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let own = campus_db::leaves::own_student_id(&mut tx, context.institution.id, context.user.id)
+        .await
+        .map_err(api_err)?;
+    if let Some(target) = requested
+        && Some(target) != own
+        && !context
+            .permissions
+            .contains(Permission::new(Module::Results, Action::Update))
+    {
+        return Err(ServerFnError::new("you can only view your own results"));
+    }
+    let rows = campus_db::exams::list_result_courses(
+        &mut tx,
+        context.institution.id,
+        requested.or(own),
+        500,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ResultCourseItem {
+            id: row.id.to_string(),
+            student_id: row.student_id.to_string(),
+            subject_name: row.subject_name,
+            grade: row.grade,
+            points: row.points,
+            percentage_bp: row.percentage_bp,
+            is_pass: row.is_pass,
+        })
+        .collect())
+}
+
+#[server]
+pub async fn revaluations(
+    state: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<RevaluationItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Results, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::exams::list_revaluations(
+        &mut tx,
+        context.institution.id,
+        state.as_deref(),
+        limit.unwrap_or(100),
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| RevaluationItem {
+            id: row.id.to_string(),
+            result_course_id: row.result_course_id.to_string(),
+            student_id: row.student_id.to_string(),
+            student_name: row.student_name,
+            admission_number: row.admission_number,
+            subject_name: row.subject_name,
+            state: row.state,
+            fee_minor: row.fee_minor,
+            reason: row.reason,
+            original_bp: row.original_bp,
+            revised_bp: row.revised_bp,
+            requested_at: row.requested_at.to_rfc3339(),
+            resolved_at: row.resolved_at.map(|d| d.to_rfc3339()),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn revaluation_request(
+    result_course_id: String,
+    student_id: Option<String>,
+    reason: String,
+    fee_minor: i64,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Results, Action::Create)).await?;
+    let course = uuid::Uuid::parse_str(&result_course_id)
+        .map_err(|_| ServerFnError::new("invalid result course"))?;
+    let requested = student_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid student"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let own = campus_db::leaves::own_student_id(&mut tx, context.institution.id, context.user.id)
+        .await
+        .map_err(api_err)?;
+    let target = requested
+        .or(own)
+        .ok_or_else(|| ServerFnError::new("choose a student"))?;
+    if Some(target) != own
+        && !context
+            .permissions
+            .contains(Permission::new(Module::Results, Action::Update))
+    {
+        return Err(ServerFnError::new(
+            "you can only request your own revaluation",
+        ));
+    }
+    let id = campus_db::exams::request_revaluation(
+        &mut tx,
+        context.institution.id,
+        course,
+        target,
+        &reason,
+        fee_minor,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "create",
+        "revaluation_request",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "result_course_id": result_course_id, "fee_minor": fee_minor })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn revaluation_resolve(
+    request_id: String,
+    revise: bool,
+    revised_bp: Option<i32>,
+) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Results, Action::Approve)).await?;
+    let id =
+        uuid::Uuid::parse_str(&request_id).map_err(|_| ServerFnError::new("invalid request"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let resolved = campus_db::exams::resolve_revaluation(
+        &mut tx,
+        context.institution.id,
+        id,
+        revise,
+        revised_bp,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        if revise { "revise" } else { "reject" },
+        "revaluation_request",
+        Some(&request_id),
+        None,
+        Some(&serde_json::json!({ "revised_bp": revised_bp })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(resolved)
 }

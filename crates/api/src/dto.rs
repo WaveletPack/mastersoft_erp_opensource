@@ -1340,3 +1340,33 @@ pub struct ExamSchemeItem {
     pub is_active: bool,
     pub events: i64,
 }
+
+/// A result course subject entry with its marks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultCourseItem {
+    pub id: String,
+    pub student_id: String,
+    pub subject_name: String,
+    pub grade: String,
+    pub points: i16,
+    pub percentage_bp: i32,
+    pub is_pass: bool,
+}
+
+/// A revaluation request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevaluationItem {
+    pub id: String,
+    pub result_course_id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub subject_name: String,
+    pub state: String,
+    pub fee_minor: i64,
+    pub reason: Option<String>,
+    pub original_bp: Option<i32>,
+    pub revised_bp: Option<i32>,
+    pub requested_at: String,
+    pub resolved_at: Option<String>,
+}

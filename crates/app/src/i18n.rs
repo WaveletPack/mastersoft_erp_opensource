@@ -1888,6 +1888,34 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
             Some("واحد في كل سطر: الاسم = ن��بة الوزن")
         }
 
+        (Locale::Hi, "Revaluations") => Some("पुनर्मूल्यांकन"),
+        (Locale::Ta, "Revaluations") => Some("மறுமதிப்பீடுகள்"),
+        (Locale::Ar, "Revaluations") => Some("إعادة التقييم"),
+
+        (Locale::Hi, "Fee (paise)") => Some("शुल्क (पैसे)"),
+        (Locale::Ta, "Fee (paise)") => Some("கட்டணம் (பைசா)"),
+        (Locale::Ar, "Fee (paise)") => Some("الرسم (بيسة)"),
+
+        (Locale::Hi, "Request revaluation") => Some("पुनर्मूल्यांकन अनुरोध"),
+        (Locale::Ta, "Request revaluation") => Some("மறுமதிப்பீட்டைக் கோரு"),
+        (Locale::Ar, "Request revaluation") => Some("طلب إعادة تقييم"),
+
+        (Locale::Hi, "Revised percent") => Some("संशोधित प्रतिशत"),
+        (Locale::Ta, "Revised percent") => Some("திருத்தப்பட்ட சதவீதம்"),
+        (Locale::Ar, "Revised percent") => Some("النسبة المراجعة"),
+
+        (Locale::Hi, "Revise") => Some("संशोधित करें"),
+        (Locale::Ta, "Revise") => Some("திருத்து"),
+        (Locale::Ar, "Revise") => Some("مراجعة"),
+
+        (Locale::Hi, "Original") => Some("मूल"),
+        (Locale::Ta, "Original") => Some("அசல்"),
+        (Locale::Ar, "Original") => Some("الأصلي"),
+
+        (Locale::Hi, "Revised") => Some("संशोधित"),
+        (Locale::Ta, "Revised") => Some("திருத்தப்பட்டது"),
+        (Locale::Ar, "Revised") => Some("المراجع"),
+
         _ => None,
     };
     translated.unwrap_or(key)
