@@ -3698,6 +3698,8 @@ fn return_book(
 #[component]
 fn Library() -> Element {
     let mut tab = use_signal(|| "books".to_string());
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut books = use_signal(|| None::<ListResponse<LibraryBookItem>>);
     let mut loans = use_signal(Vec::<LibraryLoanItem>::new);
     let mut members = use_signal(Vec::<api::LookupOption>::new);
@@ -3744,12 +3746,12 @@ fn Library() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Campus", title: "Library", subtitle: Some("Catalog, copies and circulation.".into()) }
+            ui::PageHeader { eyebrow: "Campus", title: t(locale, "Library").to_string(), subtitle: Some("Catalog, copies and circulation.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "card", style: "margin-bottom:12px",
                 div { class: "row",
-                    span { class: "small muted", "Issue to member" }
+                    span { class: "small muted", {t(locale, "Issue to member")} }
                     div { style: "min-width:280px",
                         ui::SelectInput {
                             value: member(),
@@ -3760,13 +3762,19 @@ fn Library() -> Element {
                 }
             }
             ui::Tabs {
-                items: vec![("books".into(), "Catalog".into()), ("loans".into(), "Loans".into())],
+                items: vec![("books".into(), t(locale, "Catalog").to_string()), ("loans".into(), t(locale, "Loans").to_string())],
                 active: tab(),
                 onselect: move |value| tab.set(value),
             }
             if tab() == "books" {
                 ui::Table {
-                    headers: vec!["Title".into(), "Author".into(), "ISBN".into(), "Available".into(), "".into()],
+                    headers: vec![
+                        t(locale, "Title").to_string(),
+                        t(locale, "Author").to_string(),
+                        t(locale, "ISBN").to_string(),
+                        t(locale, "Available").to_string(),
+                        String::new(),
+                    ],
                     for book in books().map(|p| p.items).unwrap_or_default() {
                         tr { key: "{book.id}",
                             td { style: "font-weight:600", "{book.title}" }
@@ -3778,7 +3786,7 @@ fn Library() -> Element {
                                     small: true,
                                     disabled: book.copies_available == 0,
                                     onclick: { let id = book.id.clone(); move |_| issue_book(id.clone(), member(), error, message, revision) },
-                                    "Issue"
+                                    {t(locale, "Issue")}
                                 }
                             }
                         }
@@ -3786,7 +3794,15 @@ fn Library() -> Element {
                 }
             } else {
                 ui::Table {
-                    headers: vec!["Book".into(), "Member".into(), "Issued".into(), "Due".into(), "Status".into(), "Fine".into(), "".into()],
+                    headers: vec![
+                        t(locale, "Book").to_string(),
+                        t(locale, "Member").to_string(),
+                        t(locale, "Issued").to_string(),
+                        t(locale, "Due").to_string(),
+                        t(locale, "Status").to_string(),
+                        t(locale, "Fine").to_string(),
+                        String::new(),
+                    ],
                     for loan in loans() {
                         tr { key: "{loan.id}",
                             td { style: "font-weight:600", "{loan.book_title}" }
@@ -3800,7 +3816,7 @@ fn Library() -> Element {
                                     ui::Button {
                                         small: true,
                                         onclick: { let id = loan.id.clone(); move |_| return_book(id.clone(), error, message, revision) },
-                                        "Return"
+                                        {t(locale, "Return")}
                                     }
                                 }
                             }
@@ -3819,6 +3835,8 @@ fn Library() -> Element {
 #[component]
 fn Hostel() -> Element {
     let mut rooms = use_signal(Vec::<HostelRoomItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut room = use_signal(String::new);
     let mut beds = use_signal(Vec::<HostelBedItem>::new);
     let mut students = use_signal(Vec::<api::LookupOption>::new);
@@ -3881,12 +3899,12 @@ fn Hostel() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Campus", title: "Hostel", subtitle: Some("Occupancy, allotment and visitor log.".into()) }
+            ui::PageHeader { eyebrow: "Campus", title: t(locale, "Hostel").to_string(), subtitle: Some("Occupancy, allotment and visitor log.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "card", style: "margin-bottom:12px",
                 div { class: "row",
-                    span { class: "small muted", "Allot to" }
+                    span { class: "small muted", {t(locale, "Allot to")} }
                     div { style: "min-width:300px",
                         ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
                     }
@@ -3911,10 +3929,10 @@ fn Hostel() -> Element {
                     }
                 }
                 div { class: "stack",
-                    ui::Card { title: "Beds",
+                    ui::Card { title: t(locale, "Beds").to_string(),
                         div { class: "table-wrap",
                             table { class: "table",
-                                thead { tr { th { "Bed" } th { "Status" } th { "Occupant" } th { "" } } }
+                                thead { tr { th { {t(locale, "Bed")} } th { {t(locale, "Status")} } th { {t(locale, "Occupant")} } th { "" } } }
                                 tbody {
                                     for bed in beds() {
                                         tr { key: "{bed.id}",
@@ -3937,7 +3955,7 @@ fn Hostel() -> Element {
                                                                 });
                                                             }
                                                         },
-                                                        "Allot"
+                                                        {t(locale, "Allot")}
                                                     }
                                                 }
                                             }
@@ -3947,10 +3965,10 @@ fn Hostel() -> Element {
                             }
                         }
                     }
-                    ui::Card { title: "Active allotments",
+                    ui::Card { title: t(locale, "Active allotments").to_string(),
                         div { class: "table-wrap",
                             table { class: "table",
-                                thead { tr { th { "Student" } th { "Room" } th { "Bed" } th { "Since" } th { "" } } }
+                                thead { tr { th { {t(locale, "Student")} } th { {t(locale, "Room")} } th { {t(locale, "Bed")} } th { {t(locale, "Since")} } th { "" } } }
                                 tbody {
                                     for allotment in allotments() {
                                         tr { key: "{allotment.id}",
@@ -3970,7 +3988,7 @@ fn Hostel() -> Element {
                                                             });
                                                         }
                                                     },
-                                                    "Vacate"
+                                                    {t(locale, "Vacate")}
                                                 }
                                             }
                                         }
@@ -3979,15 +3997,15 @@ fn Hostel() -> Element {
                             }
                         }
                     }
-                    ui::Card { title: "Visitor log",
+                    ui::Card { title: t(locale, "Visitor log").to_string(),
                         div { class: "form-row",
-                            ui::Field { label: "Visitor",
+                            ui::Field { label: t(locale, "Visitor").to_string(),
                                 ui::TextInput { value: "{visitor_name}", oninput: move |v| visitor_name.set(v) }
                             }
-                            ui::Field { label: "Relation",
+                            ui::Field { label: t(locale, "Relation").to_string(),
                                 ui::TextInput { value: "{relation}", oninput: move |v| relation.set(v) }
                             }
-                            ui::Field { label: "Purpose",
+                            ui::Field { label: t(locale, "Purpose").to_string(),
                                 ui::TextInput { value: "{purpose}", oninput: move |v| purpose.set(v) }
                             }
                         }
@@ -4008,12 +4026,12 @@ fn Hostel() -> Element {
                                         }
                                     });
                                 },
-                                "Log visitor"
+                                {t(locale, "Log visitor")}
                             }
                         }
                         div { class: "table-wrap", style: "margin-top:8px",
                             table { class: "table",
-                                thead { tr { th { "Visitor" } th { "Student" } th { "Purpose" } th { "In" } th { "Out" } } }
+                                thead { tr { th { {t(locale, "Visitor")} } th { {t(locale, "Student")} } th { {t(locale, "Purpose")} } th { {t(locale, "In")} } th { {t(locale, "Out")} } } }
                                 tbody {
                                     for visit in visitors() {
                                         tr { key: "{visit.id}",
@@ -4041,6 +4059,8 @@ fn Hostel() -> Element {
 #[component]
 fn Transport() -> Element {
     let mut routes = use_signal(Vec::<TransportRouteItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut route = use_signal(String::new);
     let mut stops = use_signal(Vec::<TransportStopItem>::new);
     let mut stop = use_signal(String::new);
@@ -4105,7 +4125,7 @@ fn Transport() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "Campus", title: "Transport", subtitle: Some("Routes, stops and student allocation.".into()) }
+            ui::PageHeader { eyebrow: "Campus", title: t(locale, "Transport").to_string(), subtitle: Some("Routes, stops and student allocation.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "split",
@@ -4127,12 +4147,12 @@ fn Transport() -> Element {
                     }
                 }
                 div { class: "stack",
-                    ui::Card { title: "Allocate student",
+                    ui::Card { title: t(locale, "Allocate student").to_string(),
                         div { class: "form-row",
-                            ui::Field { label: "Student",
+                            ui::Field { label: t(locale, "Student").to_string(),
                                 ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
                             }
-                            ui::Field { label: "Stop",
+                            ui::Field { label: t(locale, "Stop").to_string(),
                                 ui::SelectInput { value: stop(), options: stop_options, onchange: move |value| stop.set(value) }
                             }
                         }
@@ -4150,14 +4170,14 @@ fn Transport() -> Element {
                                         }
                                     });
                                 },
-                                "Allocate"
+                                {t(locale, "Allocate")}
                             }
                         }
                     }
-                    ui::Card { title: "Active allocations",
+                    ui::Card { title: t(locale, "Active allocations").to_string(),
                         div { class: "table-wrap",
                             table { class: "table",
-                                thead { tr { th { "Student" } th { "Route" } th { "Stop" } th { "Status" } th { "" } } }
+                                thead { tr { th { {t(locale, "Student")} } th { {t(locale, "Route")} } th { {t(locale, "Stop")} } th { {t(locale, "Status")} } th { "" } } }
                                 tbody {
                                     for allocation in allocations() {
                                         tr { key: "{allocation.id}",
@@ -4180,7 +4200,7 @@ fn Transport() -> Element {
                                                             });
                                                         }
                                                     },
-                                                    "Cancel"
+                                                    {t(locale, "Cancel")}
                                                 }
                                             }
                                         }
@@ -4202,6 +4222,8 @@ fn Transport() -> Element {
 #[component]
 fn Payroll() -> Element {
     let today = chrono::Utc::now().date_naive();
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut runs = use_signal(Vec::<PayrollRunItem>::new);
     let mut selected = use_signal(|| None::<PayrollRunItem>);
     let mut payslips = use_signal(Vec::<PayslipItem>::new);
@@ -4257,23 +4279,23 @@ fn Payroll() -> Element {
 
     rsx! {
         div { class: "page",
-            ui::PageHeader { eyebrow: "People", title: "Payroll", subtitle: Some("Monthly runs, payslips and statutory deductions.".into()) }
+            ui::PageHeader { eyebrow: "People", title: t(locale, "Payroll").to_string(), subtitle: Some("Monthly runs, payslips and statutory deductions.".into()) }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
-            ui::Card { title: "New payroll run",
+            ui::Card { title: t(locale, "New payroll run").to_string(),
                 div { class: "form-row",
-                    ui::Field { label: "Period start", required: true,
+                    ui::Field { label: t(locale, "Period start").to_string(), required: true,
                         input { class: "input", r#type: "date", value: "{period_start}", oninput: move |e: FormEvent| period_start.set(e.value()) }
                     }
-                    ui::Field { label: "Period end", required: true,
+                    ui::Field { label: t(locale, "Period end").to_string(), required: true,
                         input { class: "input", r#type: "date", value: "{period_end}", oninput: move |e: FormEvent| period_end.set(e.value()) }
                     }
-                    ui::Field { label: "Pay date", required: true,
+                    ui::Field { label: t(locale, "Pay date").to_string(), required: true,
                         input { class: "input", r#type: "date", value: "{pay_date}", oninput: move |e: FormEvent| pay_date.set(e.value()) }
                     }
                 }
                 div { class: "row", style: "margin-top:12px;justify-content:flex-end",
-                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: generate, "Process payroll" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: generate, {t(locale, "Process payroll")} }
                 }
             }
             div { style: "height:16px" }
@@ -4296,18 +4318,18 @@ fn Payroll() -> Element {
                     }
                     if runs().is_empty() { div { class: "empty", "No payroll runs yet" } }
                 }
-                ui::Card { title: "Payslips",
+                ui::Card { title: t(locale, "Payslips").to_string(),
                     if let Some(run) = selected() {
                         div { class: "row", style: "margin-bottom:8px",
                             span { class: "badge", "{run.status}" }
                             span { class: "spacer" }
-                            ui::Button { small: true, onclick: { let id = run.id.clone(); move |_| { let id = id.clone(); spawn(async move { let _ = api::payroll_set_status(id, "approved".into()).await; revision += 1; }); } }, "Approve" }
-                            ui::Button { small: true, onclick: { let id = run.id.clone(); move |_| { let id = id.clone(); spawn(async move { let _ = api::payroll_set_status(id, "paid".into()).await; revision += 1; }); } }, "Mark paid" }
+                            ui::Button { small: true, onclick: { let id = run.id.clone(); move |_| { let id = id.clone(); spawn(async move { let _ = api::payroll_set_status(id, "approved".into()).await; revision += 1; }); } }, {t(locale, "Approve")} }
+                            ui::Button { small: true, onclick: { let id = run.id.clone(); move |_| { let id = id.clone(); spawn(async move { let _ = api::payroll_set_status(id, "paid".into()).await; revision += 1; }); } }, {t(locale, "Mark paid")} }
                         }
                     }
                     div { class: "table-wrap",
                         table { class: "table",
-                            thead { tr { th { "Staff" } th { "Employee" } th { "Gross" } th { "Deductions" } th { "Net" } th { "Status" } } }
+                            thead { tr { th { {t(locale, "Staff")} } th { {t(locale, "Employee")} } th { {t(locale, "Gross")} } th { {t(locale, "Deductions")} } th { {t(locale, "Net")} } th { {t(locale, "Status")} } } }
                             tbody {
                                 for slip in payslips() {
                                     tr { key: "{slip.id}",

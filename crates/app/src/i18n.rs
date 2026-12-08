@@ -478,6 +478,194 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Filters") => Some("வடிகட்டிகள்"),
         (Locale::Ar, "Filters") => Some("عوامل التصفية"),
 
+        (Locale::Hi, "Issue to member") => Some("सदस्य को जारी करें"),
+        (Locale::Ta, "Issue to member") => Some("உறுப்பினருக்கு வழங்கு"),
+        (Locale::Ar, "Issue to member") => Some("إعارة إلى عضو"),
+
+        (Locale::Hi, "Catalog") => Some("सूची"),
+        (Locale::Ta, "Catalog") => Some("பட்டியல்"),
+        (Locale::Ar, "Catalog") => Some("الفهرس"),
+
+        (Locale::Hi, "Loans") => Some("ऋण"),
+        (Locale::Ta, "Loans") => Some("கடன்கள்"),
+        (Locale::Ar, "Loans") => Some("الإعارات"),
+
+        (Locale::Hi, "Title") => Some("शीर्षक"),
+        (Locale::Ta, "Title") => Some("தலைப்பு"),
+        (Locale::Ar, "Title") => Some("العنوان"),
+
+        (Locale::Hi, "Author") => Some("लेखक"),
+        (Locale::Ta, "Author") => Some("ஆசிரியர்"),
+        (Locale::Ar, "Author") => Some("المؤلف"),
+
+        (Locale::Hi, "ISBN") => Some("आईएसबीएन"),
+        (Locale::Ta, "ISBN") => Some("ISBN"),
+        (Locale::Ar, "ISBN") => Some("ردمك"),
+
+        (Locale::Hi, "Available") => Some("उपलब्ध"),
+        (Locale::Ta, "Available") => Some("கிடைக்கும்"),
+        (Locale::Ar, "Available") => Some("المتاح"),
+
+        (Locale::Hi, "Book") => Some("पुस्तक"),
+        (Locale::Ta, "Book") => Some("புத்தகம்"),
+        (Locale::Ar, "Book") => Some("كتاب"),
+
+        (Locale::Hi, "Member") => Some("सदस्य"),
+        (Locale::Ta, "Member") => Some("உறுப்பினர்"),
+        (Locale::Ar, "Member") => Some("عضو"),
+
+        (Locale::Hi, "Issued") => Some("जारी"),
+        (Locale::Ta, "Issued") => Some("வழங்கப்பட்டது"),
+        (Locale::Ar, "Issued") => Some("صادر"),
+
+        (Locale::Hi, "Fine") => Some("जुर्माना"),
+        (Locale::Ta, "Fine") => Some("அபராதம்"),
+        (Locale::Ar, "Fine") => Some("غرامة"),
+
+        (Locale::Hi, "Issue") => Some("जारी करें"),
+        (Locale::Ta, "Issue") => Some("வழங்கு"),
+        (Locale::Ar, "Issue") => Some("إعارة"),
+
+        (Locale::Hi, "Return") => Some("वापस करें"),
+        (Locale::Ta, "Return") => Some("திருப்பி அளி"),
+        (Locale::Ar, "Return") => Some("إرجاع"),
+
+        (Locale::Hi, "Beds") => Some("बेड"),
+        (Locale::Ta, "Beds") => Some("படுக்கைகள்"),
+        (Locale::Ar, "Beds") => Some("الأسرّة"),
+
+        (Locale::Hi, "Active allotments") => Some("सक्रिय आवंटन"),
+        (Locale::Ta, "Active allotments") => Some("செயலில் உள்ள ஒதுக்கீடுகள்"),
+        (Locale::Ar, "Active allotments") => Some("التخصيصات النشطة"),
+
+        (Locale::Hi, "Visitor log") => Some("आगंतुक लॉग"),
+        (Locale::Ta, "Visitor log") => Some("பார்வையாளர் பதிவு"),
+        (Locale::Ar, "Visitor log") => Some("سجل الزوار"),
+
+        (Locale::Hi, "Visitor") => Some("आगंतुक"),
+        (Locale::Ta, "Visitor") => Some("பார்வையாளர்"),
+        (Locale::Ar, "Visitor") => Some("الزائر"),
+
+        (Locale::Hi, "Relation") => Some("संबंध"),
+        (Locale::Ta, "Relation") => Some("உறவு"),
+        (Locale::Ar, "Relation") => Some("العلاقة"),
+
+        (Locale::Hi, "Purpose") => Some("उद्देश्य"),
+        (Locale::Ta, "Purpose") => Some("நோக்கம்"),
+        (Locale::Ar, "Purpose") => Some("الغرض"),
+
+        (Locale::Hi, "Bed") => Some("बेड"),
+        (Locale::Ta, "Bed") => Some("படுக்கை"),
+        (Locale::Ar, "Bed") => Some("سرير"),
+
+        (Locale::Hi, "Occupant") => Some("निवासी"),
+        (Locale::Ta, "Occupant") => Some("தங்கியிருப்பவர்"),
+        (Locale::Ar, "Occupant") => Some("الشاغل"),
+
+        (Locale::Hi, "Since") => Some("से"),
+        (Locale::Ta, "Since") => Some("முதல்"),
+        (Locale::Ar, "Since") => Some("منذ"),
+
+        (Locale::Hi, "In") => Some("आगमन"),
+        (Locale::Ta, "In") => Some("உள்ளே"),
+        (Locale::Ar, "In") => Some("دخول"),
+
+        (Locale::Hi, "Out") => Some("प्रस्थान"),
+        (Locale::Ta, "Out") => Some("வெளியே"),
+        (Locale::Ar, "Out") => Some("خروج"),
+
+        (Locale::Hi, "Allot to") => Some("आवंटित करें"),
+        (Locale::Ta, "Allot to") => Some("ஒதுக்கு"),
+        (Locale::Ar, "Allot to") => Some("تخصيص إلى"),
+
+        (Locale::Hi, "Allot") => Some("आवंटित करें"),
+        (Locale::Ta, "Allot") => Some("ஒதுக்கு"),
+        (Locale::Ar, "Allot") => Some("تخصيص"),
+
+        (Locale::Hi, "Vacate") => Some("खाली करें"),
+        (Locale::Ta, "Vacate") => Some("காலி செய்"),
+        (Locale::Ar, "Vacate") => Some("إخلاء"),
+
+        (Locale::Hi, "Log visitor") => Some("आगंतुक दर्ज करें"),
+        (Locale::Ta, "Log visitor") => Some("பார்வையாளரைப் பதிவு"),
+        (Locale::Ar, "Log visitor") => Some("تسجيل زائر"),
+
+        (Locale::Hi, "Allocate student") => Some("छात्र आवंटित करें"),
+        (Locale::Ta, "Allocate student") => Some("மாணவரை ஒதுக்கு"),
+        (Locale::Ar, "Allocate student") => Some("تخصيص طالب"),
+
+        (Locale::Hi, "Active allocations") => Some("सक्रिय आवंटन"),
+        (Locale::Ta, "Active allocations") => Some("செயலில் உள்ள ஒதுக்கீடுகள்"),
+        (Locale::Ar, "Active allocations") => Some("التخصيصات النشطة"),
+
+        (Locale::Hi, "Stop") => Some("स्टॉप"),
+        (Locale::Ta, "Stop") => Some("நிறுத்தம்"),
+        (Locale::Ar, "Stop") => Some("المحطة"),
+
+        (Locale::Hi, "Route") => Some("मार्ग"),
+        (Locale::Ta, "Route") => Some("வழித்தடம்"),
+        (Locale::Ar, "Route") => Some("المسار"),
+
+        (Locale::Hi, "Allocate") => Some("आवंटित करें"),
+        (Locale::Ta, "Allocate") => Some("ஒதுக்கு"),
+        (Locale::Ar, "Allocate") => Some("تخصيص"),
+
+        (Locale::Hi, "Payroll") => Some("वेतन"),
+        (Locale::Ta, "Payroll") => Some("ஊதியம்"),
+        (Locale::Ar, "Payroll") => Some("الرواتب"),
+
+        (Locale::Hi, "New payroll run") => Some("नई वेतन प्रक्रिया"),
+        (Locale::Ta, "New payroll run") => Some("புதிய ஊதிய இயக்கம்"),
+        (Locale::Ar, "New payroll run") => Some("دورة رواتب جديدة"),
+
+        (Locale::Hi, "Period start") => Some("अवधि प्रारंभ"),
+        (Locale::Ta, "Period start") => Some("காலத் தொடக்கம்"),
+        (Locale::Ar, "Period start") => Some("بداية الفترة"),
+
+        (Locale::Hi, "Period end") => Some("अवधि समाप्त"),
+        (Locale::Ta, "Period end") => Some("கால முடிவு"),
+        (Locale::Ar, "Period end") => Some("نهاية الفترة"),
+
+        (Locale::Hi, "Pay date") => Some("भुगतान तिथि"),
+        (Locale::Ta, "Pay date") => Some("செலுத்தும் தேதி"),
+        (Locale::Ar, "Pay date") => Some("تاريخ الدفع"),
+
+        (Locale::Hi, "Process payroll") => Some("वेतन संसाधित करें"),
+        (Locale::Ta, "Process payroll") => Some("ஊதியத்தைச் செயலாக்கு"),
+        (Locale::Ar, "Process payroll") => Some("معالجة الرواتب"),
+
+        (Locale::Hi, "Payslips") => Some("वेतन पर्चियाँ"),
+        (Locale::Ta, "Payslips") => Some("ஊதிய சீட்டுகள்"),
+        (Locale::Ar, "Payslips") => Some("قسائم الرواتب"),
+
+        (Locale::Hi, "Approve") => Some("स्वीकृत करें"),
+        (Locale::Ta, "Approve") => Some("அங்கீகரி"),
+        (Locale::Ar, "Approve") => Some("اعتماد"),
+
+        (Locale::Hi, "Mark paid") => Some("भुगतान चिह्नित करें"),
+        (Locale::Ta, "Mark paid") => Some("செலுத்தியதாகக் குறி"),
+        (Locale::Ar, "Mark paid") => Some("وضع علامة مدفوع"),
+
+        (Locale::Hi, "Staff") => Some("कर्मचारी"),
+        (Locale::Ta, "Staff") => Some("பணியாளர்கள்"),
+        (Locale::Ar, "Staff") => Some("الموظفون"),
+
+        (Locale::Hi, "Employee") => Some("कर्मचारी"),
+        (Locale::Ta, "Employee") => Some("பணியாளர்"),
+        (Locale::Ar, "Employee") => Some("الموظف"),
+
+        (Locale::Hi, "Gross") => Some("सकल"),
+        (Locale::Ta, "Gross") => Some("மொத்தம்"),
+        (Locale::Ar, "Gross") => Some("الإجمالي"),
+
+        (Locale::Hi, "Deductions") => Some("कटौतियाँ"),
+        (Locale::Ta, "Deductions") => Some("பிடித்தங்கள்"),
+        (Locale::Ar, "Deductions") => Some("الاستقطاعات"),
+
+        (Locale::Hi, "Net") => Some("शुद्ध"),
+        (Locale::Ta, "Net") => Some("நிகரம்"),
+        (Locale::Ar, "Net") => Some("الصافي"),
+
         _ => None,
     };
     translated.unwrap_or(key)
