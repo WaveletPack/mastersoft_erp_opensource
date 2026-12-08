@@ -21,6 +21,7 @@ pub mod fees;
 pub mod jobs;
 pub mod notifications;
 pub mod offline;
+pub mod operations;
 pub mod pool;
 pub mod push;
 pub mod reports;

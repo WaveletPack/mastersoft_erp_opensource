@@ -1928,14 +1928,110 @@ fn Audit() -> Element {
 // Generic module page
 // ---------------------------------------------------------------------------
 
+struct OpsField {
+    key: &'static str,
+    label: &'static str,
+    kind: &'static str,
+    options: Vec<(&'static str, &'static str)>,
+}
+
+fn ops_fields(module: &str) -> Vec<OpsField> {
+    let f = |key, label, kind| OpsField {
+        key,
+        label,
+        kind,
+        options: vec![],
+    };
+    match module {
+        "events" => vec![
+            f("title", "Title", "text"),
+            f("description", "Description", "textarea"),
+            f("starts_at", "Starts at", "datetime-local"),
+            f("ends_at", "Ends at", "datetime-local"),
+            f("venue", "Venue", "text"),
+        ],
+        "helpdesk" => vec![
+            f("subject", "Subject", "text"),
+            f("description", "Description", "textarea"),
+            OpsField {
+                key: "priority",
+                label: "Priority",
+                kind: "select",
+                options: vec![
+                    ("normal", "Normal"),
+                    ("high", "High"),
+                    ("urgent", "Urgent"),
+                    ("low", "Low"),
+                ],
+            },
+        ],
+        "library" => vec![
+            f("title", "Title", "text"),
+            f("author", "Author", "text"),
+            f("isbn", "ISBN", "text"),
+        ],
+        "transport" => vec![
+            f("name", "Route name", "text"),
+            f("code", "Code", "text"),
+            f("fee_minor", "Fee (paise)", "number"),
+        ],
+        "lms" => vec![
+            f("title", "Course title", "text"),
+            f("description", "Description", "textarea"),
+        ],
+        "inventory" => vec![
+            f("sku", "SKU", "text"),
+            f("name", "Item name", "text"),
+            f("category", "Category", "text"),
+        ],
+        "placement" => vec![f("name", "Company", "text"), f("sector", "Sector", "text")],
+        "accreditation" => vec![
+            f("name", "Framework", "text"),
+            f("version", "Version", "text"),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+#[component]
+fn OpsInput(
+    kind: String,
+    options: Vec<(String, String)>,
+    value: String,
+    onchange: EventHandler<String>,
+) -> Element {
+    match kind.as_str() {
+        "select" => rsx! {
+            ui::SelectInput { value: value.clone(), options, onchange: move |v| onchange.call(v) }
+        },
+        "textarea" => rsx! {
+            ui::TextArea { value: value.clone(), oninput: move |v| onchange.call(v) }
+        },
+        other => {
+            let input_type = other.to_string();
+            rsx! {
+                input {
+                    class: "input",
+                    r#type: input_type,
+                    value: "{value}",
+                    oninput: move |event: FormEvent| onchange.call(event.value()),
+                }
+            }
+        }
+    }
+}
+
 #[component]
 fn ModulePage(module: String) -> Element {
     let mut overview = use_signal(|| None::<api::ModuleOverview>);
     let mut error = use_signal(|| None::<String>);
-    let key = module.clone();
+    let mut form = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut revision = use_signal(|| 0u64);
+    let module_key = module.clone();
 
     use_effect(move || {
-        let key = key.clone();
+        let _ = revision();
+        let key = module_key.clone();
         spawn(async move {
             match api::module_overview(key, Some(100)).await {
                 Ok(data) => overview.set(Some(data)),
@@ -1943,6 +2039,59 @@ fn ModulePage(module: String) -> Element {
             }
         });
     });
+
+    let fields = ops_fields(&module);
+    let submit = {
+        let module = module.clone();
+        move |event: FormEvent| {
+            event.prevent_default();
+            let module = module.clone();
+            spawn(async move {
+                let values: Vec<(String, String)> = form().into_iter().collect();
+                match api::module_create(module, values).await {
+                    Ok(_) => {
+                        form.set(std::collections::BTreeMap::new());
+                        revision += 1;
+                    }
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            });
+        }
+    };
+
+    let create_card = if fields.is_empty() {
+        rsx! {}
+    } else {
+        rsx! {
+            ui::Card { title: "Add record",
+                form { onsubmit: submit,
+                    div { class: "form-row",
+                        for field in fields {
+                            ui::Field { key: "{field.key}", label: field.label.to_string(),
+                                OpsInput {
+                                    kind: field.kind.to_string(),
+                                    options: field.options.iter().map(|(value, label)| (value.to_string(), label.to_string())).collect(),
+                                    value: form().get(field.key).cloned().unwrap_or_default(),
+                                    onchange: {
+                                        let key = field.key.to_string();
+                                        move |value: String| {
+                                            let mut map = form();
+                                            map.insert(key.clone(), value);
+                                            form.set(map);
+                                        }
+                                    },
+                                }
+                            }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { variant: ui::ButtonVariant::Primary, "Save" }
+                    }
+                }
+            }
+            div { style: "height:16px" }
+        }
+    };
 
     let body = match overview() {
         None => rsx! { ui::Skeleton { height: 240 } },
@@ -1962,8 +2111,9 @@ fn ModulePage(module: String) -> Element {
     rsx! {
         div { class: "page",
             if let Some(message) = error() {
-                div { class: "badge badge-danger", "{message}" }
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
             }
+            {create_card}
             {body}
         }
     }

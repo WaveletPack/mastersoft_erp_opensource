@@ -221,3 +221,46 @@ pub async fn push_send(
     tx.commit().await.map_err(api_err)?;
     Ok(queued)
 }
+
+/// Creates a record for a module page (events, helpdesk, library, transport,
+/// LMS, inventory, placement, accreditation).
+#[server]
+pub async fn module_create(
+    module: String,
+    values: Vec<(String, String)>,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module as RbacModule, Permission};
+    let parsed: RbacModule = module
+        .parse()
+        .map_err(|_| ServerFnError::new("unknown module"))?;
+    let context = auth::require(Permission::new(parsed, Action::Create)).await?;
+    let map: std::collections::BTreeMap<String, String> = values.into_iter().collect();
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::operations::create(
+        &mut tx,
+        context.institution.id,
+        &module,
+        &map,
+        Some(context.user.id),
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "create",
+        &module,
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "values": map })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}

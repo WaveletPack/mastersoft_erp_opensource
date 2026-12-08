@@ -235,6 +235,26 @@ async fn core_repositories_work_against_postgres() {
         .await
         .unwrap();
 
+    // ------------------------------------------------------ operations create
+    let mut event_values = std::collections::BTreeMap::new();
+    event_values.insert("title".to_string(), "Integration event".to_string());
+    event_values.insert("starts_at".to_string(), "2026-12-01T10:00".to_string());
+    event_values.insert("ends_at".to_string(), "2026-12-01T12:00".to_string());
+    event_values.insert("venue".to_string(), "Main hall".to_string());
+    let event_id =
+        campus_db::operations::create(&mut tx, tenant, "events", &event_values, Some(admin.id))
+            .await
+            .unwrap();
+    assert_ne!(event_id, Uuid::nil());
+    let mut ticket_values = std::collections::BTreeMap::new();
+    ticket_values.insert("subject".to_string(), "Integration ticket".to_string());
+    ticket_values.insert("priority".to_string(), "high".to_string());
+    let ticket_id =
+        campus_db::operations::create(&mut tx, tenant, "helpdesk", &ticket_values, Some(admin.id))
+            .await
+            .unwrap();
+    assert_ne!(ticket_id, Uuid::nil());
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,
