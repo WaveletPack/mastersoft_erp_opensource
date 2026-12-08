@@ -86,6 +86,12 @@ pub async fn ensure_demo_data(conn: &mut PgConnection) -> DbResult<SeedSummary> 
             .await?;
     }
 
+    // Question paper permissions, settings and extra faculty. Idempotent, so
+    // it also upgrades an existing demo database.
+    sqlx::raw_sql(include_str!("../../../seed/demo_qpms.sql"))
+        .execute(&mut *conn)
+        .await?;
+
     let (students,): (i64,) =
         sqlx::query_as("SELECT count(*) FROM students WHERE institution_id = $1")
             .bind(institution_id)

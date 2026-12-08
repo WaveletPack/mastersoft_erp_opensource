@@ -69,7 +69,8 @@ screens compile to WebAssembly.
 
 ## 5. Data model
 
-Eight migrations create 117 tables grouped as:
+The migrations create the schema (118 application tables in the dev
+database) grouped as:
 
 | Group | Tables |
 | --- | --- |
@@ -81,6 +82,8 @@ Eight migrations create 117 tables grouped as:
 | Platform | notification templates/deliveries/inbox, announcements, jobs, saved reports, report runs, attachments, idempotency, sync outbox/conflicts |
 | M2 operations | staff, leave, payroll, library, hostel, transport, LMS, placement, alumni, inventory, events, helpdesk |
 | M3 quality | OBE outcomes/mappings/attainment, question bank, online exams/attempts, accreditation, push tokens |
+| Question papers | qp_settings, qp_needed_subjects, qp_needed_experts, question_papers, qp_scrutiny |
+| Privacy | consent_records |
 
 Money is `BIGINT` minor units (paise). Marks use `numeric(7,2)`. Audit and
 configuration payloads use `jsonb`.
@@ -125,3 +128,12 @@ Measured numbers and the remaining budget work are in `docs/PERFORMANCE.md`.
 - Secrets only through environment variables; `.env` is git-ignored.
 - Personal data: soft delete on students, audit trail, encrypted sensitive
   columns, retention policy documented in RUNBOOK.
+
+## 10. Stored documents
+
+Issued PDFs, applicant documents and question papers live in object storage
+through `server::storage`. By default that is the local filesystem under
+`CAMPUS_UPLOAD_DIR`; when `CAMPUS_S3_ENDPOINT` is set the same opaque keys are
+written to an S3-compatible store (RustFS/MinIO) signed with AWS Signature V4.
+The database stores only keys and metadata, so a deployment can switch
+backends by moving the objects.

@@ -134,6 +134,30 @@ fields are enforced server-side.
 | `admission_seat_matrix(cycle_id)` | `admissions:view` | Total, per-category seats and offers |
 | `admission_seat_matrix_save(cycle_id, total, reserved)` | `admissions:update` | Validated; offers enforce it |
 
+## Question papers
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `qp_settings()` / `qp_settings_update(semester, upload_permission)` | `question_papers:view` / `:manage` | Current semester and the faculty upload gate |
+| `qp_needed_subjects(department_id)` | `question_papers:view` | Subjects with needed/lock/assignment state |
+| `qp_needed_toggle(subject_id, needed, deadline)` | `question_papers:manage` | Marks a subject as needing papers |
+| `qp_faculty_options(department_id)` | `question_papers:view` | Faculty with current paper load |
+| `qp_experts(needed_id)` / `qp_expert_select(...)` / `qp_expert_lock(...)` | `question_papers:view` / `:approve` | Expert panel (up to 3, lock requires all 3) |
+| `qp_expert_unlock(needed_id)` | `question_papers:manage` | Reopens a locked panel |
+| `qp_assign(input)` | `question_papers:manage` | Creates one paper per faculty with a generated reference number |
+| `qp_papers(...)` | `question_papers:manage` | Filtered paper list |
+| `qp_my_papers()` | `question_papers:view` | The caller's own assignments |
+| `qp_paper_upload(paper_id, file_name, data_base64)` | `question_papers:update` | DOCX/PDF sniffed server-side, at most 10 MB, assignee only |
+| `qp_paper_complete(paper_id)` | `question_papers:update` | Assignee marks the uploaded paper complete |
+| `qp_paper_download(paper_id)` | `question_papers:view` | Base64 file; assignee or manager |
+| `qp_scrutiny_assign(paper_id, manager_user_id, notes)` | `question_papers:manage` | Sends a completed paper to a board manager |
+| `qp_scrutiny_tasks()` | `question_papers:view` | All tasks for managers, own tasks otherwise |
+| `qp_scrutiny_upload(scrutiny_id, file_name, data_base64)` / `qp_scrutiny_complete(scrutiny_id)` | `question_papers:update` | Manager revises and completes |
+| `qp_scrutiny_download(scrutiny_id)` | `question_papers:view` | Manager or manager-permission |
+| `qp_scrutiny_managers(department_id)` | `question_papers:manage` | HOD accounts available for scrutiny |
+| `qp_mark_used(paper_id, session, semester, degree, regulation)` | `question_papers:manage` | Records the exam session once |
+| `qp_reports()` | `question_papers:manage` | Status summary and per-faculty load |
+
 ## HR
 
 | Function | Permission | Notes |

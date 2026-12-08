@@ -198,26 +198,36 @@ pub fn paper_reference_number(
             "the reference sequence is between 1 and 999",
         ));
     }
+    Ok(format!(
+        "{}{}{sequence:03}",
+        reference_prefix(date, semester, degree),
+        faculty_type.code()
+    ))
+}
+
+/// The year/semester/degree portion shared by a batch of reference numbers.
+pub fn reference_prefix(date: NaiveDate, semester: Semester, degree: DegreeLevel) -> String {
     let academic_year = if date.month() >= 7 {
         date.year()
     } else {
         date.year() - 1
     };
-    let year = academic_year.rem_euclid(100);
-    Ok(format!(
-        "{year:02}{}{}{}{sequence:03}",
+    format!(
+        "{:02}{}{}",
+        academic_year.rem_euclid(100),
         semester.code(),
-        degree.code(),
-        faculty_type.code()
-    ))
+        degree.code()
+    )
 }
 
 /// The next sequence for a reference prefix, given existing reference numbers.
 pub fn next_reference_sequence(existing: &[String], prefix: &str) -> u32 {
     existing
         .iter()
-        .filter(|reference| reference.starts_with(prefix))
-        .filter_map(|reference| reference[prefix.len()..].parse::<u32>().ok())
+        // The last three digits are the sequence; the digit before them is
+        // the faculty type, so it must not leak into the number.
+        .filter(|reference| reference.starts_with(prefix) && reference.len() >= 3)
+        .filter_map(|reference| reference[reference.len() - 3..].parse::<u32>().ok())
         .max()
         .unwrap_or(0)
         + 1
@@ -319,6 +329,13 @@ mod tests {
         ];
         assert_eq!(next_reference_sequence(&existing, "26211"), 8);
         assert_eq!(next_reference_sequence(&existing, "26212"), 1);
+        // Internal and external papers share one sequence space.
+        let mixed = vec!["26211001".to_string(), "26212007".to_string()];
+        assert_eq!(next_reference_sequence(&mixed, "2621"), 8);
+        assert_eq!(
+            reference_prefix(date(2026, 8, 1), Semester::Even, DegreeLevel::Pg),
+            "2622"
+        );
     }
 
     #[test]

@@ -29,6 +29,11 @@ fn server_main() {
             .route("/metrics", dioxus::server::axum::routing::get(metrics))
             .route("/sw.js", dioxus::server::axum::routing::get(service_worker))
             .serve_dioxus_application(dioxus::server::ServeConfig::new(), app::App)
+            // Question papers can be large; individual handlers cap their
+            // own uploads well below this ceiling.
+            .layer(dioxus::server::axum::extract::DefaultBodyLimit::max(
+                16 * 1024 * 1024,
+            ))
             .layer(dioxus::server::axum::middleware::from_fn(security_headers));
         Ok(router)
     });

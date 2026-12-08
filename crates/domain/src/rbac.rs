@@ -56,6 +56,7 @@ string_enum!(Module {
     Attendance => "attendance",
     Timetable => "timetable",
     Exams => "exams",
+    QuestionPapers => "question_papers",
     Results => "results",
     Notifications => "notifications",
     Reports => "reports",

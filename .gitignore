@@ -15,3 +15,5 @@ node_modules
 
 # Local document storage
 data/
+# Reference material supplied for the question paper integration.
+qpms_reference/

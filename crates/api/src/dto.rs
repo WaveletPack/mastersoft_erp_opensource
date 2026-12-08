@@ -1490,3 +1490,144 @@ pub struct ApplicationFieldInput {
     pub options: Vec<String>,
     pub sort_order: i32,
 }
+
+// ------------------------------------------------------------ question papers
+
+/// Institution-level question paper settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpSettingsItem {
+    pub current_semester: String,
+    pub upload_permission: bool,
+    pub updated_at: String,
+}
+
+/// A subject in the paper-allocation overview with its workflow state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpNeededSubjectItem {
+    pub needed_id: Option<String>,
+    pub subject_id: String,
+    pub subject_code: String,
+    pub subject_name: String,
+    pub program_name: Option<String>,
+    pub degree_level: String,
+    pub department_id: Option<String>,
+    pub department_name: Option<String>,
+    pub needed: bool,
+    pub deadline: Option<String>,
+    pub selected_by: Option<String>,
+    pub locked: bool,
+    pub assigned_locked: bool,
+    pub expert_count: i64,
+    pub assigned_count: i64,
+}
+
+/// A nominated faculty expert.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpExpertItem {
+    pub faculty_user_id: String,
+    pub name: String,
+    pub email: String,
+    pub slot: i16,
+    pub source: String,
+}
+
+/// A faculty member available for paper assignment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpFacultyOption {
+    pub user_id: String,
+    pub name: String,
+    pub email: String,
+    pub department_id: Option<String>,
+    pub department_name: Option<String>,
+    pub employment_type: String,
+    pub assignment_count: i64,
+}
+
+/// A question paper assignment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpPaperItem {
+    pub id: String,
+    pub ref_no: String,
+    pub subject_id: String,
+    pub subject_code: String,
+    pub subject_name: String,
+    pub department_id: Option<String>,
+    pub department_name: Option<String>,
+    pub faculty_user_id: String,
+    pub faculty_name: String,
+    pub faculty_email: String,
+    pub deadline: String,
+    pub status: String,
+    pub usage_status: String,
+    pub semester: String,
+    pub degree_level: String,
+    pub paper_type: String,
+    pub review: i16,
+    pub file_name: Option<String>,
+    pub file_size: Option<i64>,
+    pub has_file: bool,
+    pub submitted_at: Option<String>,
+    pub used_session: Option<String>,
+    pub used_at: Option<String>,
+    pub created_at: String,
+}
+
+/// A scrutiny task for a board manager.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpScrutinyItem {
+    pub id: String,
+    pub paper_id: String,
+    pub ref_no: String,
+    pub subject_name: String,
+    pub manager_user_id: String,
+    pub manager_name: String,
+    pub status: String,
+    pub paper_file_name: Option<String>,
+    pub file_name: Option<String>,
+    pub notes: Option<String>,
+    pub assigned_at: String,
+    pub completed_at: Option<String>,
+}
+
+/// Counts for the paper report of the current semester.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpStatusSummaryItem {
+    pub assigned: i64,
+    pub uploaded: i64,
+    pub completed: i64,
+    pub in_scrutiny: i64,
+    pub changes_completed: i64,
+    pub cancelled: i64,
+    pub used: i64,
+    pub unused: i64,
+}
+
+/// Per-faculty paper load.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpFacultyLoadItem {
+    pub faculty_user_id: String,
+    pub faculty_name: String,
+    pub department_name: Option<String>,
+    pub assigned: i64,
+    pub completed: i64,
+    pub used: i64,
+}
+
+/// Request to assign (or re-assign) faculty to a subject.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpAssignInput {
+    pub subject_id: String,
+    pub faculty_user_ids: Vec<String>,
+    pub deadline: String,
+    /// Cancels the subject's outstanding assignments before inserting.
+    pub is_update: bool,
+    /// Allows assignment without a locked expert selection.
+    pub special: bool,
+}
+
+/// Question paper report: status counts and per-faculty load.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QpReportItem {
+    pub summary: QpStatusSummaryItem,
+    pub faculty: Vec<QpFacultyLoadItem>,
+}

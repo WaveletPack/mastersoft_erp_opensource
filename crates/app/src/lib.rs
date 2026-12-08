@@ -254,6 +254,8 @@ pub enum Route {
     Timetable {},
     #[route("/exams")]
     Exams {},
+    #[route("/question-papers")]
+    QuestionPapers {},
     #[route("/results")]
     Results {},
     #[route("/roles")]
@@ -369,6 +371,12 @@ fn nav_groups() -> Vec<NavGroup> {
                     route: Route::Exams {},
                     permission: "exams:view",
                     glyph: "✎",
+                },
+                NavItem {
+                    label: "Question papers",
+                    route: Route::QuestionPapers {},
+                    permission: "question_papers:view",
+                    glyph: "❐",
                 },
                 NavItem {
                     label: "Results",
@@ -6099,6 +6107,1311 @@ fn ApplicationFieldsCard() -> Element {
                 ui::Button { onclick: reset, {t(locale, "New field")} }
                 ui::Button { variant: ui::ButtonVariant::Primary, onclick: save,
                     if editing().is_some() { {t(locale, "Update field")} } else { {t(locale, "Add field")} }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Question papers
+
+/// Reads a file into memory for the paper uploads.
+#[component]
+fn FilePicker(
+    accept: String,
+    onpick: EventHandler<(String, Vec<u8>)>,
+    onerror: EventHandler<String>,
+) -> Element {
+    rsx! {
+        input {
+            class: "input",
+            r#type: "file",
+            accept,
+            onchange: move |event: FormEvent| {
+                if let Some(file) = event.files().first() {
+                    let name = file.name();
+                    let file = file.clone();
+                    spawn(async move {
+                        match file.read_bytes().await {
+                            Ok(bytes) => onpick.call((name, bytes.to_vec())),
+                            Err(err) => onerror.call(err.to_string()),
+                        }
+                    });
+                }
+            },
+        }
+    }
+}
+
+#[component]
+fn QuestionPapers() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Examinations",
+                title: t(locale, "Question papers").to_string(),
+                subtitle: Some("Subject allocation, expert selection, faculty assignment, scrutiny and exam-session usage.".into()),
+            }
+            QpSettingsCard {}
+            QpNeededCard {}
+            QpAssignmentsCard {}
+            QpMyPapersCard {}
+            QpScrutinyCard {}
+            QpReportsCard {}
+        }
+    }
+}
+
+#[component]
+fn QpSettingsCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_manage = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:manage"));
+    let mut settings = use_signal(|| None::<api::QpSettingsItem>);
+    let mut semester = use_signal(String::new);
+    let mut upload_permission = use_signal(|| false);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::qp_settings().await {
+                Ok(item) => {
+                    semester.set(item.current_semester.clone());
+                    upload_permission.set(item.upload_permission);
+                    settings.set(Some(item));
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let save = move |_| {
+        let semester = semester();
+        let upload = upload_permission();
+        spawn(async move {
+            match api::qp_settings_update(semester, upload).await {
+                Ok(_) => {
+                    message.set(Some("Settings saved".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Paper cycle").to_string(),
+            if let Some(message) = message() {
+                div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" }
+            }
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
+            }
+            if can_manage {
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Semester").to_string(),
+                        ui::SelectInput {
+                            value: semester(),
+                            options: vec![
+                                ("odd".into(), t(locale, "Odd").to_string()),
+                                ("even".into(), t(locale, "Even").to_string()),
+                            ],
+                            onchange: move |value| semester.set(value),
+                        }
+                    }
+                    label { class: "row", style: "gap:6px;align-items:center;margin-top:20px",
+                        input {
+                            r#type: "checkbox",
+                            checked: upload_permission(),
+                            onchange: move |_| upload_permission.toggle(),
+                        }
+                        span { class: "small", {t(locale, "Faculty can upload papers")} }
+                    }
+                    span { class: "spacer" }
+                    ui::Button { onclick: save, {t(locale, "Save settings")} }
+                }
+            } else if let Some(item) = settings() {
+                div { class: "row", style: "gap:8px",
+                    span { class: "badge", {format!("{}: {}", t(locale, "Semester"), item.current_semester)} }
+                    span {
+                        class: if item.upload_permission { "badge badge-positive" } else { "badge" },
+                        if item.upload_permission { {t(locale, "Uploads open")} } else { {t(locale, "Uploads closed")} }
+                    }
+                }
+            }
+        }
+        div { style: "height:12px" }
+    }
+}
+
+#[component]
+fn QpNeededCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_manage = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:manage"));
+    let can_approve = can_manage
+        || user
+            .as_ref()
+            .is_some_and(|user| user.can("question_papers:approve"));
+    let mut departments = use_signal(Vec::<api::LookupOption>::new);
+    let mut department = use_signal(String::new);
+    let mut rows = use_signal(Vec::<api::QpNeededSubjectItem>::new);
+    let mut expanded = use_signal(|| None::<(String, String)>);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(list) = api::master_departments().await {
+                if department().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    department.set(first.id.clone());
+                }
+                departments.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        let dept = department();
+        spawn(async move {
+            match api::qp_needed_subjects((!dept.is_empty()).then_some(dept)).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let department_options = departments()
+        .into_iter()
+        .map(|item| (item.id, item.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        ui::Card { title: t(locale, "Subject allocation").to_string(),
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
+            }
+            div { class: "form-row", style: "margin-bottom:12px",
+                ui::Field { label: t(locale, "Department").to_string(),
+                    ui::SelectInput {
+                        value: department(),
+                        options: department_options,
+                        onchange: move |value| {
+                            department.set(value);
+                            expanded.set(None);
+                        },
+                    }
+                }
+            }
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Subject")} }
+                        th { {t(locale, "Needed")} }
+                        th { {t(locale, "Experts")} }
+                        th { {t(locale, "Assigned")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.subject_id}",
+                                td {
+                                    div { style: "font-weight:600", "{row.subject_name}" }
+                                    div { class: "xs muted", "{row.subject_code} · {row.program_name.clone().unwrap_or_default()} · {row.degree_level.to_uppercase()}" }
+                                }
+                                td {
+                                    if row.needed {
+                                        span { class: "badge badge-accent", {t(locale, "Needed")} }
+                                    } else {
+                                        span { class: "badge", {t(locale, "Not needed")} }
+                                    }
+                                    if can_manage {
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.subject_id.clone();
+                                                let needed = row.needed;
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    spawn(async move {
+                                                        match api::qp_needed_toggle(id, !needed, None).await {
+                                                            Ok(_) => revision += 1,
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            if row.needed { {t(locale, "Remove")} } else { {t(locale, "Add")} }
+                                        }
+                                    }
+                                }
+                                td { class: "num",
+                                    span { class: if row.locked { "badge badge-positive" } else { "badge" }, "{row.expert_count}" }
+                                    if row.locked { span { class: "xs muted", style: "margin-left:4px", {t(locale, "locked")} } }
+                                }
+                                td { class: "num", "{row.assigned_count}" }
+                                td { class: "right",
+                                    if row.needed && row.needed_id.is_some() {
+                                        if can_approve {
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = row.subject_id.clone();
+                                                    move |_| expanded.set(Some((id.clone(), "experts".into())))
+                                                },
+                                                {t(locale, "Experts")}
+                                            }
+                                        }
+                                        if can_manage {
+                                            ui::Button {
+                                                small: true,
+                                                variant: ui::ButtonVariant::Primary,
+                                                onclick: {
+                                                    let id = row.subject_id.clone();
+                                                    move |_| expanded.set(Some((id.clone(), "assign".into())))
+                                                },
+                                                {t(locale, "Assign")}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((subject_id, mode)) = expanded()
+                && let Some(row) = rows().into_iter().find(|row| row.subject_id == subject_id)
+            {
+                div { style: "height:12px" }
+                if mode == "experts" {
+                    QpExpertPanel {
+                        subject: row,
+                        on_done: move |_| {
+                            expanded.set(None);
+                            revision += 1;
+                        },
+                    }
+                } else {
+                    QpAssignPanel {
+                        subject: row,
+                        on_done: move |_| {
+                            expanded.set(None);
+                            revision += 1;
+                        },
+                    }
+                }
+            }
+        }
+        div { style: "height:12px" }
+    }
+}
+
+#[component]
+fn QpExpertPanel(subject: api::QpNeededSubjectItem, on_done: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_manage = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:manage"));
+    let can_approve = can_manage
+        || user
+            .as_ref()
+            .is_some_and(|user| user.can("question_papers:approve"));
+    let needed_id = subject.needed_id.clone().unwrap_or_default();
+    let mut experts = use_signal(Vec::<api::QpExpertItem>::new);
+    let mut faculty = use_signal(Vec::<api::QpFacultyOption>::new);
+    let mut selected = use_signal(std::collections::BTreeSet::<String>::new);
+    let mut locked = use_signal(|| subject.locked);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect({
+        let needed_id = needed_id.clone();
+        let department = subject.department_id.clone();
+        move || {
+            let _ = revision();
+            let id = needed_id.clone();
+            let department = department.clone();
+            spawn(async move {
+                match api::qp_experts(id).await {
+                    Ok(list) => {
+                        selected.set(
+                            list.iter()
+                                .map(|expert| expert.faculty_user_id.clone())
+                                .collect(),
+                        );
+                        experts.set(list);
+                    }
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+                if let Ok(list) = api::qp_faculty_options(department).await {
+                    faculty.set(list);
+                }
+            });
+        }
+    });
+
+    let save = {
+        let needed_id = needed_id.clone();
+        move |_| {
+            let id = needed_id.clone();
+            let faculty = selected().into_iter().collect::<Vec<_>>();
+            spawn(async move {
+                match api::qp_expert_select(id, faculty).await {
+                    Ok(_) => {
+                        message.set(Some("Expert selection saved".into()));
+                        revision += 1;
+                    }
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            });
+        }
+    };
+
+    let lock = {
+        let needed_id = needed_id.clone();
+        move |_| {
+            let id = needed_id.clone();
+            let faculty = selected().into_iter().collect::<Vec<_>>();
+            spawn(async move {
+                match api::qp_expert_lock(id, faculty).await {
+                    Ok(_) => {
+                        locked.set(true);
+                        message.set(Some("Expert panel locked".into()));
+                        on_done.call(());
+                    }
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            });
+        }
+    };
+
+    let unlock = move |_| {
+        let id = needed_id.clone();
+        spawn(async move {
+            match api::qp_expert_unlock(id).await {
+                Ok(_) => {
+                    locked.set(false);
+                    message.set(Some("Expert panel unlocked".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Expert selection").to_string(),
+            div { class: "small muted", style: "margin-bottom:8px",
+                "{subject.subject_name} · {subject.subject_code}"
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            if !experts().is_empty() {
+                div { class: "row", style: "gap:6px;flex-wrap:wrap;margin-bottom:8px",
+                    span { class: "xs muted", {t(locale, "Nominated")} }
+                    for expert in experts() {
+                        span { class: "badge badge-accent", "{expert.name}" }
+                    }
+                }
+            }
+            div { style: "max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px",
+                for option in faculty() {
+                    label { class: "row", style: "gap:8px;align-items:center;padding:4px 0", key: "{option.user_id}",
+                        input {
+                            r#type: "checkbox",
+                            checked: selected().contains(&option.user_id),
+                            onchange: {
+                                let id = option.user_id.clone();
+                                move |_| {
+                                    let mut current = selected();
+                                    if current.contains(&id) { current.remove(&id); } else if current.len() < 3 { current.insert(id.clone()); }
+                                    selected.set(current);
+                                }
+                            },
+                        }
+                        span { class: "small", style: "flex:1", "{option.name}" }
+                        span { class: "xs muted", "{option.department_name.clone().unwrap_or_default()} · {option.assignment_count}" }
+                    }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;gap:8px;justify-content:flex-end",
+                if locked() && can_manage {
+                    ui::Button { onclick: unlock, {t(locale, "Unlock")} }
+                }
+                if can_approve {
+                    ui::Button { onclick: save, disabled: locked(), {t(locale, "Save selection")} }
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: lock, disabled: locked(), {t(locale, "Lock panel")} }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn QpAssignPanel(subject: api::QpNeededSubjectItem, on_done: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut faculty = use_signal(Vec::<api::QpFacultyOption>::new);
+    let mut selected = use_signal(std::collections::BTreeSet::<String>::new);
+    let default_deadline =
+        (chrono::Utc::now().date_naive() + chrono::Duration::days(14)).to_string();
+    let mut deadline = use_signal(move || default_deadline);
+    let mut is_update = use_signal(|| false);
+    let mut special = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let department = subject.department_id.clone();
+        spawn(async move {
+            match api::qp_faculty_options(department).await {
+                Ok(list) => faculty.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let assign = move |_| {
+        let input = api::QpAssignInput {
+            subject_id: subject.subject_id.clone(),
+            faculty_user_ids: selected().into_iter().collect(),
+            deadline: deadline(),
+            is_update: is_update(),
+            special: special(),
+        };
+        spawn(async move {
+            match api::qp_assign(input).await {
+                Ok(_) => on_done.call(()),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Assign faculty").to_string(),
+            div { class: "small muted", style: "margin-bottom:8px",
+                "{subject.subject_name} · {subject.subject_code}"
+            }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { style: "max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px",
+                for option in faculty() {
+                    label { class: "row", style: "gap:8px;align-items:center;padding:4px 0", key: "{option.user_id}",
+                        input {
+                            r#type: "checkbox",
+                            checked: selected().contains(&option.user_id),
+                            onchange: {
+                                let id = option.user_id.clone();
+                                move |_| {
+                                    let mut current = selected();
+                                    if current.contains(&id) { current.remove(&id); } else { current.insert(id.clone()); }
+                                    selected.set(current);
+                                }
+                            },
+                        }
+                        span { class: "small", style: "flex:1", "{option.name}" }
+                        span { class: "xs muted", "{option.employment_type} · {option.assignment_count}" }
+                    }
+                }
+            }
+            div { class: "form-row", style: "margin-top:12px",
+                ui::Field { label: t(locale, "Deadline").to_string(), required: true,
+                    ui::TextInput { value: "{deadline}", kind: "date", oninput: move |value| deadline.set(value) }
+                }
+                label { class: "row", style: "gap:6px;align-items:center;margin-top:20px",
+                    input { r#type: "checkbox", checked: is_update(), onchange: move |_| is_update.toggle() }
+                    span { class: "small", {t(locale, "Update existing")} }
+                }
+                label { class: "row", style: "gap:6px;align-items:center;margin-top:20px",
+                    input { r#type: "checkbox", checked: special(), onchange: move |_| special.toggle() }
+                    span { class: "small", {t(locale, "Special assignment")} }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { variant: ui::ButtonVariant::Primary, onclick: assign, {t(locale, "Assign papers")} }
+            }
+        }
+    }
+}
+
+#[component]
+fn QpAssignmentsCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_manage = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:manage"));
+    let can_approve = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:approve"));
+    let mut rows = use_signal(Vec::<api::QpPaperItem>::new);
+    let mut total = use_signal(|| 0i64);
+    let mut query = use_signal(String::new);
+    let mut status = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+    let mut download_file = use_signal(|| None::<(String, String, String)>);
+    let mut scrutiny_paper = use_signal(|| None::<String>);
+    let mut managers = use_signal(Vec::<api::LookupOption>::new);
+    let mut manager = use_signal(String::new);
+    let mut scrutiny_notes = use_signal(String::new);
+    let mut used_paper = use_signal(|| None::<String>);
+    let mut used_session = use_signal(String::new);
+    let mut used_semester = use_signal(|| "odd".to_string());
+    let mut used_degree = use_signal(|| "ug".to_string());
+    let mut regulation = use_signal(String::new);
+
+    use_effect(move || {
+        let _ = revision();
+        if !can_manage {
+            return;
+        }
+        let status_filter = status();
+        let search = query();
+        spawn(async move {
+            match api::qp_papers(
+                (!search.is_empty()).then_some(search),
+                (!status_filter.is_empty()).then_some(status_filter),
+                None,
+                None,
+                None,
+                Some(100),
+                Some(0),
+            )
+            .await
+            {
+                Ok(page) => {
+                    rows.set(page.items);
+                    total.set(page.total.unwrap_or(0));
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    if !can_manage {
+        return rsx! {};
+    }
+
+    let download = move |id: String, name: String| {
+        spawn(async move {
+            match api::qp_paper_download(id).await {
+                Ok(Some(file)) => {
+                    download_file.set(Some((name, file.content_type, file.data_base64)))
+                }
+                Ok(None) => error.set(Some("no file uploaded yet".into())),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Paper assignments").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "row", style: "gap:8px;margin-bottom:12px;flex-wrap:wrap",
+                input {
+                    class: "input",
+                    style: "max-width:280px",
+                    placeholder: t(locale, "Reference, subject or faculty…"),
+                    value: "{query}",
+                    oninput: move |event| query.set(event.value()),
+                    onkeydown: move |event: KeyboardEvent| {
+                        if event.key() == Key::Enter { revision += 1; }
+                    },
+                }
+                div { style: "min-width:180px",
+                    ui::SelectInput {
+                        value: status(),
+                        options: vec![
+                            (String::new(), t(locale, "All statuses").to_string()),
+                            ("assigned".into(), t(locale, "Assigned").to_string()),
+                            ("uploaded".into(), t(locale, "Uploaded").to_string()),
+                            ("completed".into(), t(locale, "Completed").to_string()),
+                            ("in_scrutiny".into(), t(locale, "In scrutiny").to_string()),
+                            ("changes_completed".into(), t(locale, "Changes completed").to_string()),
+                            ("cancelled".into(), t(locale, "Cancelled").to_string()),
+                        ],
+                        onchange: move |value| { status.set(value); revision += 1; },
+                    }
+                }
+                ui::Button { small: true, onclick: move |_| revision += 1, {t(locale, "Search")} }
+                span { class: "spacer" }
+                span { class: "xs muted", {format!("{total} {}", t(locale, "papers"))} }
+            }
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Reference")} }
+                        th { {t(locale, "Subject")} }
+                        th { {t(locale, "Faculty")} }
+                        th { {t(locale, "Deadline")} }
+                        th { {t(locale, "Status")} }
+                        th { {t(locale, "File")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td { class: "mono small", "{row.ref_no}" }
+                                td {
+                                    div { style: "font-weight:600", "{row.subject_name}" }
+                                    div { class: "xs muted", "{row.subject_code} · {row.department_name.clone().unwrap_or_default()}" }
+                                }
+                                td {
+                                    div { class: "small", "{row.faculty_name}" }
+                                    div { class: "xs muted", "{row.faculty_email}" }
+                                }
+                                td { class: "small", "{row.deadline}" }
+                                td {
+                                    span {
+                                        class: match row.status.as_str() {
+                                            "completed" | "changes_completed" => "badge badge-positive",
+                                            "cancelled" => "badge badge-danger",
+                                            "in_scrutiny" => "badge badge-warning",
+                                            _ => "badge",
+                                        },
+                                        {row.status.replace('_', " ")}
+                                    }
+                                    if row.usage_status == "used" {
+                                        div { class: "xs muted", {t(locale, "used").to_string()} }
+                                    }
+                                }
+                                td { class: "small",
+                                    if row.has_file {
+                                        if let Some(name) = row.file_name.clone() {
+                                            div { class: "xs truncate", style: "max-width:160px", "{name}" }
+                                        }
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                let name = row.file_name.clone().unwrap_or_else(|| "question-paper.pdf".into());
+                                                move |_| download(id.clone(), name.clone())
+                                            },
+                                            {t(locale, "Download")}
+                                        }
+                                    } else {
+                                        span { class: "xs muted", "·" }
+                                    }
+                                }
+                                td { class: "right",
+                                    if row.status == "completed" {
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    scrutiny_paper.set(Some(id.clone()));
+                                                    used_paper.set(None);
+                                                    spawn(async move {
+                                                        if let Ok(list) = api::qp_scrutiny_managers(None).await {
+                                                            if manager().is_empty()
+                                                                && let Some(first) = list.first()
+                                                            {
+                                                                manager.set(first.id.clone());
+                                                            }
+                                                            managers.set(list);
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            {t(locale, "Scrutiny")}
+                                        }
+                                    }
+                                    if can_approve
+                                        && row.usage_status == "unused"
+                                        && matches!(row.status.as_str(), "completed" | "changes_completed")
+                                    {
+                                        ui::Button {
+                                            small: true,
+                                            variant: ui::ButtonVariant::Primary,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| {
+                                                    scrutiny_paper.set(None);
+                                                    used_paper.set(Some(id.clone()));
+                                                }
+                                            },
+                                            {t(locale, "Mark used")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((name, content_type, data)) = download_file() {
+                div { style: "margin-top:8px",
+                    a {
+                        class: "btn btn-sm",
+                        href: "data:{content_type};base64,{data}",
+                        download: "{name}",
+                        {t(locale, "Save file")}
+                    }
+                }
+            }
+            if let Some(paper_id) = scrutiny_paper() {
+                div { style: "height:12px" }
+                ui::Card { title: t(locale, "Send for scrutiny").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Board manager").to_string(), required: true,
+                            ui::SelectInput {
+                                value: manager(),
+                                options: managers().into_iter().map(|m| (m.id, m.label)).collect::<Vec<_>>(),
+                                onchange: move |value| manager.set(value),
+                            }
+                        }
+                        ui::Field { label: t(locale, "Notes").to_string(),
+                            ui::TextInput { value: "{scrutiny_notes}", oninput: move |value| scrutiny_notes.set(value) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            onclick: {
+                                let paper_id = paper_id.clone();
+                                move |_| {
+                                    let paper_id = paper_id.clone();
+                                    let manager = manager();
+                                    let notes = scrutiny_notes();
+                                    spawn(async move {
+                                        match api::qp_scrutiny_assign(paper_id, manager, (!notes.is_empty()).then_some(notes)).await {
+                                            Ok(_) => {
+                                                message.set(Some("Paper sent for scrutiny".into()));
+                                                scrutiny_paper.set(None);
+                                                revision += 1;
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Assign")}
+                        }
+                    }
+                }
+            }
+            if let Some(paper_id) = used_paper() {
+                div { style: "height:12px" }
+                ui::Card { title: t(locale, "Mark paper used").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Exam session").to_string(), required: true,
+                            ui::TextInput { value: "{used_session}", placeholder: "Nov-Dec 2026".to_string(), oninput: move |value| used_session.set(value) }
+                        }
+                        ui::Field { label: t(locale, "Semester").to_string(),
+                            ui::SelectInput {
+                                value: used_semester(),
+                                options: vec![("odd".into(), t(locale, "Odd").to_string()), ("even".into(), t(locale, "Even").to_string())],
+                                onchange: move |value| used_semester.set(value),
+                            }
+                        }
+                        ui::Field { label: t(locale, "Degree").to_string(),
+                            ui::SelectInput {
+                                value: used_degree(),
+                                options: vec![("ug".into(), "UG".into()), ("pg".into(), "PG".into())],
+                                onchange: move |value| used_degree.set(value),
+                            }
+                        }
+                        ui::Field { label: t(locale, "Regulation").to_string(), required: true,
+                            ui::TextInput { value: "{regulation}", oninput: move |value| regulation.set(value) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            onclick: {
+                                let paper_id = paper_id.clone();
+                                move |_| {
+                                    let paper_id = paper_id.clone();
+                                    spawn(async move {
+                                        match api::qp_mark_used(paper_id, used_session(), used_semester(), used_degree(), regulation()).await {
+                                            Ok(_) => {
+                                                message.set(Some("Paper marked used".into()));
+                                                used_paper.set(None);
+                                                revision += 1;
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Confirm")}
+                        }
+                    }
+                }
+            }
+        }
+        div { style: "height:12px" }
+    }
+}
+
+#[component]
+fn QpMyPapersCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_update = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:update"));
+    let mut rows = use_signal(Vec::<api::QpPaperItem>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+    let mut uploading = use_signal(|| None::<String>);
+    let mut picked = use_signal(|| None::<(String, Vec<u8>)>);
+    let mut download_file = use_signal(|| None::<(String, String, String)>);
+
+    use_effect(move || {
+        let _ = revision();
+        if !can_update {
+            return;
+        }
+        spawn(async move {
+            match api::qp_my_papers().await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    if !can_update {
+        return rsx! {};
+    }
+
+    rsx! {
+        ui::Card { title: t(locale, "My question papers").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            if rows().is_empty() {
+                div { class: "small muted", {t(locale, "No papers are assigned to you.")} }
+            } else {
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr {
+                            th { {t(locale, "Reference")} }
+                            th { {t(locale, "Subject")} }
+                            th { {t(locale, "Deadline")} }
+                            th { {t(locale, "Status")} }
+                            th { "" }
+                        } }
+                        tbody {
+                            for row in rows() {
+                                tr { key: "{row.id}",
+                                    td { class: "mono small", "{row.ref_no}" }
+                                    td {
+                                        div { style: "font-weight:600", "{row.subject_name}" }
+                                        div { class: "xs muted", "{row.subject_code}" }
+                                    }
+                                    td { class: "small", "{row.deadline}" }
+                                    td { span { class: "badge", {row.status.replace('_', " ")} } }
+                                    td { class: "right",
+                                        if row.has_file {
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    let name = row.file_name.clone().unwrap_or_else(|| "question-paper.pdf".into());
+                                                    move |_| {
+                                                        let id = id.clone();
+                                                        let name = name.clone();
+                                                        spawn(async move {
+                                                            match api::qp_paper_download(id).await {
+                                                                Ok(Some(file)) => download_file.set(Some((name, file.content_type, file.data_base64))),
+                                                                Ok(None) => error.set(Some("no file uploaded yet".into())),
+                                                                Err(err) => error.set(Some(err.to_string())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                {t(locale, "Download")}
+                                            }
+                                        }
+                                        if matches!(row.status.as_str(), "assigned" | "uploaded") {
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    move |_| {
+                                                        picked.set(None);
+                                                        uploading.set(Some(id.clone()));
+                                                    }
+                                                },
+                                                {t(locale, "Upload")}
+                                            }
+                                        }
+                                        if row.status == "uploaded" {
+                                            ui::Button {
+                                                small: true,
+                                                variant: ui::ButtonVariant::Primary,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    move |_| {
+                                                        let id = id.clone();
+                                                        spawn(async move {
+                                                            match api::qp_paper_complete(id).await {
+                                                                Ok(_) => {
+                                                                    message.set(Some("Paper marked complete".into()));
+                                                                    revision += 1;
+                                                                }
+                                                                Err(err) => error.set(Some(err.to_string())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                {t(locale, "Mark complete")}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(paper_id) = uploading() {
+                div { style: "margin-top:12px",
+                    div { class: "small", style: "margin-bottom:6px", {t(locale, "Upload the paper (DOCX or PDF, up to 10 MB)")} }
+                    FilePicker {
+                        accept: ".docx,.pdf",
+                        onpick: move |(name, bytes): (String, Vec<u8>)| picked.set(Some((name, bytes))),
+                        onerror: move |err: String| error.set(Some(err)),
+                    }
+                    if let Some((name, bytes)) = picked() {
+                        div { class: "xs muted", style: "margin-top:4px", "{name} · {format_bytes(bytes.len() as u64)}" }
+                    }
+                    div { class: "row", style: "margin-top:8px;justify-content:flex-end",
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            disabled: picked().is_none(),
+                            onclick: {
+                                let paper_id = paper_id.clone();
+                                move |_| {
+                                    let paper_id = paper_id.clone();
+                                    let Some((name, bytes)) = picked() else { return; };
+                                    let data = base64_bytes(&bytes);
+                                    spawn(async move {
+                                        match api::qp_paper_upload(paper_id, name, data).await {
+                                            Ok(_) => {
+                                                message.set(Some("Paper uploaded".into()));
+                                                uploading.set(None);
+                                                revision += 1;
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Upload paper")}
+                        }
+                    }
+                }
+            }
+            if let Some((name, content_type, data)) = download_file() {
+                div { style: "margin-top:8px",
+                    a {
+                        class: "btn btn-sm",
+                        href: "data:{content_type};base64,{data}",
+                        download: "{name}",
+                        {t(locale, "Save file")}
+                    }
+                }
+            }
+        }
+        div { style: "height:12px" }
+    }
+}
+
+#[component]
+fn QpScrutinyCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_update = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:update"));
+    let mut tasks = use_signal(Vec::<api::QpScrutinyItem>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+    let mut uploading = use_signal(|| None::<String>);
+    let mut picked = use_signal(|| None::<(String, Vec<u8>)>);
+    let mut download_file = use_signal(|| None::<(String, String, String)>);
+
+    use_effect(move || {
+        let _ = revision();
+        if !can_update {
+            return;
+        }
+        spawn(async move {
+            match api::qp_scrutiny_tasks().await {
+                Ok(list) => tasks.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    if !can_update {
+        return rsx! {};
+    }
+
+    rsx! {
+        ui::Card { title: t(locale, "Scrutiny").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            if tasks().is_empty() {
+                div { class: "small muted", {t(locale, "No scrutiny tasks.")} }
+            } else {
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr {
+                            th { {t(locale, "Reference")} }
+                            th { {t(locale, "Subject")} }
+                            th { {t(locale, "Manager")} }
+                            th { {t(locale, "Status")} }
+                            th { "" }
+                        } }
+                        tbody {
+                            for task in tasks() {
+                                tr { key: "{task.id}",
+                                    td { class: "mono small", "{task.ref_no}" }
+                                    td { class: "small", "{task.subject_name}" }
+                                    td { class: "small", "{task.manager_name}" }
+                                    td { span { class: if task.status == "completed" { "badge badge-positive" } else { "badge badge-warning" }, "{task.status}" } }
+                                    td { class: "right",
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = task.id.clone();
+                                                let name = task.file_name.clone().or(task.paper_file_name.clone()).unwrap_or_else(|| "question-paper.pdf".into());
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    let name = name.clone();
+                                                    spawn(async move {
+                                                        match api::qp_scrutiny_download(id).await {
+                                                            Ok(Some(file)) => download_file.set(Some((name, file.content_type, file.data_base64))),
+                                                            Ok(None) => error.set(Some("no file uploaded yet".into())),
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            {t(locale, "Download")}
+                                        }
+                                        if task.status == "assigned" {
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = task.id.clone();
+                                                    move |_| {
+                                                        picked.set(None);
+                                                        uploading.set(Some(id.clone()));
+                                                    }
+                                                },
+                                                {t(locale, "Upload revision")}
+                                            }
+                                            ui::Button {
+                                                small: true,
+                                                variant: ui::ButtonVariant::Primary,
+                                                onclick: {
+                                                    let id = task.id.clone();
+                                                    move |_| {
+                                                        let id = id.clone();
+                                                        spawn(async move {
+                                                            match api::qp_scrutiny_complete(id).await {
+                                                                Ok(_) => {
+                                                                    message.set(Some("Scrutiny completed".into()));
+                                                                    revision += 1;
+                                                                }
+                                                                Err(err) => error.set(Some(err.to_string())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                {t(locale, "Complete")}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(scrutiny_id) = uploading() {
+                div { style: "margin-top:12px",
+                    div { class: "small", style: "margin-bottom:6px", {t(locale, "Upload the scrutinized revision (DOCX or PDF, up to 10 MB)")} }
+                    FilePicker {
+                        accept: ".docx,.pdf",
+                        onpick: move |(name, bytes): (String, Vec<u8>)| picked.set(Some((name, bytes))),
+                        onerror: move |err: String| error.set(Some(err)),
+                    }
+                    if let Some((name, bytes)) = picked() {
+                        div { class: "xs muted", style: "margin-top:4px", "{name} · {format_bytes(bytes.len() as u64)}" }
+                    }
+                    div { class: "row", style: "margin-top:8px;justify-content:flex-end",
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            disabled: picked().is_none(),
+                            onclick: {
+                                let scrutiny_id = scrutiny_id.clone();
+                                move |_| {
+                                    let scrutiny_id = scrutiny_id.clone();
+                                    let Some((name, bytes)) = picked() else { return; };
+                                    let data = base64_bytes(&bytes);
+                                    spawn(async move {
+                                        match api::qp_scrutiny_upload(scrutiny_id, name, data).await {
+                                            Ok(_) => {
+                                                message.set(Some("Revision uploaded".into()));
+                                                uploading.set(None);
+                                                revision += 1;
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Upload revision")}
+                        }
+                    }
+                }
+            }
+            if let Some((name, content_type, data)) = download_file() {
+                div { style: "margin-top:8px",
+                    a {
+                        class: "btn btn-sm",
+                        href: "data:{content_type};base64,{data}",
+                        download: "{name}",
+                        {t(locale, "Save file")}
+                    }
+                }
+            }
+        }
+        div { style: "height:12px" }
+    }
+}
+
+#[component]
+fn QpReportsCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let session = use_session();
+    let user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let can_manage = user
+        .as_ref()
+        .is_some_and(|user| user.can("question_papers:manage"));
+    let mut report = use_signal(|| None::<api::QpReportItem>);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        if !can_manage {
+            return;
+        }
+        spawn(async move {
+            match api::qp_reports().await {
+                Ok(item) => report.set(Some(item)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    if !can_manage {
+        return rsx! {};
+    }
+
+    rsx! {
+        ui::Card { title: t(locale, "Paper report").to_string(),
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "row", style: "margin-bottom:8px", ui::Button { small: true, onclick: move |_| revision += 1, {t(locale, "Refresh")} } }
+            if let Some(item) = report() {
+                div { class: "row", style: "gap:8px;flex-wrap:wrap;margin-bottom:12px",
+                    for (label, value) in [
+                        (t(locale, "Assigned").to_string(), item.summary.assigned),
+                        (t(locale, "Uploaded").to_string(), item.summary.uploaded),
+                        (t(locale, "Completed").to_string(), item.summary.completed),
+                        (t(locale, "In scrutiny").to_string(), item.summary.in_scrutiny),
+                        (t(locale, "Changes completed").to_string(), item.summary.changes_completed),
+                        (t(locale, "Used").to_string(), item.summary.used),
+                        (t(locale, "Unused").to_string(), item.summary.unused),
+                    ] {
+                        div { key: "{label}", class: "card", style: "padding:10px 14px;min-width:120px",
+                            div { class: "xs muted", "{label}" }
+                            div { style: "font-size:var(--text-xl);font-weight:650", "{value}" }
+                        }
+                    }
+                }
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr {
+                            th { {t(locale, "Faculty")} }
+                            th { {t(locale, "Department")} }
+                            th { {t(locale, "Assigned")} }
+                            th { {t(locale, "Completed")} }
+                            th { {t(locale, "Used")} }
+                        } }
+                        tbody {
+                            for row in item.faculty {
+                                tr { key: "{row.faculty_user_id}",
+                                    td { class: "small", "{row.faculty_name}" }
+                                    td { class: "small muted", {row.department_name.clone().unwrap_or_default()} }
+                                    td { class: "num", "{row.assigned}" }
+                                    td { class: "num", "{row.completed}" }
+                                    td { class: "num", "{row.used}" }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

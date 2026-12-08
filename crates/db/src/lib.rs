@@ -39,6 +39,7 @@ pub mod placement;
 pub mod pool;
 pub mod privacy;
 pub mod push;
+pub mod question_papers;
 pub mod reports;
 pub mod seed;
 pub mod students;

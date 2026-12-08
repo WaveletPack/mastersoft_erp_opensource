@@ -14,6 +14,11 @@
 | `CAMPUS_SEED_DEMO` | no | dev: true | Seeds the demo institution when absent |
 | `CAMPUS_ALLOWED_ORIGIN` | no | – | Extra allowed origin for cookie calls |
 | `IP` / `PORT` | no | 127.0.0.1:8080 | Listen address |
+| `CAMPUS_UPLOAD_DIR` | no | `data/uploads` | Local object storage root |
+| `CAMPUS_S3_ENDPOINT` | no | – | Set to use RustFS/MinIO instead of local disk (e.g. `http://127.0.0.1:9000`) |
+| `CAMPUS_S3_BUCKET` | no | `campusrs` | Bucket for stored objects |
+| `CAMPUS_S3_REGION` | no | `us-east-1` | Signing region |
+| `CAMPUS_S3_ACCESS_KEY` / `CAMPUS_S3_SECRET_KEY` | with S3 | – | Credentials for the object store |
 | `VAPID_PRIVATE_KEY` | for web push | dev: generated | base64url P-256 scalar |
 | `VAPID_PUBLIC_KEY` | for web push | dev: generated | base64url uncompressed point |
 | `VAPID_SUBJECT` | no | `mailto:admin@campusrs.local` | Contact for the push service |

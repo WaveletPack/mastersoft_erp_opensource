@@ -75,6 +75,20 @@ environment · ⬜ not done
 | 19. Accreditation pack | ✅ | configurable metrics per framework/year, verification, export |
 | 20. Parent/student mobile experience | 🟡 | student and parent portal screens work in the responsive web app; native builds unavailable here |
 
+### Question paper management (Eqpms integration)
+| Item | State | Notes |
+| --- | --- | --- |
+| Paper cycle settings | ✅ | Semester and faculty upload gate, audited |
+| Subject allocation | ✅ | Needed subjects per department, deadlines |
+| Expert selection | ✅ | HOD nominates up to 3, locks; exam cell can unlock |
+| Faculty assignment | ✅ | Generated reference numbers, deadline, update/special modes |
+| Faculty uploads | ✅ | DOCX/PDF sniffed, 10 MB cap, assignee only, download |
+| Scrutiny workflow | ✅ | Assigned to board managers, revised file replaces the paper |
+| Exam-session usage | ✅ | One-way, records session/semester/degree/regulation |
+| Reports | ✅ | Status summary and per-faculty load |
+| Object storage | ✅ | RustFS/S3-compatible via SigV4 or local disk (D20) |
+| Embedded document editor | ⬜ | Replaced by download/edit/upload revisions (D19) |
+
 ### Cross-cutting
 | Item | State | Notes |
 | --- | --- | --- |

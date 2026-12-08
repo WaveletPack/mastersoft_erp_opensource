@@ -21,6 +21,7 @@ pub mod online_exams;
 pub mod payroll;
 pub mod placement;
 pub mod platform;
+pub mod question_papers;
 pub mod reports;
 pub mod setup;
 pub mod teaching;

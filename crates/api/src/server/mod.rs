@@ -20,6 +20,7 @@ pub mod payroll;
 pub mod placement;
 pub mod reports;
 pub mod request;
+pub mod s3;
 pub mod setup;
 pub mod state;
 pub mod storage;

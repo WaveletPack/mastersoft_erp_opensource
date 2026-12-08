@@ -67,6 +67,20 @@ administration.
 Impersonation is audited: actions taken while impersonating record both the
 impersonated user and the administrator.
 
+## Exam Controller
+
+- **Question papers → Paper cycle**: choose the semester and open or close
+  faculty uploads. The semester scopes every report and reference number.
+- **Subject allocation**: mark subjects as needing papers per department,
+  review the experts a department locked, and assign faculty (deadline,
+  reference numbers generated automatically). *Update existing* cancels the
+  subject's outstanding assignments first; *Special assignment* skips the
+  department lock.
+- **Paper assignments**: filter and download papers, send completed papers to
+  a board manager for scrutiny, and mark a scrutinized paper used in an exam
+  session (session, semester, degree, regulation).
+- **Paper report**: status counts and per-faculty load for the semester.
+
 ## Registrar / Admissions Officer
 
 - **Admissions**: pick a cycle on the left. *Generate merit list* ranks
@@ -137,6 +151,11 @@ impersonated user and the administrator.
 
 ## Head of Department
 
+- **Question papers → Subject allocation**: for subjects that need a paper,
+  nominate up to three faculty experts and lock the panel. Locked panels are
+  what the exam cell assigns from.
+- **Question papers → Scrutiny**: revise papers the exam cell sends for
+  review (download, edit, upload the revision, complete).
 - **Academic setup** to maintain subjects, programs and sections.
 - **Timetable**: build the weekly grid per section. Clashes on faculty, room
   or section are rejected with a clear message.
@@ -145,6 +164,8 @@ impersonated user and the administrator.
 
 ## Faculty
 
+- **Question papers → My question papers**: upload a paper (DOCX or PDF, up to
+  10 MB) when the exam cell opens uploads, then mark it complete.
 - **Attendance**: pick a session, mark each student present/absent/late/
   excused (the default is present) and save. Marking works offline on native
   apps and syncs automatically.

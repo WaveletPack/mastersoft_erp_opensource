@@ -1067,6 +1067,241 @@ async fn core_repositories_work_against_postgres() {
         .is_none()
     );
 
+    // --------------------------------------------------------- question papers
+    use campus_domain::question_papers::{
+        DegreeLevel, PaperStatus, PaperUse, Semester, UsageStatus, can_mark_used,
+        paper_reference_number, reference_prefix,
+    };
+    let _initial = campus_db::question_papers::settings(&mut tx, tenant)
+        .await
+        .unwrap();
+    campus_db::question_papers::update_settings(&mut tx, tenant, "odd", true, admin.id)
+        .await
+        .unwrap();
+    let qp_settings = campus_db::question_papers::settings(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert_eq!(qp_settings.current_semester, "odd");
+    assert!(qp_settings.upload_permission);
+
+    let qp_subjects = campus_db::academic::list_subjects(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!qp_subjects.is_empty());
+    let qp_subject = qp_subjects[0].id;
+    let deadline = chrono::Utc::now().date_naive() + chrono::Duration::days(14);
+    let needed_id = campus_db::question_papers::upsert_needed(
+        &mut tx,
+        tenant,
+        qp_subject,
+        true,
+        Some(deadline),
+    )
+    .await
+    .unwrap();
+    let needed = campus_db::question_papers::list_needed(&mut tx, tenant, None, true)
+        .await
+        .unwrap();
+    assert!(needed.iter().any(|row| row.needed_id == Some(needed_id)));
+
+    // A department nominates three experts and locks the panel.
+    let faculty = campus_db::question_papers::faculty_options(&mut tx, tenant, None)
+        .await
+        .unwrap();
+    assert!(faculty.len() >= 3, "the demo seeds three faculty accounts");
+    let experts = faculty
+        .iter()
+        .take(3)
+        .map(|option| option.user_id)
+        .collect::<Vec<_>>();
+    campus_db::question_papers::set_experts(&mut tx, tenant, needed_id, &experts, "hob")
+        .await
+        .unwrap();
+    assert_eq!(
+        campus_db::question_papers::list_experts(&mut tx, tenant, needed_id)
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+    campus_db::question_papers::lock_experts(&mut tx, tenant, needed_id, "hob")
+        .await
+        .unwrap();
+
+    // Reference numbers continue the shared sequence.
+    let today = chrono::Utc::now().date_naive();
+    let prefix = reference_prefix(today, Semester::Odd, DegreeLevel::Ug);
+    let start = campus_db::question_papers::max_ref_sequence(&mut tx, tenant, &prefix)
+        .await
+        .unwrap();
+    let ref_no = paper_reference_number(
+        today,
+        Semester::Odd,
+        DegreeLevel::Ug,
+        campus_domain::question_papers::FacultyType::Internal,
+        start + 1,
+    )
+    .unwrap();
+    let inserted = campus_db::question_papers::insert_assignments(
+        &mut tx,
+        tenant,
+        &[campus_db::question_papers::NewPaper {
+            ref_no: ref_no.clone(),
+            subject_id: qp_subject,
+            department_id: None,
+            faculty_user_id: experts[0],
+            deadline,
+            semester: "odd".into(),
+            degree_level: "ug".into(),
+            paper_type: "internal".into(),
+        }],
+    )
+    .await
+    .unwrap();
+    assert_eq!(inserted, 1);
+    let (papers, paper_total) = campus_db::question_papers::list_papers(
+        &mut tx,
+        tenant,
+        Some(experts[0]),
+        None,
+        None,
+        None,
+        None,
+        Some(&ref_no),
+        10,
+        0,
+    )
+    .await
+    .unwrap();
+    assert_eq!(paper_total, 1);
+    let paper_id = papers[0].id;
+
+    // The assignee uploads, then marks it complete.
+    campus_db::question_papers::save_paper_file(
+        &mut tx,
+        tenant,
+        paper_id,
+        experts[0],
+        "tenant/question-papers/test.docx",
+        "test.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        2048,
+    )
+    .await
+    .unwrap();
+    // Somebody else cannot upload for them.
+    assert!(
+        campus_db::question_papers::save_paper_file(
+            &mut tx,
+            tenant,
+            paper_id,
+            experts[1],
+            "tenant/question-papers/other.docx",
+            "other.docx",
+            "application/pdf",
+            10,
+        )
+        .await
+        .is_err()
+    );
+    campus_db::question_papers::mark_completed(&mut tx, tenant, paper_id, experts[0])
+        .await
+        .unwrap();
+    let completed = campus_db::question_papers::get_paper(&mut tx, tenant, paper_id)
+        .await
+        .unwrap();
+    assert_eq!(completed.status, "completed");
+    assert!(PaperStatus::from_code(&completed.status).is_some());
+    assert!(can_mark_used(PaperStatus::Completed, UsageStatus::Unused));
+
+    // Scrutiny: the exam cell sends it to a board manager, who revises it.
+    let managers = campus_db::question_papers::scrutiny_managers(&mut tx, tenant, None)
+        .await
+        .unwrap();
+    assert!(!managers.is_empty());
+    let scrutiny_id = campus_db::question_papers::assign_scrutiny(
+        &mut tx,
+        tenant,
+        paper_id,
+        managers[0].0,
+        admin.id,
+        Some("check unit distribution"),
+    )
+    .await
+    .unwrap();
+    campus_db::question_papers::save_scrutiny_file(
+        &mut tx,
+        tenant,
+        scrutiny_id,
+        managers[0].0,
+        "tenant/scrutiny/revised.docx",
+        "revised.docx",
+        "application/pdf",
+        4096,
+        Some("second unit rewritten"),
+    )
+    .await
+    .unwrap();
+    campus_db::question_papers::complete_scrutiny(&mut tx, tenant, scrutiny_id, managers[0].0)
+        .await
+        .unwrap();
+    let revised = campus_db::question_papers::get_paper(&mut tx, tenant, paper_id)
+        .await
+        .unwrap();
+    assert_eq!(revised.status, "changes_completed");
+    assert_eq!(revised.review, 2);
+
+    // Marking used records the exam session exactly once.
+    let paper_use = PaperUse {
+        session: "Nov-Dec 2026".into(),
+        semester: Semester::Odd,
+        degree: DegreeLevel::Ug,
+        regulation: "2023".into(),
+    };
+    paper_use.validate().unwrap();
+    campus_db::question_papers::mark_used(
+        &mut tx,
+        tenant,
+        paper_id,
+        &paper_use.session,
+        paper_use.semester.as_str(),
+        paper_use.degree.as_str(),
+        &paper_use.regulation,
+        admin.id,
+    )
+    .await
+    .unwrap();
+    let used = campus_db::question_papers::get_paper(&mut tx, tenant, paper_id)
+        .await
+        .unwrap();
+    assert_eq!(used.usage_status, "used");
+    assert_eq!(used.used_session.as_deref(), Some("Nov-Dec 2026"));
+    assert!(
+        campus_db::question_papers::mark_used(
+            &mut tx,
+            tenant,
+            paper_id,
+            "Nov-Dec 2026",
+            "odd",
+            "ug",
+            "2023",
+            admin.id,
+        )
+        .await
+        .is_err()
+    );
+
+    // Reports reflect the paper.
+    let summary = campus_db::question_papers::status_summary(&mut tx, tenant, "odd")
+        .await
+        .unwrap();
+    assert!(summary.used >= 1);
+    assert!(summary.unused >= 0);
+    let load = campus_db::question_papers::faculty_load(&mut tx, tenant, "odd")
+        .await
+        .unwrap();
+    assert!(load.iter().any(|row| row.faculty_user_id == experts[0]));
+
     // ---------------------------------------------------------- accounting
     let asset =
         campus_db::accounting::create_head(&mut tx, tenant, "TEST-1000", "Test cash", "asset")

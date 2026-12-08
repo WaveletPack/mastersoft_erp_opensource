@@ -2220,6 +2220,264 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Add field") => Some("புலத்தைச் சேர்"),
         (Locale::Ar, "Add field") => Some("إضافة حقل"),
 
+        (Locale::Hi, "Add") => Some("जोड़ें"),
+        (Locale::Ta, "Add") => Some("சேர்"),
+        (Locale::Ar, "Add") => Some("إضافة"),
+
+        (Locale::Hi, "All statuses") => Some("सभी स्थितियाँ"),
+        (Locale::Ta, "All statuses") => Some("அனைத்து நிலைகள்"),
+        (Locale::Ar, "All statuses") => Some("كل الحالات"),
+
+        (Locale::Hi, "Assign faculty") => Some("फैकल्टी असाइन करें"),
+        (Locale::Ta, "Assign faculty") => Some("பேராசிரியரை ஒதுக்கு"),
+        (Locale::Ar, "Assign faculty") => Some("إسناد عضو هيئة التدريس"),
+
+        (Locale::Hi, "Assign papers") => Some("पेपर असाइन करें"),
+        (Locale::Ta, "Assign papers") => Some("தாள்களை ஒதுக்கு"),
+        (Locale::Ar, "Assign papers") => Some("إسناد الأوراق"),
+
+        (Locale::Hi, "Assigned") => Some("असाइन किया गया"),
+        (Locale::Ta, "Assigned") => Some("ஒதுக்கப்பட்��து"),
+        (Locale::Ar, "Assigned") => Some("مسند"),
+
+        (Locale::Hi, "Board manager") => Some("बोर्ड प्रबंधक"),
+        (Locale::Ta, "Board manager") => Some("வாரிய மேலாளர்"),
+        (Locale::Ar, "Board manager") => Some("مدير اللجنة"),
+
+        (Locale::Hi, "Cancelled") => Some("रद्द"),
+        (Locale::Ta, "Cancelled") => Some("ரத்து செய்யப்பட்டது"),
+        (Locale::Ar, "Cancelled") => Some("ملغى"),
+
+        (Locale::Hi, "Changes completed") => Some("बदलाव पूरे"),
+        (Locale::Ta, "Changes completed") => Some("மாற்றங்கள் முடிந்தன"),
+        (Locale::Ar, "Changes completed") => Some("اكتملت التغييرات"),
+
+        (Locale::Hi, "Complete") => Some("पूरा करें"),
+        (Locale::Ta, "Complete") => Some("முடி"),
+        (Locale::Ar, "Complete") => Some("إكمال"),
+
+        (Locale::Hi, "Completed") => Some("पूरा हुआ"),
+        (Locale::Ta, "Completed") => Some("முடிந்தது"),
+        (Locale::Ar, "Completed") => Some("مكتمل"),
+
+        (Locale::Hi, "Confirm") => Some("पुष्टि करें"),
+        (Locale::Ta, "Confirm") => Some("உறுதி செய்"),
+        (Locale::Ar, "Confirm") => Some("تأكيد"),
+
+        (Locale::Hi, "Deadline") => Some("अंतिम तिथि"),
+        (Locale::Ta, "Deadline") => Some("காலக்கெடு"),
+        (Locale::Ar, "Deadline") => Some("الموعد النهائي"),
+
+        (Locale::Hi, "Degree") => Some("डिग्री"),
+        (Locale::Ta, "Degree") => Some("பட்டம்"),
+        (Locale::Ar, "Degree") => Some("الدرجة"),
+
+        (Locale::Hi, "Department") => Some("विभाग"),
+        (Locale::Ta, "Department") => Some("துறை"),
+        (Locale::Ar, "Department") => Some("القسم"),
+
+        (Locale::Hi, "Even") => Some("सम"),
+        (Locale::Ta, "Even") => Some("இரட்டை"),
+        (Locale::Ar, "Even") => Some("زوجي"),
+
+        (Locale::Hi, "Exam session") => Some("परीक्षा सत्र"),
+        (Locale::Ta, "Exam session") => Some("தேர்வு அமர்வு"),
+        (Locale::Ar, "Exam session") => Some("دورة الامتحان"),
+
+        (Locale::Hi, "Expert selection") => Some("विशेषज्ञ चयन"),
+        (Locale::Ta, "Expert selection") => Some("நிபுணர் தேர்வு"),
+        (Locale::Ar, "Expert selection") => Some("اختيار الخبراء"),
+
+        (Locale::Hi, "Experts") => Some("विशेषज्ञ"),
+        (Locale::Ta, "Experts") => Some("நிபுணர்கள்"),
+        (Locale::Ar, "Experts") => Some("الخبراء"),
+
+        (Locale::Hi, "Faculty can upload papers") => Some("फैकल्टी पेपर अपलोड कर सकते हैं"),
+        (Locale::Ta, "Faculty can upload papers") => Some("பேராசிரியர்கள் தாள்களைப் பதிவேற்றலாம்"),
+        (Locale::Ar, "Faculty can upload papers") => Some("يمكن لهيئة التدريس رفع الأوراق"),
+
+        (Locale::Hi, "In scrutiny") => Some("समीक्षा में"),
+        (Locale::Ta, "In scrutiny") => Some("சோதனையில்"),
+        (Locale::Ar, "In scrutiny") => Some("قيد التدقيق"),
+
+        (Locale::Hi, "Lock panel") => Some("पैनल लॉक करें"),
+        (Locale::Ta, "Lock panel") => Some("குழுவைப் பூட்டு"),
+        (Locale::Ar, "Lock panel") => Some("قفل اللجنة"),
+
+        (Locale::Hi, "Manager") => Some("प्रबंधक"),
+        (Locale::Ta, "Manager") => Some("மேலாளர்"),
+        (Locale::Ar, "Manager") => Some("المدير"),
+
+        (Locale::Hi, "Mark complete") => Some("पूर्ण चिह्नित करें"),
+        (Locale::Ta, "Mark complete") => Some("முடிந்ததாகக் குறி"),
+        (Locale::Ar, "Mark complete") => Some("وضع علامة مكتمل"),
+
+        (Locale::Hi, "Mark paper used") => Some("पेपर उपयोग चिह्नित करें"),
+        (Locale::Ta, "Mark paper used") => Some("தாள் பயன்படுத்தப்பட்டதாகக் குறி"),
+        (Locale::Ar, "Mark paper used") => Some("وضع علامة استخدام الورقة"),
+
+        (Locale::Hi, "Mark used") => Some("उपयोग चिह्नित करें"),
+        (Locale::Ta, "Mark used") => Some("பயன்படுத்தியதாகக் குறி"),
+        (Locale::Ar, "Mark used") => Some("وضع علامة مستخدم"),
+
+        (Locale::Hi, "My question papers") => Some("मेरे प्रश्न पत्र"),
+        (Locale::Ta, "My question papers") => Some("எனது வினாத்தாள்கள்"),
+        (Locale::Ar, "My question papers") => Some("أوراق أسئلتي"),
+
+        (Locale::Hi, "Needed") => Some("आवश्यक"),
+        (Locale::Ta, "Needed") => Some("தேவை"),
+        (Locale::Ar, "Needed") => Some("مطلوب"),
+
+        (Locale::Hi, "No papers are assigned to you.") => Some("आपको कोई पेपर असाइन नहीं है।"),
+        (Locale::Ta, "No papers are assigned to you.") => Some("உங்களுக்கு எந்தத் தாளும் ஒதுக்கப்படவில்லை."),
+        (Locale::Ar, "No papers are assigned to you.") => Some("لا توجد أوراق مسندة إليك."),
+
+        (Locale::Hi, "No scrutiny tasks.") => Some("कोई समीक्षा कार्य नहीं।"),
+        (Locale::Ta, "No scrutiny tasks.") => Some("சோதனை பணிகள் இல்லை."),
+        (Locale::Ar, "No scrutiny tasks.") => Some("لا توجد مهام تدقيق."),
+
+        (Locale::Hi, "Nominated") => Some("नामित"),
+        (Locale::Ta, "Nominated") => Some("பரிந்துரைக்கப்பட்டது"),
+        (Locale::Ar, "Nominated") => Some("مرشح"),
+
+        (Locale::Hi, "Not needed") => Some("आवश्यक नहीं"),
+        (Locale::Ta, "Not needed") => Some("தேவையில்லை"),
+        (Locale::Ar, "Not needed") => Some("غير مطلوب"),
+
+        (Locale::Hi, "Odd") => Some("विषम"),
+        (Locale::Ta, "Odd") => Some("ஒற்றை"),
+        (Locale::Ar, "Odd") => Some("فردي"),
+
+        (Locale::Hi, "Paper assignments") => Some("पेपर असाइनमेंट"),
+        (Locale::Ta, "Paper assignments") => Some("தாள் ஒதுக்கீடுகள்"),
+        (Locale::Ar, "Paper assignments") => Some("إسنادات الأوراق"),
+
+        (Locale::Hi, "Paper cycle") => Some("पेपर चक्र"),
+        (Locale::Ta, "Paper cycle") => Some("தாள் சுழற்சி"),
+        (Locale::Ar, "Paper cycle") => Some("دورة الأوراق"),
+
+        (Locale::Hi, "Paper report") => Some("पेपर रिपोर्ट"),
+        (Locale::Ta, "Paper report") => Some("தாள் அறிக்கை"),
+        (Locale::Ar, "Paper report") => Some("تقرير الأوراق"),
+
+        (Locale::Hi, "Question papers") => Some("प्रश्न पत्र"),
+        (Locale::Ta, "Question papers") => Some("வினாத்தாள்கள்"),
+        (Locale::Ar, "Question papers") => Some("أوراق الأسئلة"),
+
+        (Locale::Hi, "Reference, subject or faculty…") => Some("संदर्भ, विषय या फैकल्टी…"),
+        (Locale::Ta, "Reference, subject or faculty…") => Some("குறிப்பு, பாடம் அல்லது பேராசிரியர்…"),
+        (Locale::Ar, "Reference, subject or faculty…") => {
+            Some("المرجع أو المادة أو عضو هيئة التدريس…")
+        }
+
+        (Locale::Hi, "Regulation") => Some("विनियम"),
+        (Locale::Ta, "Regulation") => Some("ஒழுங்குமுறை"),
+        (Locale::Ar, "Regulation") => Some("اللائحة"),
+
+        (Locale::Hi, "Save file") => Some("फ़ाइल सहेजें"),
+        (Locale::Ta, "Save file") => Some("கோப்பைச் சேமி"),
+        (Locale::Ar, "Save file") => Some("حفظ الملف"),
+
+        (Locale::Hi, "Save selection") => Some("चयन सहेजें"),
+        (Locale::Ta, "Save selection") => Some("தேர்வைச் சேமி"),
+        (Locale::Ar, "Save selection") => Some("حفظ الاختيار"),
+
+        (Locale::Hi, "Save settings") => Some("सेटिंग्स सहेजें"),
+        (Locale::Ta, "Save settings") => Some("அமைப்புகளைச் சேமி"),
+        (Locale::Ar, "Save settings") => Some("حفظ الإعدادات"),
+
+        (Locale::Hi, "Scrutiny") => Some("समीक्षा"),
+        (Locale::Ta, "Scrutiny") => Some("சோதனை"),
+        (Locale::Ar, "Scrutiny") => Some("التدقيق"),
+
+        (Locale::Hi, "Semester") => Some("सेमेस्टर"),
+        (Locale::Ta, "Semester") => Some("பருவம்"),
+        (Locale::Ar, "Semester") => Some("الفصل الدراسي"),
+
+        (Locale::Hi, "Send for scrutiny") => Some("समीक्षा के लिए भेजें"),
+        (Locale::Ta, "Send for scrutiny") => Some("சோதனைக்கு அனுப்பு"),
+        (Locale::Ar, "Send for scrutiny") => Some("إرسال للتدقيق"),
+
+        (Locale::Hi, "Special assignment") => Some("विशेष असाइनमेंट"),
+        (Locale::Ta, "Special assignment") => Some("சிறப்பு ஒதுக்கீடு"),
+        (Locale::Ar, "Special assignment") => Some("إسناد خاص"),
+
+        (Locale::Hi, "Subject allocation") => Some("विषय आवंटन"),
+        (Locale::Ta, "Subject allocation") => Some("பாட ஒதுக்கீடு"),
+        (Locale::Ar, "Subject allocation") => Some("تخصيص المواد"),
+
+        (Locale::Hi, "Unlock") => Some("अनलॉक करें"),
+        (Locale::Ta, "Unlock") => Some("திற"),
+        (Locale::Ar, "Unlock") => Some("إلغاء القفل"),
+
+        (Locale::Hi, "Unused") => Some("अप्रयुक्त"),
+        (Locale::Ta, "Unused") => Some("பயன்படுத்தப்படாதது"),
+        (Locale::Ar, "Unused") => Some("غير مستخدم"),
+
+        (Locale::Hi, "Update existing") => Some("मौजूदा अपडेट करें"),
+        (Locale::Ta, "Update existing") => Some("உள்ளதைப் புதுப்பி"),
+        (Locale::Ar, "Update existing") => Some("تحديث الموجود"),
+
+        (Locale::Hi, "Upload") => Some("अपलोड करें"),
+        (Locale::Ta, "Upload") => Some("பதிவேற்று"),
+        (Locale::Ar, "Upload") => Some("رفع"),
+
+        (Locale::Hi, "Upload paper") => Some("पेपर अपलोड करें"),
+        (Locale::Ta, "Upload paper") => Some("தாளைப் பதிவேற்று"),
+        (Locale::Ar, "Upload paper") => Some("رفع الورقة"),
+
+        (Locale::Hi, "Upload revision") => Some("संशोधन अपलोड करें"),
+        (Locale::Ta, "Upload revision") => Some("திருத்தத்தைப் பதிவேற்று"),
+        (Locale::Ar, "Upload revision") => Some("رفع المراجعة"),
+
+        (Locale::Hi, "Upload the paper (DOCX or PDF, up to 10 MB)") => {
+            Some("पेपर अपलोड करें (DOCX या PDF, अधिकतम 10 MB)")
+        }
+        (Locale::Ta, "Upload the paper (DOCX or PDF, up to 10 MB)") => {
+            Some("தாளைப் பதிவேற்று (DOCX அல்லது PDF, அதிகபட்சம் 10 MB)")
+        }
+        (Locale::Ar, "Upload the paper (DOCX or PDF, up to 10 MB)") => {
+            Some("ارفع الورقة (DOCX أو PDF، بحد أقصى 10 ميغابايت)")
+        }
+
+        (Locale::Hi, "Upload the scrutinized revision (DOCX or PDF, up to 10 MB)") => {
+            Some("समीक्षित संशोधन अपलोड करें (DOCX या PDF, अधिकतम 10 MB)")
+        }
+        (Locale::Ta, "Upload the scrutinized revision (DOCX or PDF, up to 10 MB)") => {
+            Some("சோதனை செய்யப்பட்ட திருத்தத்தைப் பதிவேற்று (DOCX அல்லது PDF, அதிகபட்சம் 10 MB)")
+        }
+        (Locale::Ar, "Upload the scrutinized revision (DOCX or PDF, up to 10 MB)") => {
+            Some("ارفع المراجعة المدققة (DOCX أو PDF، بحد أقصى 10 ميغابايت)")
+        }
+
+        (Locale::Hi, "Uploaded") => Some("अपलोड किया गया"),
+        (Locale::Ta, "Uploaded") => Some("பதிவேற்றப்பட்டது"),
+        (Locale::Ar, "Uploaded") => Some("مرفوع"),
+
+        (Locale::Hi, "Uploads closed") => Some("अपलोड बंद"),
+        (Locale::Ta, "Uploads closed") => Some("பதிவேற்றம் மூடப்பட்டது"),
+        (Locale::Ar, "Uploads closed") => Some("الرفع مغلق"),
+
+        (Locale::Hi, "Uploads open") => Some("अपलोड खुले"),
+        (Locale::Ta, "Uploads open") => Some("பதிவேற்றம் திறந்துள்ளது"),
+        (Locale::Ar, "Uploads open") => Some("الرفع مفتوح"),
+
+        (Locale::Hi, "Used") => Some("उपयोग किया गया"),
+        (Locale::Ta, "Used") => Some("பயன்படுத்தப்பட்டது"),
+        (Locale::Ar, "Used") => Some("مستخدم"),
+
+        (Locale::Hi, "locked") => Some("लॉक किया गया"),
+        (Locale::Ta, "locked") => Some("பூட்டப்பட்டது"),
+        (Locale::Ar, "locked") => Some("مقفل"),
+
+        (Locale::Hi, "papers") => Some("पेपर"),
+        (Locale::Ta, "papers") => Some("��ாள்கள்"),
+        (Locale::Ar, "papers") => Some("أوراق"),
+
+        (Locale::Hi, "used") => Some("उपयोग किया गया"),
+        (Locale::Ta, "used") => Some("பயன்படுத்தப்பட்டது"),
+        (Locale::Ar, "used") => Some("مستخدم"),
+
         _ => None,
     };
     translated.unwrap_or(key)

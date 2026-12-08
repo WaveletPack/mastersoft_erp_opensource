@@ -122,3 +122,27 @@ tests runnable where Docker is not available to the test process, and every
 test still executes real SQL against a migrated database inside a transaction
 that is rolled back. The trade-off is that the caller must provide the
 database; CI does.
+
+## D19. Question paper management adapts the Eqpms workflow without an embedded document server
+
+The reference Eqpms system embeds SvceOffice/OnlyOffice to edit question
+papers in the browser and stores files in RustFS buckets. CampusRS implements
+the same workflow - needed subjects, expert selection and locking, faculty
+assignment with generated reference numbers, faculty upload, board-manager
+scrutiny, and exam-session usage - inside its own Dioxus stack. Scrutiny works
+by downloading the paper, editing it locally and uploading the revision, which
+the workflow records and the exam cell can then mark used. An embedded
+document editor would mean running and securing a separate document server
+for little workflow gain; the decision can be revisited without touching the
+data model.
+
+## D20. Object storage is S3-compatible with a local-disk default
+
+`server::storage` writes through one interface. With `CAMPUS_S3_ENDPOINT`,
+`CAMPUS_S3_BUCKET`, `CAMPUS_S3_ACCESS_KEY` and `CAMPUS_S3_SECRET_KEY` set it
+uses RustFS/MinIO over AWS Signature V4 (implemented with the existing
+`reqwest`/`hmac`/`sha2` dependencies); otherwise objects live on local disk
+under `CAMPUS_UPLOAD_DIR`. The database keeps only opaque keys, so a
+deployment can switch backends by moving the objects. Path-style addressing
+is used because RustFS and MinIO both support it without DNS changes.
+
