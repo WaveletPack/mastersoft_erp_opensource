@@ -3,8 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    CollectPaymentInput, DuesSummaryView, FeeRefundItem, InvoiceListItem, ListResponse,
-    PaymentListItem, PaymentOrderView, Receipt,
+    CollectPaymentInput, DuesSummaryView, FeeConcessionItem, FeeRefundItem, InvoiceListItem,
+    ListResponse, PaymentListItem, PaymentOrderView, Receipt,
 };
 use crate::server_fns::api_err;
 
@@ -460,4 +460,141 @@ pub async fn fee_refund_decide(refund_id: String, approve: bool) -> Result<bool,
     .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(processed)
+}
+
+#[server]
+pub async fn fee_concessions(
+    status: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<FeeConcessionItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::fees::list_concessions(
+        &mut tx,
+        context.institution.id,
+        status.as_deref(),
+        limit.unwrap_or(100),
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| FeeConcessionItem {
+            id: row.id.to_string(),
+            student_id: row.student_id.to_string(),
+            student_name: row.student_name,
+            admission_number: row.admission_number,
+            name: row.name,
+            kind: row.kind,
+            rate_bp: row.rate_bp,
+            fixed_minor: row.fixed_minor,
+            scope: row.scope,
+            status: row.status,
+            valid_from: row.valid_from.map(|d| d.to_string()),
+            valid_to: row.valid_to.map(|d| d.to_string()),
+            created_at: row.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn fee_concession_create(
+    student_id: String,
+    name: String,
+    kind: String,
+    rate_bp: Option<i32>,
+    fixed_minor: Option<i64>,
+    valid_from: Option<String>,
+    valid_to: Option<String>,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Create)).await?;
+    let student = parse_id(&student_id)?;
+    let from = valid_from
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(|v| chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d"))
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid start date"))?;
+    let to = valid_to
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(|v| chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d"))
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid end date"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::fees::create_concession(
+        &mut tx,
+        context.institution.id,
+        student,
+        &name,
+        &kind,
+        rate_bp,
+        fixed_minor,
+        from,
+        to,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "create",
+        "fee_concession",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "student_id": student_id, "name": name, "kind": kind })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+/// Approves (applying it to open invoices) or rejects a concession. Returns
+/// the amount discounted in paise.
+#[server]
+pub async fn fee_concession_decide(
+    concession_id: String,
+    approve: bool,
+) -> Result<i64, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Approve)).await?;
+    let id = parse_id(&concession_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let applied = campus_db::fees::decide_concession(
+        &mut tx,
+        context.institution.id,
+        id,
+        approve,
+        context.user.id,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        if approve { "approve" } else { "reject" },
+        "fee_concession",
+        Some(&concession_id),
+        None,
+        Some(&serde_json::json!({ "approve": approve, "applied_minor": applied })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(applied)
 }

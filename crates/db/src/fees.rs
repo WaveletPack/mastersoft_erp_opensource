@@ -522,3 +522,217 @@ pub async fn decide_refund(
     }
     Ok(true)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ConcessionRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub student_name: String,
+    pub admission_number: String,
+    pub name: String,
+    pub kind: String,
+    pub rate_bp: Option<i32>,
+    pub fixed_minor: Option<i64>,
+    pub scope: Option<String>,
+    pub status: String,
+    pub valid_from: Option<NaiveDate>,
+    pub valid_to: Option<NaiveDate>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_concessions(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    status: Option<&str>,
+    limit: i64,
+) -> DbResult<Vec<ConcessionRow>> {
+    Ok(sqlx::query_as::<_, ConcessionRow>(
+        "SELECT c.id, c.student_id, s.full_name AS student_name, s.admission_number,
+                c.name, c.kind, c.rate_bp, c.fixed_minor, c.scope, c.status,
+                c.valid_from, c.valid_to, c.created_at
+         FROM fee_concessions c
+         JOIN students s ON s.id = c.student_id
+         WHERE c.institution_id = $1 AND ($2::text IS NULL OR c.status = $2)
+         ORDER BY c.created_at DESC
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(status)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_concession(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+    name: &str,
+    kind: &str,
+    rate_bp: Option<i32>,
+    fixed_minor: Option<i64>,
+    valid_from: Option<NaiveDate>,
+    valid_to: Option<NaiveDate>,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a concession needs a name",
+        )));
+    }
+    match kind {
+        "percent" => {
+            let rate = rate_bp.unwrap_or(0);
+            if rate <= 0 || rate > 10_000 {
+                return Err(DbError::Domain(DomainError::validation(
+                    "the percentage must be between 0.01% and 100%",
+                )));
+            }
+        }
+        "fixed" => {
+            if fixed_minor.unwrap_or(0) <= 0 {
+                return Err(DbError::Domain(DomainError::validation(
+                    "the fixed amount must be positive",
+                )));
+            }
+        }
+        _ => {
+            return Err(DbError::Domain(DomainError::validation(
+                "kind must be percent or fixed",
+            )));
+        }
+    }
+    if let (Some(from), Some(to)) = (valid_from, valid_to)
+        && to < from
+    {
+        return Err(DbError::Domain(DomainError::validation(
+            "the validity ends before it starts",
+        )));
+    }
+    let student: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM students WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if student.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("student")));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO fee_concessions
+           (institution_id, student_id, name, kind, rate_bp, fixed_minor,
+            valid_from, valid_to)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(name.trim())
+    .bind(kind)
+    .bind(rate_bp)
+    .bind(fixed_minor)
+    .bind(valid_from)
+    .bind(valid_to)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// Approves or rejects a pending concession. Approval applies it to the
+/// student's open invoices and returns the amount discounted in paise.
+pub async fn decide_concession(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    concession_id: Uuid,
+    approve: bool,
+    approved_by: Uuid,
+) -> DbResult<i64> {
+    let row: Option<(Uuid, String, Option<i32>, Option<i64>, String)> = sqlx::query_as(
+        "SELECT student_id, kind, rate_bp, fixed_minor, status
+         FROM fee_concessions
+         WHERE institution_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(tenant)
+    .bind(concession_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((student_id, kind, rate_bp, fixed_minor, status)) = row else {
+        return Err(DbError::NotFound);
+    };
+    if status != "pending" {
+        return Err(DbError::Conflict(format!(
+            "the concession is already {status}"
+        )));
+    }
+    sqlx::query(
+        "UPDATE fee_concessions
+         SET status = $3, approved_by = $4, updated_at = now()
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(concession_id)
+    .bind(if approve { "approved" } else { "rejected" })
+    .bind(approved_by)
+    .execute(&mut *conn)
+    .await?;
+    if !approve {
+        return Ok(0);
+    }
+
+    let invoices: Vec<(Uuid, i64, i64)> = sqlx::query_as(
+        "SELECT id, total_minor, paid_minor
+         FROM fee_invoices
+         WHERE institution_id = $1 AND student_id = $2
+           AND status NOT IN ('paid', 'cancelled', 'refunded')
+           AND total_minor > paid_minor
+         ORDER BY due_on, invoice_number
+         FOR UPDATE",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut remaining_fixed = fixed_minor.unwrap_or(0);
+    let mut applied = 0i64;
+    for (invoice_id, total_minor, paid_minor) in invoices {
+        let outstanding = total_minor - paid_minor;
+        if outstanding <= 0 {
+            continue;
+        }
+        let discount = match kind.as_str() {
+            "percent" => {
+                let rate = i64::from(rate_bp.unwrap_or(0));
+                (total_minor.saturating_mul(rate) / 10_000).clamp(0, outstanding)
+            }
+            _ => remaining_fixed.min(outstanding),
+        };
+        if discount <= 0 {
+            continue;
+        }
+        if kind == "fixed" {
+            remaining_fixed -= discount;
+        }
+        applied += discount;
+        sqlx::query(
+            "UPDATE fee_invoices
+             SET concession_minor = concession_minor + $3,
+                 total_minor = total_minor - $3,
+                 status = CASE WHEN total_minor - $3 <= paid_minor THEN 'paid' ELSE status END,
+                 version = version + 1,
+                 updated_at = now()
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(invoice_id)
+        .bind(discount)
+        .execute(&mut *conn)
+        .await?;
+        if kind == "fixed" && remaining_fixed <= 0 {
+            break;
+        }
+    }
+    Ok(applied)
+}

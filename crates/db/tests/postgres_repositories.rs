@@ -229,6 +229,54 @@ async fn core_repositories_work_against_postgres() {
     let invoice_after = after.iter().find(|i| i.id == open.id).unwrap();
     assert!(invoice_after.paid_minor <= invoice_before);
 
+    // --------------------------------------------------------- concessions
+    sqlx::query(
+        "INSERT INTO fee_invoices
+           (institution_id, student_id, invoice_number, due_on, base_minor, total_minor)
+         VALUES ($1, $2, 'IT-CONC-1', CURRENT_DATE + 30, 10000, 10000)",
+    )
+    .bind(tenant)
+    .bind(new_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let concession = campus_db::fees::create_concession(
+        &mut tx,
+        tenant,
+        new_id,
+        "Integration concession",
+        "percent",
+        Some(1000),
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let listed = campus_db::fees::list_concessions(&mut tx, tenant, Some("pending"), 20)
+        .await
+        .unwrap();
+    assert!(listed.iter().any(|c| c.id == concession));
+    let applied = campus_db::fees::decide_concession(&mut tx, tenant, concession, true, admin.id)
+        .await
+        .unwrap();
+    assert_eq!(applied, 1000, "10% of 10,000 paise");
+    let invoice: (i64, i64) = sqlx::query_as(
+        "SELECT total_minor, concession_minor FROM fee_invoices
+         WHERE institution_id = $1 AND invoice_number = 'IT-CONC-1'",
+    )
+    .bind(tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(invoice, (9000, 1000));
+    // A decided concession cannot be decided again.
+    assert!(
+        campus_db::fees::decide_concession(&mut tx, tenant, concession, true, admin.id)
+            .await
+            .is_err()
+    );
+
     // ---------------------------------------------------------- accounting
 
     // ---------------------------------------------------------- attendance

@@ -1156,3 +1156,21 @@ pub struct LmsQuizAttemptView {
     pub duration_minutes: i32,
     pub questions: Vec<LmsQuizQuestionView>,
 }
+
+/// A fee concession with its student and status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeeConcessionItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub name: String,
+    pub kind: String,
+    pub rate_bp: Option<i32>,
+    pub fixed_minor: Option<i64>,
+    pub scope: Option<String>,
+    pub status: String,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub created_at: String,
+}

@@ -1522,6 +1522,26 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Attempts") => Some("முயற்சிகள்"),
         (Locale::Ar, "Attempts") => Some("المحاولات"),
 
+        (Locale::Hi, "Concessions") => Some("छूट"),
+        (Locale::Ta, "Concessions") => Some("சலுகைகள்"),
+        (Locale::Ar, "Concessions") => Some("التنازلات"),
+
+        (Locale::Hi, "New concession") => Some("नई छूट"),
+        (Locale::Ta, "New concession") => Some("புதிய சலுகை"),
+        (Locale::Ar, "New concession") => Some("تنازل جديد"),
+
+        (Locale::Hi, "Percent") => Some("प्रतिशत"),
+        (Locale::Ta, "Percent") => Some("சதவீதம்"),
+        (Locale::Ar, "Percent") => Some("نسبة مئوية"),
+
+        (Locale::Hi, "Fixed amount") => Some("निश्चित राशि"),
+        (Locale::Ta, "Fixed amount") => Some("நிலையான தொகை"),
+        (Locale::Ar, "Fixed amount") => Some("مبلغ ثابت"),
+
+        (Locale::Hi, "Request concession") => Some("छूट अनुरोध"),
+        (Locale::Ta, "Request concession") => Some("சலுகையைக் கோரு"),
+        (Locale::Ar, "Request concession") => Some("طلب تنازل"),
+
         _ => None,
     };
     translated.unwrap_or(key)

@@ -1529,7 +1529,7 @@ fn Fees() -> Element {
                     Ok(page) => invoices.set(page.items),
                     Err(err) => error.set(Some(err.to_string())),
                 }
-            } else {
+            } else if current == "payments" {
                 match api::fees_payments(Some(100), Some(0)).await {
                     Ok(page) => payments.set(page.items),
                     Err(err) => error.set(Some(err.to_string())),
@@ -1680,6 +1680,7 @@ fn Fees() -> Element {
                     ("invoices".into(), t(locale, "Invoices").to_string()),
                     ("payments".into(), t(locale, "Payments").to_string()),
                     ("ledger".into(), t(locale, "Ledger").to_string()),
+                    ("concessions".into(), t(locale, "Concessions").to_string()),
                 ],
                 active: tab(),
                 onselect: move |value| tab.set(value),
@@ -1722,8 +1723,10 @@ fn Fees() -> Element {
                     }
                     RefundsCard { payments: payments(), on_change: move |_| revision += 1 }
                 }
-            } else {
+            } else if tab() == "ledger" {
                 LedgerTab {}
+            } else {
+                ConcessionsCard {}
             }
             if let Some(invoice) = selected() {
                 CollectModal {
@@ -1734,6 +1737,196 @@ fn Fees() -> Element {
                         receipt.set(Some(value));
                         revision += 1;
                     },
+                }
+            }
+        }
+    }
+}
+
+/// Fee concessions: request, approval and application to open invoices.
+#[component]
+fn ConcessionsCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::FeeConcessionItem>::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut student = use_signal(String::new);
+    let mut name = use_signal(String::new);
+    let mut kind = use_signal(|| "percent".to_string());
+    let mut rate = use_signal(|| "10".to_string());
+    let mut fixed = use_signal(String::new);
+    let mut valid_from = use_signal(String::new);
+    let mut valid_to = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::fee_concessions(None, Some(100)).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::student_lookup(None).await {
+                if student().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    student.set(first.id.clone());
+                }
+                students.set(list);
+            }
+        });
+    });
+
+    let student_options = students()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+
+    let create = move |_| {
+        let is_percent = kind() == "percent";
+        let rate_bp = is_percent
+            .then(|| (rate().trim().parse::<f64>().unwrap_or(0.0) * 100.0).round() as i32);
+        let fixed_minor = (!is_percent).then(|| fixed().trim().parse::<i64>().unwrap_or(0));
+        let from = valid_from();
+        let to = valid_to();
+        spawn(async move {
+            match api::fee_concession_create(
+                student(),
+                name(),
+                kind(),
+                rate_bp,
+                fixed_minor,
+                (!from.is_empty()).then_some(from),
+                (!to.is_empty()).then_some(to),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Concession requested".into()));
+                    name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let decide = move |id: String, approve: bool| {
+        spawn(async move {
+            match api::fee_concession_decide(id, approve).await {
+                Ok(applied) => {
+                    message.set(Some(if approve {
+                        format!(
+                            "Concession approved; {} applied",
+                            Money::from_minor(applied).format_inr()
+                        )
+                    } else {
+                        "Concession rejected".into()
+                    }));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "stack",
+            if let Some(message) = message() { div { class: "badge badge-positive", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
+            ui::Card { title: t(locale, "New concession").to_string(),
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Student").to_string(), required: true,
+                        ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
+                    }
+                    ui::Field { label: t(locale, "Name").to_string(), required: true,
+                        ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Kind").to_string(),
+                        ui::SelectInput {
+                            value: kind(),
+                            options: vec![
+                                ("percent".into(), t(locale, "Percent").to_string()),
+                                ("fixed".into(), t(locale, "Fixed amount").to_string()),
+                            ],
+                            onchange: move |value| kind.set(value),
+                        }
+                    }
+                    if kind() == "percent" {
+                        ui::Field { label: t(locale, "Percent").to_string(),
+                            ui::TextInput { value: "{rate}", kind: "number", oninput: move |v| rate.set(v) }
+                        }
+                    } else {
+                        ui::Field { label: t(locale, "Amount (paise)").to_string(),
+                            ui::TextInput { value: "{fixed}", kind: "number", oninput: move |v| fixed.set(v) }
+                        }
+                    }
+                    ui::Field { label: t(locale, "From").to_string(),
+                        input { class: "input", r#type: "date", value: "{valid_from}", oninput: move |e: FormEvent| valid_from.set(e.value()) }
+                    }
+                    ui::Field { label: t(locale, "To").to_string(),
+                        input { class: "input", r#type: "date", value: "{valid_to}", oninput: move |e: FormEvent| valid_to.set(e.value()) }
+                    }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { onclick: create, {t(locale, "Request concession")} }
+                }
+            }
+            ui::Card { title: t(locale, "Concessions").to_string(),
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr {
+                            th { {t(locale, "Student")} }
+                            th { {t(locale, "Name")} }
+                            th { {t(locale, "Kind")} }
+                            th { {t(locale, "Value")} }
+                            th { {t(locale, "Status")} }
+                            th { "" }
+                        } }
+                        tbody {
+                            for row in rows() {
+                                tr { key: "{row.id}",
+                                    td {
+                                        div { style: "font-weight:600", "{row.student_name}" }
+                                        div { class: "xs muted", "{row.admission_number}" }
+                                    }
+                                    td { "{row.name}" }
+                                    td { span { class: "badge", "{row.kind}" } }
+                                    td { class: "num",
+                                        if row.kind == "percent" {
+                                            {format!("{:.2}%", row.rate_bp.unwrap_or(0) as f64 / 100.0)}
+                                        } else {
+                                            {Money::from_minor(row.fixed_minor.unwrap_or(0)).format_inr()}
+                                        }
+                                    }
+                                    td { span { class: if row.status == "approved" { "badge badge-positive" } else if row.status == "rejected" { "badge badge-danger" } else { "badge" }, "{row.status}" } }
+                                    td { class: "right",
+                                        if row.status == "pending" {
+                                            ui::Button {
+                                                small: true,
+                                                variant: ui::ButtonVariant::Primary,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    move |_| decide(id.clone(), true)
+                                                },
+                                                {t(locale, "Approve")}
+                                            }
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    move |_| decide(id.clone(), false)
+                                                },
+                                                {t(locale, "Reject")}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
