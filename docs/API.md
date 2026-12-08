@@ -57,6 +57,42 @@ Codes: `unauthorized`, `forbidden`, `rate_limited`, `not_found`,
 `dashboard_summary()` requires `dashboard:view` and returns counters, a
 six-month fee trend, the admission funnel and a 14-day attendance heatmap.
 
+## Documents (PDF, returned as base64)
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `student_id_card_pdf(student_id)` | `students:view` | Identity card |
+| `student_certificate_pdf(student_id, kind)` | `students:view` | `bonafide`, `transfer`, `character`, `conduct`; records a serial |
+| `exam_hall_ticket_pdf(event_id, student_id)` | `exams:view` | Seat and room from registrations |
+| `result_marksheet_pdf(result_id)` | `results:view` | Grade sheet with SGPA/CGPA |
+
+## Reports
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `reports_saved()` / `report_save(...)` / `report_delete(id)` | `reports:view` | Saved filters |
+| `report_run_csv(module, query)` | `reports:view` | Base64 CSV |
+| `report_run_xlsx(module, query)` | `reports:view` | Base64 XLSX |
+| `report_run_pdf(module, query)` | `reports:view` | Base64 PDF, first 45 rows |
+
+## Modules and operations
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `module_overview(key, limit)` | module-specific view | Directory records |
+| `module_create(key, values)` | module-specific create | Audited |
+| `module_update(key, id, value)` | module-specific update | Primary editable field, audited |
+| `module_delete(key, id)` | module-specific delete | Audited |
+
+## Push and sync
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `push_public_key()` | signed in | VAPID public key for `PushManager.subscribe` |
+| `push_register_token(token, platform)` | `notifications:view` | Stores a web-push subscription JSON or native token |
+| `push_send(title, body, user_id)` | `notifications:create` | Queues one push job per stored token |
+| `sync_push(operations)` | module-specific | Replays the offline outbox and reports conflicts |
+
 ## Transport
 
 - Web: same-origin cookie (`campus_session`, `SameSite=Lax`, httpOnly, Secure

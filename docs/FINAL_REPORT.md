@@ -93,8 +93,9 @@ table exists.
 5. **Performance.** SSR numbers were measured. The wasm bundle, 10k-row
    scrolling, 50k-student p95 and mobile budgets are not yet measured.
 6. **Security review.** RLS, tenant-scoped transactions, hashed tokens,
-   encrypted sensitive fields and audit are in place. CSP/CSRF token and a
-   professional penetration test are still to do.
+   encrypted sensitive fields, audit, Origin validation for cookie sessions
+   and a CSP with hardening headers are in place. A professional penetration
+   test is still to do.
 
 ## Where to go next
 

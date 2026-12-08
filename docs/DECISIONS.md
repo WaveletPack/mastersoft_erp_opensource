@@ -97,3 +97,19 @@ via an institution existence check. Every demo user has password `Campus@123`.
 The stylesheet is embedded with `include_str!` so SSR, desktop and mobile all
 render identically without an asset pipeline. It is ~24 KB raw / ~6 KB gzip in
 the SSR page, within the initial-route budget.
+
+## D9. CSRF via Origin validation, not a token
+
+Cookie sessions use `SameSite=Lax` and every cookie-authenticated call is
+origin-checked (`check_origin`) before dispatch, which blocks cross-site form
+and fetch submissions. A double-submit token would add a second mechanism
+without covering a hole this leaves, so the `x-campus-csrf` header is reserved
+but not required.
+
+## D10. CSP allows inline script and style
+
+The SSR document ships Dioxus' hydration bootstrap inline, and
+`document::eval` injects snippets at runtime, so `script-src` includes
+`'unsafe-inline'` (plus `'wasm-unsafe-eval'` for the wasm client). Everything
+else is locked to the app origin, with `object-src 'none'`,
+`frame-ancestors 'none'` and `base-uri 'self'`.
