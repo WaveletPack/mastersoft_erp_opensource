@@ -126,6 +126,14 @@ impersonated user and the administrator.
 - **Timetable**: read your weekly schedule.
 - **Online exams**: attempt and grade as configured.
 
+## Faculty (LMS)
+
+- **LMS**: create assignments per course (title, instructions, due date, max
+  marks), open an assignment to review submissions, and grade each one with
+  marks and feedback. Marks are capped at the assignment maximum.
+- Students use the same screen to submit their answer for an assignment; a
+  submission replaces their earlier one until the due date passes.
+
 ## Librarian
 
 - **Library**: the catalog tab lists copies with available/total counts.

@@ -196,6 +196,8 @@ unless noted.
 - Online exams: question bank, sessions, resumable attempts with autosave and
   server-side auto-grading.
 - Accreditation: framework data collection, verification, delete.
+- LMS: assignments (create per course), student submissions and faculty
+  grading with marks validation.
 - Generic module pages with real data for the remaining directories.
 
 ### Platform and quality
