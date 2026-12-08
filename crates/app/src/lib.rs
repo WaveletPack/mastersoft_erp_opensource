@@ -1325,6 +1325,7 @@ fn Fees() -> Element {
         .map(|invoice| {
             let balance = invoice.total_minor - invoice.paid_minor;
             let collect_target = invoice.clone();
+            let pay_target = invoice.id.clone();
             rsx! {
                 tr { key: "{invoice.id}",
                     td { span { class: "mono small", "{invoice.invoice_number}" } }
@@ -1343,6 +1344,33 @@ fn Fees() -> Element {
                             disabled: balance <= 0,
                             onclick: move |_| selected.set(Some(collect_target.clone())),
                             "Collect"
+                        }
+                        ui::Button {
+                            small: true,
+                            disabled: balance <= 0,
+                            onclick: {
+                                let invoice_id = pay_target.clone();
+                                move |_| {
+                                    let invoice_id = invoice_id.clone();
+                                    spawn(async move {
+                                        match api::payment_create_order(invoice_id.clone()).await {
+                                            Ok(order) => {
+                                                match (order.sandbox_payment_id, order.sandbox_signature) {
+                                                    (Some(payment_id), Some(signature)) => {
+                                                        match api::payment_settle(invoice_id, order.order_id, payment_id, signature).await {
+                                                            Ok(value) => receipt.set(Some(value)),
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    }
+                                                    _ => error.set(Some("Complete the checkout with the payment gateway".into())),
+                                                }
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "Pay online"
                         }
                     }
                 }

@@ -3,7 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    CollectPaymentInput, DuesSummaryView, InvoiceListItem, ListResponse, PaymentListItem, Receipt,
+    CollectPaymentInput, DuesSummaryView, InvoiceListItem, ListResponse, PaymentListItem,
+    PaymentOrderView, Receipt,
 };
 use crate::server_fns::api_err;
 
@@ -233,4 +234,129 @@ pub async fn fee_receipt_pdf(payment_id: String) -> Result<String, ServerFnError
         remaining: Money::from_minor(row.8),
     });
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
+}
+
+/// Creates a gateway order for the invoice's outstanding balance.
+#[server]
+pub async fn payment_create_order(invoice_id: String) -> Result<PaymentOrderView, ServerFnError> {
+    use crate::server::auth;
+    use crate::server::payments::{OrderRequest, gateway};
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Create)).await?;
+    let id = parse_id(&invoice_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let invoice: Option<(String, i64, i64)> = sqlx::query_as(
+        "SELECT invoice_number, total_minor, paid_minor FROM fee_invoices
+         WHERE institution_id = $1 AND id = $2 AND status <> 'cancelled'",
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    let Some((invoice_number, total, paid)) = invoice else {
+        return Err(ServerFnError::new("invoice not found"));
+    };
+    let balance = total - paid;
+    if balance <= 0 {
+        return Err(ServerFnError::new("invoice is already settled"));
+    }
+    let payment_gateway = gateway();
+    let order = payment_gateway
+        .create_order(&OrderRequest {
+            amount_minor: balance,
+            currency: "INR".into(),
+            receipt: invoice_number,
+            notes: Some(format!("invoice {id}")),
+        })
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    let sandbox_payment_id = format!("pay_{}", order.id);
+    let sandbox_signature = payment_gateway.sandbox_signature(&order.id, &sandbox_payment_id);
+    tx.commit().await.map_err(api_err)?;
+    Ok(PaymentOrderView {
+        order_id: order.id,
+        amount_minor: order.amount_minor,
+        gateway: payment_gateway.name().to_string(),
+        key_id: order.key_id,
+        sandbox_payment_id: Some(sandbox_payment_id),
+        sandbox_signature,
+    })
+}
+
+/// Verifies the gateway signature and posts the payment to the invoice.
+#[server]
+pub async fn payment_settle(
+    invoice_id: String,
+    order_id: String,
+    payment_id: String,
+    signature: String,
+) -> Result<Receipt, ServerFnError> {
+    use crate::server::auth;
+    use crate::server::payments::gateway;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Create)).await?;
+    let id = parse_id(&invoice_id)?;
+    gateway()
+        .verify(&order_id, &payment_id, &signature)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let invoice: Option<(uuid::Uuid, i64)> = sqlx::query_as(
+        "SELECT student_id, total_minor - paid_minor FROM fee_invoices
+         WHERE institution_id = $1 AND id = $2 AND status <> 'cancelled'",
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    let Some((student_id, balance)) = invoice else {
+        return Err(ServerFnError::new("invoice not found"));
+    };
+    if balance <= 0 {
+        return Err(ServerFnError::new("invoice is already settled"));
+    }
+    let receipt = campus_db::fees::collect_payment(
+        &mut tx,
+        context.institution.id,
+        &campus_db::fees::NewPayment {
+            invoice_id: id,
+            amount_minor: balance,
+            method: "gateway",
+            reference: Some(&payment_id),
+            notes: Some("Online payment"),
+            client_ref: Some(&payment_id),
+            recorded_by: context.user.id,
+        },
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "settle",
+        "fee_payment",
+        Some(&receipt.payment_id.to_string()),
+        None,
+        Some(&serde_json::json!({ "order_id": order_id, "payment_id": payment_id, "amount": balance })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    let _ = student_id;
+    Ok(Receipt {
+        payment_id: receipt.payment_id.to_string(),
+        receipt_number: receipt.receipt_number,
+        invoice_number: receipt.invoice_number,
+        student_name: receipt.student_name,
+        amount_minor: receipt.amount_minor,
+        method: receipt.method,
+        paid_at: receipt.paid_at.to_rfc3339(),
+        remaining_minor: receipt.remaining_minor,
+    })
 }

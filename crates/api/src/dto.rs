@@ -848,3 +848,16 @@ pub struct AttemptView {
     pub submitted_at: Option<String>,
     pub tab_switches: i32,
 }
+
+/// An online payment order handed to the checkout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaymentOrderView {
+    pub order_id: String,
+    pub amount_minor: i64,
+    pub gateway: String,
+    pub key_id: Option<String>,
+    /// Sandbox checkouts return a ready-made payment id + signature so the
+    /// flow can be exercised without a real gateway.
+    pub sandbox_payment_id: Option<String>,
+    pub sandbox_signature: Option<String>,
+}

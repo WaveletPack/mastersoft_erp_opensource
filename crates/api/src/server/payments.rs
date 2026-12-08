@@ -108,6 +108,12 @@ pub trait PaymentGateway: Send + Sync {
     ) -> Result<VerifiedPayment, PaymentError>;
 
     async fn refund(&self, request: &RefundRequest) -> Result<Refund, PaymentError>;
+
+    /// Sandbox-only: the signature a fake checkout would return. Production
+    /// gateways return `None` and the real checkout supplies the signature.
+    fn sandbox_signature(&self, _order_id: &str, _payment_id: &str) -> Option<String> {
+        None
+    }
 }
 
 fn validate(request: &OrderRequest) -> Result<(), PaymentError> {
@@ -353,6 +359,10 @@ impl PaymentGateway for MockGateway {
             status: RefundStatus::Processed,
         })
     }
+
+    fn sandbox_signature(&self, order_id: &str, payment_id: &str) -> Option<String> {
+        Some(self.signature(order_id, payment_id))
+    }
 }
 
 // -------------------------------------------------------------- razorpay
@@ -588,4 +598,36 @@ mod tests {
         assert!(signatures_match(&hex, &hex));
         assert!(!signatures_match(&hex, &hex[1..]));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Process-wide gateway
+// ---------------------------------------------------------------------------
+
+use std::sync::OnceLock;
+
+static GATEWAY: OnceLock<Box<dyn PaymentGateway>> = OnceLock::new();
+
+/// The configured gateway: `mock` (sandbox default), `manual` or
+/// `razorpay_style`. Razorpay-style still talks to no external service; a
+/// checkout transport is injected at the edge.
+pub fn gateway() -> &'static dyn PaymentGateway {
+    GATEWAY
+        .get_or_init(|| {
+            match std::env::var("CAMPUS_PAYMENT_GATEWAY")
+                .unwrap_or_else(|_| "mock".into())
+                .as_str()
+            {
+                "razorpay_style" => Box::new(RazorpayStyleGateway::new(
+                    std::env::var("RAZORPAY_KEY_ID").unwrap_or_default(),
+                    std::env::var("RAZORPAY_KEY_SECRET").unwrap_or_default(),
+                )),
+                "manual" => Box::new(ManualGateway::new()),
+                _ => Box::new(MockGateway::new(
+                    std::env::var("CAMPUS_PAYMENT_SECRET")
+                        .unwrap_or_else(|_| "campusrs-sandbox-secret".into()),
+                )),
+            }
+        })
+        .as_ref()
 }
