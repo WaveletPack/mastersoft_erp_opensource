@@ -12,6 +12,7 @@ pub mod access;
 pub mod accounting;
 pub mod accreditation;
 pub mod admissions;
+pub mod attachments;
 pub mod attendance;
 pub mod audit;
 pub mod auth;

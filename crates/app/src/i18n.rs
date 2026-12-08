@@ -1916,6 +1916,34 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Revised") => Some("திருத்தப்பட்டது"),
         (Locale::Ar, "Revised") => Some("المراجع"),
 
+        (Locale::Hi, "Issued documents") => Some("जारी दस्तावेज़"),
+        (Locale::Ta, "Issued documents") => Some("வழங்கப்பட்ட ஆவணங்கள்"),
+        (Locale::Ar, "Issued documents") => Some("المستندات الصادرة"),
+
+        (Locale::Hi, "File") => Some("फ़ाइल"),
+        (Locale::Ta, "File") => Some("கோப்பு"),
+        (Locale::Ar, "File") => Some("الملف"),
+
+        (Locale::Hi, "Size") => Some("आकार"),
+        (Locale::Ta, "Size") => Some("அளவு"),
+        (Locale::Ar, "Size") => Some("الحجم"),
+
+        (Locale::Hi, "Download") => Some("डाउनलोड"),
+        (Locale::Ta, "Download") => Some("பதிவிறக்கு"),
+        (Locale::Ar, "Download") => Some("تنزيل"),
+
+        (Locale::Hi, "Documents") => Some("दस्तावेज़"),
+        (Locale::Ta, "Documents") => Some("ஆவணங்கள்"),
+        (Locale::Ar, "Documents") => Some("المستندات"),
+
+        (Locale::Hi, "Applicant documents") => Some("आवेदक दस्तावेज़"),
+        (Locale::Ta, "Applicant documents") => Some("விண்ணப்பதாரர் ஆவணங்கள்"),
+        (Locale::Ar, "Applicant documents") => Some("مستندات المتقدم"),
+
+        (Locale::Hi, "Verify") => Some("सत्यापित करें"),
+        (Locale::Ta, "Verify") => Some("சரிபார்"),
+        (Locale::Ar, "Verify") => Some("تحقق"),
+
         _ => None,
     };
     translated.unwrap_or(key)

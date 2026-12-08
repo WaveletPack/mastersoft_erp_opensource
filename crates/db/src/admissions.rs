@@ -1,7 +1,7 @@
 //! Admissions: cycles, applicants, merit persistence, offers and conversion
 //! to a student record.
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -316,4 +316,127 @@ pub async fn confirm_admission(
     .execute(&mut *conn)
     .await?;
     Ok(student)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ApplicantDocumentRow {
+    pub id: Uuid,
+    pub applicant_id: Uuid,
+    pub kind: String,
+    pub file_name: String,
+    pub storage_key: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub status: String,
+    pub notes: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_applicant_document(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    applicant_id: Uuid,
+    kind: &str,
+    file_name: &str,
+    storage_key: &str,
+    content_type: &str,
+    size_bytes: i64,
+    notes: Option<&str>,
+) -> DbResult<Uuid> {
+    let applicant: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM applicants WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(applicant_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if applicant.is_none() {
+        return Err(DbError::Domain(campus_domain::DomainError::not_found(
+            "applicant",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO applicant_documents
+           (institution_id, applicant_id, kind, file_name, storage_key,
+            content_type, size_bytes, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(applicant_id)
+    .bind(kind)
+    .bind(file_name)
+    .bind(storage_key)
+    .bind(content_type)
+    .bind(size_bytes)
+    .bind(notes)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn list_applicant_documents(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    applicant_id: Uuid,
+) -> DbResult<Vec<ApplicantDocumentRow>> {
+    Ok(sqlx::query_as::<_, ApplicantDocumentRow>(
+        "SELECT id, applicant_id, kind, file_name, storage_key, content_type,
+                size_bytes, status, notes, created_at
+         FROM applicant_documents
+         WHERE institution_id = $1 AND applicant_id = $2
+         ORDER BY created_at DESC",
+    )
+    .bind(tenant)
+    .bind(applicant_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn get_applicant_document(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    document_id: Uuid,
+) -> DbResult<Option<ApplicantDocumentRow>> {
+    Ok(sqlx::query_as::<_, ApplicantDocumentRow>(
+        "SELECT id, applicant_id, kind, file_name, storage_key, content_type,
+                size_bytes, status, notes, created_at
+         FROM applicant_documents
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(document_id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Verifies or rejects a submitted applicant document.
+pub async fn set_applicant_document_status(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    document_id: Uuid,
+    status: &str,
+    notes: Option<&str>,
+    verified_by: Uuid,
+) -> DbResult<bool> {
+    if !["verified", "rejected", "pending"].contains(&status) {
+        return Err(DbError::Domain(campus_domain::DomainError::validation(
+            "unknown document status",
+        )));
+    }
+    let result = sqlx::query(
+        "UPDATE applicant_documents
+         SET status = $3, notes = coalesce($4, notes),
+             verified_by = CASE WHEN $3 = 'pending' THEN NULL ELSE $5 END,
+             verified_at = CASE WHEN $3 = 'pending' THEN NULL ELSE now() END
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(document_id)
+    .bind(status)
+    .bind(notes)
+    .bind(verified_by)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
 }

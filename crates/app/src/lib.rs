@@ -1574,6 +1574,84 @@ fn StudentDetail(id: String) -> Element {
             }
             if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
             {body}
+            AttachmentsCard { student_id: id.clone() }
+        }
+    }
+}
+
+/// Documents issued for a student (ID cards, certificates) that were stored
+/// on the server and can be downloaded again.
+#[component]
+fn AttachmentsCard(student_id: String) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::AttachmentItem>::new);
+    let mut file = use_signal(|| None::<api::AttachmentData>);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let id = student_id.clone();
+        spawn(async move {
+            match api::student_attachments(id).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Issued documents").to_string(),
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            if let Some(data) = file() {
+                a {
+                    class: "btn btn-sm",
+                    style: "margin-bottom:8px",
+                    href: "data:{data.content_type};base64,{data.data_base64}",
+                    download: "{data.file_name}",
+                    {t(locale, "Download PDF")}
+                }
+            }
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "File")} }
+                        th { {t(locale, "Size")} }
+                        th { {t(locale, "By")} }
+                        th { {t(locale, "When")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td { class: "small", "{row.file_name}" }
+                                td { class: "num xs muted", {format!("{} KB", (row.size_bytes / 1024).max(1))} }
+                                td { class: "xs muted", {row.uploaded_by_name.clone().unwrap_or_default()} }
+                                td { class: "xs muted", "{row.created_at}" }
+                                td { class: "right",
+                                    ui::Button {
+                                        small: true,
+                                        onclick: {
+                                            let id = row.id.clone();
+                                            move |_| {
+                                                let id = id.clone();
+                                                spawn(async move {
+                                                    match api::attachment_download(id).await {
+                                                        Ok(Some(data)) => file.set(Some(data)),
+                                                        Ok(None) => error.set(Some("File not found".into())),
+                                                        Err(err) => error.set(Some(err.to_string())),
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        {t(locale, "Download")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -4722,6 +4800,9 @@ fn Admissions() -> Element {
     let mut error = use_signal(|| None::<String>);
     let mut message = use_signal(|| None::<String>);
     let mut offer_pdf = use_signal(|| None::<(String, String)>);
+    let mut applicant_docs = use_signal(Vec::<api::ApplicantDocumentItem>::new);
+    let mut docs_for = use_signal(|| None::<String>);
+    let mut applicant_doc_file = use_signal(|| None::<api::AttachmentData>);
 
     use_effect(move || {
         let _ = revision();
@@ -4840,6 +4921,26 @@ fn Admissions() -> Element {
                                 {t(locale, "Offer letter")}
                             }
                         }
+                        ui::Button {
+                            small: true,
+                            onclick: {
+                                let id = applicant.id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        match api::applicant_documents(id.clone()).await {
+                                            Ok(list) => {
+                                                applicant_docs.set(list);
+                                                docs_for.set(Some(id));
+                                                applicant_doc_file.set(None);
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Documents")}
+                        }
                     }
                 }
             }
@@ -4928,6 +5029,95 @@ fn Admissions() -> Element {
                             href: "data:application/pdf;base64,{data}",
                             download: "{file_name}",
                             {t(locale, "Download PDF")}
+                        }
+                    }
+                    if docs_for().is_some() {
+                        div { style: "height:16px" }
+                        ui::Card { title: t(locale, "Applicant documents").to_string(),
+                            if let Some(data) = applicant_doc_file() {
+                                a {
+                                    class: "btn btn-sm",
+                                    style: "margin-bottom:8px",
+                                    href: "data:{data.content_type};base64,{data.data_base64}",
+                                    download: "{data.file_name}",
+                                    {t(locale, "Download PDF")}
+                                }
+                            }
+                            div { class: "table-wrap",
+                                table { class: "table",
+                                    thead { tr {
+                                        th { {t(locale, "File")} }
+                                        th { {t(locale, "Kind")} }
+                                        th { {t(locale, "Status")} }
+                                        th { {t(locale, "When")} }
+                                        th { "" }
+                                    } }
+                                    tbody {
+                                        for row in applicant_docs() {
+                                            tr { key: "{row.id}",
+                                                td { class: "small", "{row.file_name}" }
+                                                td { span { class: "badge", "{row.kind}" } }
+                                                td { span { class: if row.status == "verified" { "badge badge-positive" } else if row.status == "rejected" { "badge badge-danger" } else { "badge" }, "{row.status}" } }
+                                                td { class: "xs muted", "{row.created_at}" }
+                                                td { class: "right",
+                                                    ui::Button {
+                                                        small: true,
+                                                        onclick: {
+                                                            let id = row.id.clone();
+                                                            move |_| {
+                                                                let id = id.clone();
+                                                                spawn(async move {
+                                                                    match api::applicant_document_download(id).await {
+                                                                        Ok(Some(data)) => applicant_doc_file.set(Some(data)),
+                                                                        Ok(None) => error.set(Some("File not found".into())),
+                                                                        Err(err) => error.set(Some(err.to_string())),
+                                                                    }
+                                                                });
+                                                            }
+                                                        },
+                                                        {t(locale, "Download")}
+                                                    }
+                                                    if row.status == "pending" {
+                                                        ui::Button {
+                                                            small: true,
+                                                            variant: ui::ButtonVariant::Primary,
+                                                            onclick: {
+                                                                let id = row.id.clone();
+                                                                move |_| {
+                                                                    let id = id.clone();
+                                                                    spawn(async move {
+                                                                        match api::applicant_document_verify(id, "verified".into(), None).await {
+                                                                            Ok(_) => revision += 1,
+                                                                            Err(err) => error.set(Some(err.to_string())),
+                                                                        }
+                                                                    });
+                                                                }
+                                                            },
+                                                            {t(locale, "Verify")}
+                                                        }
+                                                        ui::Button {
+                                                            small: true,
+                                                            onclick: {
+                                                                let id = row.id.clone();
+                                                                move |_| {
+                                                                    let id = id.clone();
+                                                                    spawn(async move {
+                                                                        match api::applicant_document_verify(id, "rejected".into(), None).await {
+                                                                            Ok(_) => revision += 1,
+                                                                            Err(err) => error.set(Some(err.to_string())),
+                                                                        }
+                                                                    });
+                                                                }
+                                                            },
+                                                            {t(locale, "Reject")}
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

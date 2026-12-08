@@ -12,3 +12,6 @@
 /data
 .DS_Store
 node_modules
+
+# Local document storage
+data/

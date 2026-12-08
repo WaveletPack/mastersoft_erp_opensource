@@ -22,6 +22,7 @@ pub mod reports;
 pub mod request;
 pub mod setup;
 pub mod state;
+pub mod storage;
 pub mod sync;
 pub mod timetable;
 pub mod totp;

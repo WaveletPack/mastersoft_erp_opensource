@@ -3,9 +3,50 @@
 
 use dioxus::prelude::*;
 
+use crate::dto::{ApplicantDocumentItem, AttachmentData, AttachmentItem};
+
 #[cfg(feature = "server")]
 fn parse_id(value: &str) -> Result<uuid::Uuid, ServerFnError> {
     uuid::Uuid::parse_str(value).map_err(|_| ServerFnError::new("invalid identifier"))
+}
+
+/// Stores a generated PDF on disk and records it in `attachments`, so issued
+/// documents remain retrievable after the download.
+#[cfg(feature = "server")]
+async fn persist_document(
+    context: &crate::server::auth::AuthContext,
+    owner_entity: &str,
+    owner_id: uuid::Uuid,
+    file_name: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<(), ServerFnError> {
+    use crate::server::storage;
+    let object = storage::put(context.institution.id, owner_entity, file_name, bytes).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(context).await?;
+    let inserted = campus_db::attachments::insert_attachment(
+        &mut tx,
+        context.institution.id,
+        owner_entity,
+        owner_id,
+        file_name,
+        &object.storage_key,
+        content_type,
+        object.size_bytes,
+        Some(&object.checksum),
+        context.user.id,
+    )
+    .await;
+    match inserted {
+        Ok(_) => {
+            tx.commit().await.map_err(crate::server_fns::api_err)?;
+            Ok(())
+        }
+        Err(err) => {
+            let _ = storage::remove(&object.storage_key).await;
+            Err(crate::server_fns::api_err(err))
+        }
+    }
 }
 
 #[server]
@@ -63,6 +104,15 @@ pub async fn student_id_card_pdf(student_id: String) -> Result<String, ServerFnE
             .unwrap_or_else(|| "On graduation".into()),
         emergency_contact: emergency,
     });
+    persist_document(
+        &context,
+        "student",
+        id,
+        "id-card.pdf",
+        "application/pdf",
+        &pdf,
+    )
+    .await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
 }
 
@@ -137,6 +187,7 @@ pub async fn student_certificate_pdf(
             ),
         ),
     };
+    let file_name = format!("{kind}-{}.pdf", serial.0);
     let pdf = certificate_pdf(&CertificateDocument {
         institution: context.institution.name.clone(),
         title: title.into(),
@@ -147,6 +198,7 @@ pub async fn student_certificate_pdf(
         issued_on,
         signatory: "Registrar".into(),
     });
+    persist_document(&context, "student", id, &file_name, "application/pdf", &pdf).await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
 }
 
@@ -344,6 +396,7 @@ pub async fn admission_offer_letter_pdf(applicant_id: String) -> Result<String, 
         return Err(ServerFnError::new("no offer exists for this applicant"));
     };
     tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let file_name = format!("offer-{application_no}.pdf");
     let pdf = offer_letter_pdf(&OfferLetterDocument {
         institution: context.institution.name.clone(),
         cycle_name: cycle,
@@ -355,5 +408,162 @@ pub async fn admission_offer_letter_pdf(applicant_id: String) -> Result<String, 
         offered_on,
         expires_on,
     });
+    let object =
+        crate::server::storage::put(context.institution.id, "applicant", &file_name, &pdf).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let inserted = campus_db::admissions::insert_applicant_document(
+        &mut tx,
+        context.institution.id,
+        id,
+        "offer_letter",
+        &file_name,
+        &object.storage_key,
+        "application/pdf",
+        object.size_bytes,
+        Some("Generated offer letter"),
+    )
+    .await;
+    match inserted {
+        Ok(_) => tx.commit().await.map_err(crate::server_fns::api_err)?,
+        Err(err) => {
+            let _ = crate::server::storage::remove(&object.storage_key).await;
+            return Err(crate::server_fns::api_err(err));
+        }
+    }
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
+}
+
+#[server]
+pub async fn student_attachments(student_id: String) -> Result<Vec<AttachmentItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let id = parse_id(&student_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows =
+        campus_db::attachments::list_attachments(&mut tx, context.institution.id, "student", id)
+            .await
+            .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| AttachmentItem {
+            id: row.id.to_string(),
+            owner_entity: row.owner_entity,
+            owner_id: row.owner_id.to_string(),
+            file_name: row.file_name,
+            content_type: row.content_type,
+            size_bytes: row.size_bytes,
+            uploaded_by_name: row.uploaded_by_name,
+            created_at: row.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn attachment_download(
+    attachment_id: String,
+) -> Result<Option<AttachmentData>, ServerFnError> {
+    use crate::server::{auth, storage};
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let id = parse_id(&attachment_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let row = campus_db::attachments::get_attachment(&mut tx, context.institution.id, id)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let bytes = storage::get(&row.storage_key).await?;
+    Ok(Some(AttachmentData {
+        file_name: row.file_name,
+        content_type: row.content_type,
+        data_base64: {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        },
+    }))
+}
+
+#[server]
+pub async fn applicant_documents(
+    applicant_id: String,
+) -> Result<Vec<ApplicantDocumentItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Admissions, Action::View)).await?;
+    let id = parse_id(&applicant_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::admissions::list_applicant_documents(&mut tx, context.institution.id, id)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ApplicantDocumentItem {
+            id: row.id.to_string(),
+            applicant_id: row.applicant_id.to_string(),
+            kind: row.kind,
+            file_name: row.file_name,
+            content_type: row.content_type,
+            size_bytes: row.size_bytes,
+            status: row.status,
+            notes: row.notes,
+            created_at: row.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn applicant_document_download(
+    document_id: String,
+) -> Result<Option<AttachmentData>, ServerFnError> {
+    use crate::server::{auth, storage};
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Admissions, Action::View)).await?;
+    let id = parse_id(&document_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let row = campus_db::admissions::get_applicant_document(&mut tx, context.institution.id, id)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let bytes = storage::get(&row.storage_key).await?;
+    Ok(Some(AttachmentData {
+        file_name: row.file_name,
+        content_type: row.content_type,
+        data_base64: {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        },
+    }))
+}
+
+#[server]
+pub async fn applicant_document_verify(
+    document_id: String,
+    status: String,
+    notes: Option<String>,
+) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Admissions, Action::Update)).await?;
+    let id = parse_id(&document_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let changed = campus_db::admissions::set_applicant_document_status(
+        &mut tx,
+        context.institution.id,
+        id,
+        &status,
+        notes.as_deref(),
+        context.user.id,
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(changed)
 }

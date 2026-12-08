@@ -1802,6 +1802,77 @@ async fn core_repositories_work_against_postgres() {
             .is_err()
     );
 
+    // --------------------------------------------------------- attachments
+    let attachment = campus_db::attachments::insert_attachment(
+        &mut tx,
+        tenant,
+        "student",
+        new_id,
+        "id-card.pdf",
+        "test/student/id-card.pdf",
+        "application/pdf",
+        1_024,
+        Some("checksum"),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    let attachments = campus_db::attachments::list_attachments(&mut tx, tenant, "student", new_id)
+        .await
+        .unwrap();
+    assert!(
+        attachments
+            .iter()
+            .any(|a| a.id == attachment && a.file_name == "id-card.pdf")
+    );
+    let fetched = campus_db::attachments::get_attachment(&mut tx, tenant, attachment)
+        .await
+        .unwrap();
+    assert_eq!(fetched.unwrap().size_bytes, 1_024);
+
+    // ------------------------------------------------- applicant documents
+    let applicant = applicant_rows[0].id;
+    let applicant_doc = campus_db::admissions::insert_applicant_document(
+        &mut tx,
+        tenant,
+        applicant,
+        "offer_letter",
+        "offer.pdf",
+        "test/applicant/offer.pdf",
+        "application/pdf",
+        2_048,
+        Some("Generated offer letter"),
+    )
+    .await
+    .unwrap();
+    let applicant_docs =
+        campus_db::admissions::list_applicant_documents(&mut tx, tenant, applicant)
+            .await
+            .unwrap();
+    assert!(
+        applicant_docs
+            .iter()
+            .any(|d| d.id == applicant_doc && d.status == "pending")
+    );
+    assert!(
+        campus_db::admissions::set_applicant_document_status(
+            &mut tx,
+            tenant,
+            applicant_doc,
+            "verified",
+            Some("Checked"),
+            admin.id,
+        )
+        .await
+        .unwrap()
+    );
+    let verified = campus_db::admissions::get_applicant_document(&mut tx, tenant, applicant_doc)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(verified.status, "verified");
+    assert_eq!(verified.notes.as_deref(), Some("Checked"));
+
     tx.rollback().await.unwrap();
 }
 

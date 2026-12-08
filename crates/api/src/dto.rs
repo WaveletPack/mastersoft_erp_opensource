@@ -1370,3 +1370,38 @@ pub struct RevaluationItem {
     pub requested_at: String,
     pub resolved_at: Option<String>,
 }
+
+/// A stored document attached to an entity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentItem {
+    pub id: String,
+    pub owner_entity: String,
+    pub owner_id: String,
+    pub file_name: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub uploaded_by_name: Option<String>,
+    pub created_at: String,
+}
+
+/// A stored document's bytes, base64 encoded for download.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentData {
+    pub file_name: String,
+    pub content_type: String,
+    pub data_base64: String,
+}
+
+/// A document on an applicant's file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplicantDocumentItem {
+    pub id: String,
+    pub applicant_id: String,
+    pub kind: String,
+    pub file_name: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub status: String,
+    pub notes: Option<String>,
+    pub created_at: String,
+}
