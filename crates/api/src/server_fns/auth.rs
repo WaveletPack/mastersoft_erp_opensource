@@ -110,3 +110,19 @@ pub async fn password_reset_confirm(
         .await
         .map_err(Into::into)
 }
+
+/// Admin: starts viewing the app as another user (audited).
+#[server]
+pub async fn impersonate_user(user_id: String) -> Result<SessionUser, ServerFnError> {
+    crate::server::auth::impersonate_user(&user_id)
+        .await
+        .map_err(Into::into)
+}
+
+/// Ends an impersonation and returns a fresh session for the administrator.
+#[server]
+pub async fn stop_impersonation() -> Result<SessionUser, ServerFnError> {
+    crate::server::auth::stop_impersonation()
+        .await
+        .map_err(Into::into)
+}

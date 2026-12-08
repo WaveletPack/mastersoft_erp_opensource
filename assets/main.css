@@ -959,3 +959,14 @@ button, input, select, textarea {
   font-size: var(--text-sm);
   min-width: 0;
 }
+
+/* ------------------------------------------------------ impersonation bar */
+.impersonation-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--warning-soft);
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+}

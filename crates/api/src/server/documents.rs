@@ -43,6 +43,11 @@ impl PdfBuilder {
         }
     }
 
+    /// Starts a new page. Draw the next page's header yourself.
+    pub fn page_break(&mut self) {
+        self.flush_page();
+    }
+
     /// Draws single-line text. Coordinates are from the bottom-left corner.
     pub fn text(&mut self, x: f64, y: f64, size: f64, bold: bool, value: &str) {
         let font = if bold { "F2" } else { "F1" };
@@ -674,6 +679,149 @@ pub fn offer_letter_pdf(document: &OfferLetterDocument) -> Vec<u8> {
     pdf.build()
 }
 
+/// One term of a student's transcript.
+#[derive(Debug, Clone)]
+pub struct TranscriptTerm {
+    pub term: String,
+    pub courses: Vec<MarksheetCourse>,
+    pub sgpa: Option<f64>,
+}
+
+/// Consolidated grade transcript across every published term.
+#[derive(Debug, Clone)]
+pub struct TranscriptDocument {
+    pub institution: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub program: String,
+    pub cgpa: Option<f64>,
+    pub terms: Vec<TranscriptTerm>,
+}
+
+pub fn transcript_pdf(document: &TranscriptDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    let mut y = 800.0;
+    pdf.text(50.0, y, 18.0, true, &document.institution);
+    pdf.text_right(545.0, y, 10.0, false, "ACADEMIC TRANSCRIPT");
+    y -= 10.0;
+    pdf.rule(50.0, y, 545.0, 1.0);
+    y -= 25.0;
+    pdf.text(50.0, y, 11.0, true, &document.student_name);
+    y -= 17.0;
+    pdf.text(
+        50.0,
+        y,
+        9.0,
+        false,
+        &format!("{} · {}", document.admission_number, document.program),
+    );
+    y -= 17.0;
+    pdf.text(
+        50.0,
+        y,
+        10.0,
+        true,
+        &format!(
+            "Cumulative grade point average: {}",
+            document
+                .cgpa
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "-".into())
+        ),
+    );
+    y -= 26.0;
+
+    for term in &document.terms {
+        if y < 150.0 {
+            pdf.page_break();
+            y = 800.0;
+            pdf.text(50.0, y, 12.0, true, &document.institution);
+            y -= 10.0;
+            pdf.rule(50.0, y, 545.0, 0.5);
+            y -= 22.0;
+        }
+        pdf.text(50.0, y, 11.0, true, &term.term);
+        pdf.text_right(
+            545.0,
+            y,
+            10.0,
+            false,
+            &format!(
+                "SGPA {}",
+                term.sgpa
+                    .map(|v| format!("{v:.2}"))
+                    .unwrap_or_else(|| "-".into())
+            ),
+        );
+        y -= 16.0;
+        pdf.text(50.0, y, 8.0, true, "Code");
+        pdf.text(120.0, y, 8.0, true, "Course");
+        pdf.text(390.0, y, 8.0, true, "Cr");
+        pdf.text(425.0, y, 8.0, true, "Grade");
+        pdf.text(480.0, y, 8.0, true, "Points");
+        y -= 4.0;
+        pdf.rule(50.0, y, 545.0, 0.5);
+        y -= 14.0;
+        for course in &term.courses {
+            if y < 110.0 {
+                pdf.page_break();
+                y = 800.0;
+                pdf.text(
+                    50.0,
+                    y,
+                    12.0,
+                    true,
+                    &format!("{} · {}", document.institution, term.term),
+                );
+                y -= 10.0;
+                pdf.rule(50.0, y, 545.0, 0.5);
+                y -= 22.0;
+            }
+            pdf.text(50.0, y, 9.0, false, &course.code);
+            pdf.text(
+                120.0,
+                y,
+                9.0,
+                false,
+                &course.title.chars().take(45).collect::<String>(),
+            );
+            pdf.text(390.0, y, 9.0, false, &course.credits.to_string());
+            pdf.text(425.0, y, 9.0, false, &course.grade);
+            pdf.text(
+                480.0,
+                y,
+                9.0,
+                false,
+                &course
+                    .points
+                    .map(|p| format!("{p:.2}"))
+                    .unwrap_or_else(|| "-".into()),
+            );
+            y -= 15.0;
+        }
+        let credits: i32 = term.courses.iter().map(|c| c.credits).sum();
+        pdf.rule(50.0, y + 5.0, 545.0, 0.5);
+        y -= 6.0;
+        pdf.text(50.0, y, 8.0, false, &format!("Term credits: {credits}"));
+        y -= 22.0;
+    }
+
+    if y < 130.0 {
+        pdf.page_break();
+        y = 800.0;
+    }
+    pdf.text(
+        50.0,
+        y,
+        8.0,
+        false,
+        "This is a computer-generated transcript.",
+    );
+    pdf.text(350.0, 90.0, 9.0, false, "Registrar");
+    pdf.rule(350.0, 85.0, 545.0, 0.5);
+    pdf.build()
+}
+
 fn wrap_public(value: &str, max_chars: usize) -> Vec<String> {
     wrap(value, max_chars)
 }
@@ -809,6 +957,50 @@ mod tests {
         let text = String::from_utf8_lossy(&certificate);
         assert!(text.contains("BONAFIDE CERTIFICATE"));
         assert!(text.contains("CERT-2026-0001"));
+    }
+
+    #[test]
+    fn transcript_renders_terms_and_cgpa() {
+        let bytes = transcript_pdf(&TranscriptDocument {
+            institution: "Nalanda Institute of Technology".into(),
+            student_name: "Ananya Nair".into(),
+            admission_number: "NIT20260002".into(),
+            program: "B.Tech CSE".into(),
+            cgpa: Some(8.42),
+            terms: vec![
+                TranscriptTerm {
+                    term: "Semester 1".into(),
+                    courses: vec![MarksheetCourse {
+                        code: "CS101".into(),
+                        title: "Programming".into(),
+                        credits: 4,
+                        grade: "A".into(),
+                        points: Some(9.0),
+                        status: "pass".into(),
+                    }],
+                    sgpa: Some(9.0),
+                },
+                TranscriptTerm {
+                    term: "Semester 2".into(),
+                    courses: vec![MarksheetCourse {
+                        code: "CS201".into(),
+                        title: "Data Structures".into(),
+                        credits: 4,
+                        grade: "B".into(),
+                        points: Some(7.0),
+                        status: "pass".into(),
+                    }],
+                    sgpa: Some(7.0),
+                },
+            ],
+        });
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.starts_with("%PDF-1.4"));
+        assert!(text.contains("ACADEMIC TRANSCRIPT"));
+        assert!(text.contains("Semester 1"));
+        assert!(text.contains("Semester 2"));
+        assert!(text.contains("8.42"));
+        assert!(text.ends_with("%%EOF\n"));
     }
 
     #[test]

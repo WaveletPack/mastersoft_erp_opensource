@@ -637,3 +637,167 @@ pub async fn password_reset_confirm(token: &str, new_password: &str) -> Result<(
     tx.commit().await?;
     Ok(())
 }
+
+/// Starts impersonating another user of the institution.
+///
+/// The new session records the administrator, every action taken during it
+/// carries `impersonated_by`, and both the start and the stop are audited.
+pub async fn impersonate_user(user_id: &str) -> Result<SessionUser, ApiError> {
+    use campus_domain::rbac::{Action, Module, Permission};
+    let app = state().await?;
+    let headers = request_headers().await?;
+    check_origin(&headers, &app.config)?;
+    let ip = client_ip(&headers);
+    let agent = user_agent(&headers);
+    let native = wants_native_client(&headers);
+    let current = require(Permission::new(Module::Users, Action::Update)).await?;
+    if current.impersonated_by.is_some() {
+        return Err(ApiError::Conflict(
+            "stop the current impersonation first".into(),
+        ));
+    }
+    let target_id =
+        Uuid::parse_str(user_id).map_err(|_| ApiError::validation("user_id", "invalid id"))?;
+    if target_id == current.user.id {
+        return Err(ApiError::validation(
+            "user_id",
+            "you are already signed in as this user",
+        ));
+    }
+    let mut conn = app.db.pool().acquire().await?;
+    let target = auth_db::find_user_by_id(&mut conn, target_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if target.institution_id != current.institution.id {
+        return Err(ApiError::NotFound);
+    }
+    if target.status != "active" {
+        return Err(ApiError::Forbidden);
+    }
+    if target.is_super_admin && !current.user.is_super_admin {
+        return Err(ApiError::Forbidden);
+    }
+
+    let token = new_session_token();
+    let token_hash = hash_token(&token);
+    let ttl = cookie_ttl(true, &app.config);
+    let expires_at = Utc::now() + Duration::seconds(ttl);
+    let session_id = auth_db::create_session(
+        &mut conn,
+        target.institution_id,
+        target.id,
+        &token_hash,
+        if native { "native" } else { "web" },
+        &agent,
+        ip.as_deref(),
+        Some(current.user.id),
+        expires_at,
+    )
+    .await?;
+    auth_db::write_audit(
+        &mut conn,
+        target.institution_id,
+        Some(current.user.id),
+        None,
+        "impersonate",
+        "user",
+        Some(&target.id.to_string()),
+        None,
+        Some(&serde_json::json!({ "session_id": session_id })),
+        ip.as_deref(),
+        Some(&agent),
+    )
+    .await?;
+    let institution = academic::get_institution(&mut conn, target.institution_id)
+        .await?
+        .ok_or(ApiError::Internal("institution missing for user".into()))?;
+    let permissions = effective_permissions(&mut conn, &target).await?;
+    let roles = auth_db::role_names(&mut conn, target.id).await?;
+    let context = AuthContext {
+        session_id,
+        user: target,
+        institution,
+        permissions,
+        roles,
+        impersonated_by: Some(current.user.id),
+    };
+    if !native {
+        set_session_cookie(&token, ttl, app.config.cookie_secure);
+        Ok(context.to_session_user(None))
+    } else {
+        Ok(context.to_session_user(Some(token)))
+    }
+}
+
+/// Ends an impersonation by issuing a fresh session for the administrator and
+/// revoking the impersonated one.
+pub async fn stop_impersonation() -> Result<SessionUser, ApiError> {
+    let app = state().await?;
+    let headers = request_headers().await?;
+    check_origin(&headers, &app.config)?;
+    let ip = client_ip(&headers);
+    let agent = user_agent(&headers);
+    let native = wants_native_client(&headers);
+    let current = require_user().await?;
+    let admin_id = current
+        .impersonated_by
+        .ok_or_else(|| ApiError::Conflict("this session is not impersonating anyone".into()))?;
+    let mut conn = app.db.pool().acquire().await?;
+    let admin = auth_db::find_user_by_id(&mut conn, admin_id)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    if admin.status != "active" {
+        return Err(ApiError::Forbidden);
+    }
+
+    let token = new_session_token();
+    let token_hash = hash_token(&token);
+    let ttl = cookie_ttl(true, &app.config);
+    let expires_at = Utc::now() + Duration::seconds(ttl);
+    let session_id = auth_db::create_session(
+        &mut conn,
+        admin.institution_id,
+        admin.id,
+        &token_hash,
+        if native { "native" } else { "web" },
+        &agent,
+        ip.as_deref(),
+        None,
+        expires_at,
+    )
+    .await?;
+    auth_db::revoke_session(&mut conn, current.user.id, current.session_id).await?;
+    auth_db::write_audit(
+        &mut conn,
+        admin.institution_id,
+        Some(admin.id),
+        None,
+        "stop_impersonation",
+        "user",
+        Some(&current.user.id.to_string()),
+        None,
+        Some(&serde_json::json!({ "session_id": session_id })),
+        ip.as_deref(),
+        Some(&agent),
+    )
+    .await?;
+    let institution = academic::get_institution(&mut conn, admin.institution_id)
+        .await?
+        .ok_or(ApiError::Internal("institution missing for user".into()))?;
+    let permissions = effective_permissions(&mut conn, &admin).await?;
+    let roles = auth_db::role_names(&mut conn, admin.id).await?;
+    let context = AuthContext {
+        session_id,
+        user: admin,
+        institution,
+        permissions,
+        roles,
+        impersonated_by: None,
+    };
+    if !native {
+        set_session_cookie(&token, ttl, app.config.cookie_secure);
+        Ok(context.to_session_user(None))
+    } else {
+        Ok(context.to_session_user(Some(token)))
+    }
+}

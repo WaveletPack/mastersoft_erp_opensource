@@ -1911,6 +1911,73 @@ async fn core_repositories_work_against_postgres() {
             .is_err()
     );
 
+    // ------------------------------------------------ cross-tenant isolation
+    // A second institution with its own student. RLS must hide it from the
+    // demo tenant even when a query names the other institution explicitly.
+    let other_tenant = Uuid::new_v4();
+    let mut other_tx = db.begin_tenant(other_tenant).await.unwrap();
+    sqlx::query("INSERT INTO institutions (id, slug, name) VALUES ($1, $2, 'Other Institute')")
+        .bind(other_tenant)
+        .bind(format!("other-{other_tenant}"))
+        .execute(&mut *other_tx)
+        .await
+        .unwrap();
+    let other_student = campus_db::students::create_student(
+        &mut other_tx,
+        other_tenant,
+        &campus_db::students::NewStudent {
+            full_name: "Other Tenant Student",
+            admission_number: "OTHER-0001",
+            roll_number: None,
+            email: None,
+            phone: None,
+            date_of_birth: None,
+            gender: None,
+            category: "general",
+            program_id: None,
+            batch_id: None,
+            section_id: None,
+            admitted_on: chrono::Utc::now().date_naive(),
+            guardian_name: "Other Guardian",
+            guardian_phone: "9999999999",
+        },
+    )
+    .await
+    .unwrap();
+    let filter = campus_db::students::StudentFilter {
+        query: Some("OTHER-0001".into()),
+        status: None,
+        program_id: None,
+        section_id: None,
+        batch_id: None,
+    };
+    let (leaked, _) = campus_db::students::list_students(&mut tx, tenant, &filter, 20, 0, false)
+        .await
+        .unwrap();
+    assert!(leaked.is_empty(), "RLS must hide other tenants' students");
+    assert!(
+        campus_db::students::get_student(&mut tx, tenant, other_student)
+            .await
+            .unwrap()
+            .is_none(),
+        "a direct id lookup must not cross tenants"
+    );
+    let (forced, _) = campus_db::students::list_students(
+        &mut tx,
+        other_tenant,
+        &campus_db::students::StudentFilter::default(),
+        20,
+        0,
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(
+        forced.is_empty(),
+        "naming another institution cannot bypass RLS"
+    );
+    other_tx.rollback().await.unwrap();
+
     tx.rollback().await.unwrap();
 }
 

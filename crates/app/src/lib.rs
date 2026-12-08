@@ -881,6 +881,29 @@ fn Shell() -> Element {
                         span { "⏻" }
                     }
                 }
+                if user.impersonating.is_some() {
+                    div { class: "impersonation-bar", role: "status",
+                        span { class: "small", {format!("{} {user_name}", t(locale, "Viewing as"))} }
+                        span { class: "spacer" }
+                        ui::Button {
+                            small: true,
+                            onclick: move |_| {
+                                spawn(async move {
+                                    match api::stop_impersonation().await {
+                                        Ok(admin) => session.set(SessionState::SignedIn(admin)),
+                                        Err(err) => {
+                                            let _ = dioxus::document::eval(&format!(
+                                                "console.error({})",
+                                                serde_json::to_string(&err.to_string()).unwrap_or_default()
+                                            ));
+                                        }
+                                    }
+                                });
+                            },
+                            {t(locale, "Return to your account")}
+                        }
+                    }
+                }
                 main { id: "main", Outlet::<Route> {} }
             }
             nav { class: "mobile-tabs", "aria-label": "Primary",
@@ -1548,6 +1571,22 @@ fn StudentDetail(id: String) -> Element {
                                 }
                             },
                             {t(locale, "Bonafide")}
+                        }
+                        ui::Button {
+                            small: true,
+                            onclick: {
+                                let id = id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        match api::student_transcript_pdf(id).await {
+                                            Ok(data) => document_pdf.set(Some(("transcript.pdf".into(), data))),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Transcript")}
                         }
                         if let Some((file_name, data)) = document_pdf() {
                             a {
@@ -4566,6 +4605,13 @@ fn Timetable() -> Element {
 #[component]
 fn Users() -> Element {
     let mut rows = use_signal(|| None::<ListResponse<UserListItem>>);
+    let mut session = use_session();
+    let caller = match session() {
+        SessionState::SignedIn(user) => user,
+        _ => return rsx! {},
+    };
+    let caller_is_super_admin = caller.is_super_admin;
+    let caller_id = caller.user_id;
     let prefs = use_prefs();
     let locale = (prefs.locale)();
     let mut query = use_signal(String::new);
@@ -4639,6 +4685,24 @@ fn Users() -> Element {
                                     }
                                 },
                                 {t(locale, "Reset link")}
+                            }
+                            ui::Button {
+                                small: true,
+                                disabled: user.is_super_admin && !caller_is_super_admin
+                                    || user.id == caller_id,
+                                onclick: {
+                                    let id = user.id.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        spawn(async move {
+                                            match api::impersonate_user(id).await {
+                                                Ok(target) => session.set(SessionState::SignedIn(target)),
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                {t(locale, "Impersonate")}
                             }
                         }
                     }

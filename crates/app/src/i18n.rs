@@ -1956,6 +1956,22 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Unit") => Some("அலகு"),
         (Locale::Ar, "Unit") => Some("الوحدة"),
 
+        (Locale::Hi, "Impersonate") => Some("प्रतिरूपण करें"),
+        (Locale::Ta, "Impersonate") => Some("பயனராக உள்நுழை"),
+        (Locale::Ar, "Impersonate") => Some("انتحال شخصية"),
+
+        (Locale::Hi, "Viewing as") => Some("इस रूप में देख रहे हैं:"),
+        (Locale::Ta, "Viewing as") => Some("இவராகப் பார்க்கிறீர்கள்:"),
+        (Locale::Ar, "Viewing as") => Some("تشاهد بصفتك"),
+
+        (Locale::Hi, "Return to your account") => Some("अपने खाते पर लौटें"),
+        (Locale::Ta, "Return to your account") => Some("உங்கள் கணக்குக்குத் திரும்பு"),
+        (Locale::Ar, "Return to your account") => Some("العودة إلى حسابك"),
+
+        (Locale::Hi, "Transcript") => Some("अंकतालिका"),
+        (Locale::Ta, "Transcript") => Some("மதிப்பெண் பட்டியல்"),
+        (Locale::Ar, "Transcript") => Some("كشف الدرجات"),
+
         _ => None,
     };
     translated.unwrap_or(key)

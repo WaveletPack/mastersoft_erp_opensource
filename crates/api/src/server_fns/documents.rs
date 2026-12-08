@@ -567,3 +567,97 @@ pub async fn applicant_document_verify(
     tx.commit().await.map_err(crate::server_fns::api_err)?;
     Ok(changed)
 }
+
+/// Consolidated transcript across every published term, as a base64 PDF.
+#[server]
+#[allow(clippy::type_complexity)]
+pub async fn student_transcript_pdf(student_id: String) -> Result<String, ServerFnError> {
+    use crate::server::{
+        auth,
+        documents::{MarksheetCourse, TranscriptDocument, TranscriptTerm, transcript_pdf},
+    };
+    use base64::Engine;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let id = parse_id(&student_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let student: Option<(String, String, Option<String>)> = sqlx::query_as(
+        r#"SELECT s.full_name, s.admission_number, p.name
+           FROM students s LEFT JOIN programs p ON p.id = s.program_id
+           WHERE s.institution_id = $1 AND s.id = $2 AND s.deleted_at IS NULL"#,
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    let Some((name, admission, program)) = student else {
+        return Err(ServerFnError::new("student not found"));
+    };
+    let results: Vec<(uuid::Uuid, String, Option<i32>, Option<i32>)> = sqlx::query_as(
+        "SELECT r.id, t.name, r.sgpa_hundredths, r.cgpa_hundredths
+         FROM results r JOIN terms t ON t.id = r.term_id
+         WHERE r.institution_id = $1 AND r.student_id = $2 AND r.status = 'published'
+         ORDER BY t.starts_on, t.sequence",
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    if results.is_empty() {
+        return Err(ServerFnError::new(
+            "no published results yet; a transcript needs at least one",
+        ));
+    }
+    let cgpa = results
+        .iter()
+        .rev()
+        .find_map(|(_, _, _, cgpa)| *cgpa)
+        .map(|hundredths| f64::from(hundredths) / 100.0);
+    let mut terms = Vec::new();
+    for (result_id, term, sgpa, _) in &results {
+        let courses: Vec<(String, String, i16, Option<String>, Option<i16>, String)> =
+            sqlx::query_as(
+                "SELECT sub.code, sub.name, rc.credits, rc.grade, rc.points,
+                        CASE WHEN rc.is_pass THEN 'pass' ELSE 'fail' END
+                 FROM result_courses rc JOIN subjects sub ON sub.id = rc.subject_id
+                 WHERE rc.institution_id = $1 AND rc.result_id = $2
+                 ORDER BY sub.code",
+            )
+            .bind(context.institution.id)
+            .bind(result_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(crate::server_fns::api_err)?;
+        terms.push(TranscriptTerm {
+            term: term.clone(),
+            courses: courses
+                .into_iter()
+                .map(
+                    |(code, title, credits, grade, points, status)| MarksheetCourse {
+                        code,
+                        title,
+                        credits: i32::from(credits),
+                        grade: grade.unwrap_or_default(),
+                        points: points.map(f64::from),
+                        status,
+                    },
+                )
+                .collect(),
+            sgpa: sgpa.map(|hundredths| f64::from(hundredths) / 100.0),
+        });
+    }
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let pdf = transcript_pdf(&TranscriptDocument {
+        institution: context.institution.name.clone(),
+        student_name: name,
+        admission_number: admission,
+        program: program.unwrap_or_default(),
+        cgpa,
+        terms,
+    });
+    let file_name = format!("transcript-{}.pdf", student_id);
+    persist_document(&context, "student", id, &file_name, "application/pdf", &pdf).await?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
+}
