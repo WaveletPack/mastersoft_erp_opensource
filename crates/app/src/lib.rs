@@ -6845,6 +6845,9 @@ fn Lms() -> Element {
                 QuizzesCard {
                     courses: courses().into_iter().map(|c| (c.id, c.label)).collect::<Vec<_>>(),
                 }
+                MaterialsCard {
+                    courses: courses().into_iter().map(|c| (c.id, c.label)).collect::<Vec<_>>(),
+                }
             }
         }
     }
@@ -7417,6 +7420,135 @@ fn Events() -> Element {
                                                 if row.attended { {t(locale, "Mark absent")} } else { {t(locale, "Mark attended")} }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Course materials: link and text resources per course.
+#[component]
+fn MaterialsCard(courses: Vec<(String, String)>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::LmsMaterialItem>::new);
+    let mut course = use_signal(String::new);
+    let mut title = use_signal(String::new);
+    let mut kind = use_signal(|| "link".to_string());
+    let mut url = use_signal(String::new);
+    let mut body = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::lms_materials(None, Some(100)).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let create = move |event: FormEvent| {
+        event.prevent_default();
+        let is_link = kind() == "link";
+        let url_value = is_link.then_some(url());
+        let body_value = (!is_link).then_some(body());
+        spawn(async move {
+            match api::lms_material_create(course(), title(), kind(), url_value, body_value).await {
+                Ok(_) => {
+                    message.set(Some("Material added".into()));
+                    title.set(String::new());
+                    url.set(String::new());
+                    body.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Materials").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            form { onsubmit: create,
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Course").to_string(), required: true,
+                        ui::SelectInput { value: course(), options: courses.clone(), onchange: move |value| course.set(value) }
+                    }
+                    ui::Field { label: t(locale, "Title").to_string(), required: true,
+                        ui::TextInput { value: "{title}", oninput: move |v| title.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Kind").to_string(),
+                        ui::SelectInput {
+                            value: kind(),
+                            options: vec![
+                                ("link".into(), t(locale, "Link").to_string()),
+                                ("text".into(), t(locale, "Text").to_string()),
+                            ],
+                            onchange: move |value| kind.set(value),
+                        }
+                    }
+                }
+                if kind() == "link" {
+                    ui::Field { label: "URL".to_string(),
+                        ui::TextInput { value: "{url}", oninput: move |v| url.set(v) }
+                    }
+                } else {
+                    ui::Field { label: t(locale, "Message").to_string(),
+                        textarea { class: "textarea", rows: "2", value: "{body}", oninput: move |e: FormEvent| body.set(e.value()) }
+                    }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Add material")} }
+                }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Title")} }
+                        th { {t(locale, "Course")} }
+                        th { {t(locale, "Kind")} }
+                        th { {t(locale, "Content")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td { style: "font-weight:600", "{row.title}" }
+                                td { "{row.course_title}" }
+                                td { span { class: "badge", "{row.kind}" } }
+                                td { class: "xs muted",
+                                    if row.kind == "link" {
+                                        a { href: "{row.url.clone().unwrap_or_default()}", target: "_blank", rel: "noopener", {row.url.clone().unwrap_or_default()} }
+                                    } else {
+                                        {row.body.clone().unwrap_or_default()}
+                                    }
+                                }
+                                td { class: "right",
+                                    ui::Button {
+                                        small: true,
+                                        onclick: {
+                                            let id = row.id.clone();
+                                            move |_| {
+                                                let id = id.clone();
+                                                spawn(async move {
+                                                    match api::lms_material_delete(id).await {
+                                                        Ok(_) => revision += 1,
+                                                        Err(err) => error.set(Some(err.to_string())),
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        {t(locale, "Delete")}
                                     }
                                 }
                             }

@@ -1187,3 +1187,16 @@ pub struct EventRegistrationItem {
     pub registered_at: String,
     pub attended: bool,
 }
+
+/// An LMS course material (link or text note).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsMaterialItem {
+    pub id: String,
+    pub course_id: String,
+    pub course_title: String,
+    pub title: String,
+    pub kind: String,
+    pub url: Option<String>,
+    pub body: Option<String>,
+    pub created_at: String,
+}

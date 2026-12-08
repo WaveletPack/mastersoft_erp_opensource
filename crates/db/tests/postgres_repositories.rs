@@ -1065,6 +1065,35 @@ async fn core_repositories_work_against_postgres() {
             .iter()
             .any(|q| q.id == quiz && q.question_count == 2 && q.attempts == 1)
     );
+    let material = campus_db::lms::create_material(
+        &mut tx,
+        tenant,
+        course_id,
+        "Integration notes",
+        "link",
+        Some("https://example.com/notes"),
+        None,
+        admin.id,
+    )
+    .await
+    .unwrap();
+    // A link without a URL is rejected.
+    assert!(
+        campus_db::lms::create_material(
+            &mut tx, tenant, course_id, "Bad link", "link", None, None, admin.id,
+        )
+        .await
+        .is_err()
+    );
+    let materials = campus_db::lms::list_materials(&mut tx, tenant, Some(course_id), 20)
+        .await
+        .unwrap();
+    assert!(materials.iter().any(|m| m.id == material));
+    assert!(
+        campus_db::lms::delete_material(&mut tx, tenant, material)
+            .await
+            .unwrap()
+    );
 
     // ------------------------------------------------------ hostel outpasses
     let outpass = campus_db::hostel::request_outpass(

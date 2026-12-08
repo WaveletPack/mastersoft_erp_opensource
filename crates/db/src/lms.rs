@@ -645,3 +645,125 @@ pub async fn submit_quiz_attempt(
     .await?;
     Ok(score)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct MaterialRow {
+    pub id: Uuid,
+    pub course_id: Uuid,
+    pub course_title: String,
+    pub title: String,
+    pub kind: String,
+    pub url: Option<String>,
+    pub body: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_materials(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    course_id: Option<Uuid>,
+    limit: i64,
+) -> DbResult<Vec<MaterialRow>> {
+    Ok(sqlx::query_as::<_, MaterialRow>(
+        "SELECT m.id, m.course_id, c.title AS course_title, m.title, m.kind, m.url, m.body,
+                m.created_at
+         FROM lms_materials m
+         JOIN lms_courses c ON c.id = m.course_id
+         WHERE m.institution_id = $1 AND ($2::uuid IS NULL OR m.course_id = $2)
+         ORDER BY m.created_at DESC
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(course_id)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_material(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    course_id: Uuid,
+    title: &str,
+    kind: &str,
+    url: Option<&str>,
+    body: Option<&str>,
+    created_by: Uuid,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if title.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a material needs a title",
+        )));
+    }
+    match kind {
+        "link" => {
+            let url = url.map(str::trim).filter(|v| !v.is_empty());
+            let Some(url) = url else {
+                return Err(DbError::Domain(DomainError::validation(
+                    "a link material needs a URL",
+                )));
+            };
+            if !(url.starts_with("http://") || url.starts_with("https://")) {
+                return Err(DbError::Domain(DomainError::validation(
+                    "the URL must start with http:// or https://",
+                )));
+            }
+        }
+        "text" => {
+            if body.map(str::trim).filter(|v| !v.is_empty()).is_none() {
+                return Err(DbError::Domain(DomainError::validation(
+                    "a text material needs a body",
+                )));
+            }
+        }
+        "file" => {
+            return Err(DbError::Domain(DomainError::validation(
+                "file uploads need object storage, which is not configured; use a link or text",
+            )));
+        }
+        _ => {
+            return Err(DbError::Domain(DomainError::validation(
+                "kind must be link or text",
+            )));
+        }
+    }
+    let course: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM lms_courses WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(course_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if course.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("course")));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO lms_materials
+           (institution_id, course_id, title, kind, url, body, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(course_id)
+    .bind(title.trim())
+    .bind(kind)
+    .bind(url.map(str::trim).filter(|v| !v.is_empty()))
+    .bind(body.map(str::trim).filter(|v| !v.is_empty()))
+    .bind(created_by)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn delete_material(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    material_id: Uuid,
+) -> DbResult<bool> {
+    let result = sqlx::query("DELETE FROM lms_materials WHERE institution_id = $1 AND id = $2")
+        .bind(tenant)
+        .bind(material_id)
+        .execute(conn)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}

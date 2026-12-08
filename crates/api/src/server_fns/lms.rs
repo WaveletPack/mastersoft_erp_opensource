@@ -3,8 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    LmsAssignmentItem, LmsDiscussionItem, LmsQuizAttemptView, LmsQuizItem, LmsQuizQuestionInput,
-    LmsQuizQuestionView, LmsReplyItem, LmsSubmissionItem, LookupOption,
+    LmsAssignmentItem, LmsDiscussionItem, LmsMaterialItem, LmsQuizAttemptView, LmsQuizItem,
+    LmsQuizQuestionInput, LmsQuizQuestionView, LmsReplyItem, LmsSubmissionItem, LookupOption,
 };
 
 #[server]
@@ -470,4 +470,88 @@ pub async fn lms_quiz_submit(
     .map_err(crate::server_fns::api_err)?;
     tx.commit().await.map_err(crate::server_fns::api_err)?;
     Ok(score)
+}
+
+#[server]
+pub async fn lms_materials(
+    course_id: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<LmsMaterialItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::View)).await?;
+    let course = course_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid course"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::lms::list_materials(
+        &mut tx,
+        context.institution.id,
+        course,
+        limit.unwrap_or(100),
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| LmsMaterialItem {
+            id: row.id.to_string(),
+            course_id: row.course_id.to_string(),
+            course_title: row.course_title,
+            title: row.title,
+            kind: row.kind,
+            url: row.url,
+            body: row.body,
+            created_at: row.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn lms_material_create(
+    course_id: String,
+    title: String,
+    kind: String,
+    url: Option<String>,
+    body: Option<String>,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Create)).await?;
+    let course =
+        uuid::Uuid::parse_str(&course_id).map_err(|_| ServerFnError::new("invalid course"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::lms::create_material(
+        &mut tx,
+        context.institution.id,
+        course,
+        &title,
+        &kind,
+        url.as_deref(),
+        body.as_deref(),
+        context.user.id,
+    )
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn lms_material_delete(material_id: String) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Lms, Action::Delete)).await?;
+    let id =
+        uuid::Uuid::parse_str(&material_id).map_err(|_| ServerFnError::new("invalid material"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let removed = campus_db::lms::delete_material(&mut tx, context.institution.id, id)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(removed)
 }

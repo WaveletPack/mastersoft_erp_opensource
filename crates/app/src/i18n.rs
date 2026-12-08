@@ -1578,6 +1578,26 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Mark attended") => Some("வந்ததாகக் குறி"),
         (Locale::Ar, "Mark attended") => Some("تحديد كحاضر"),
 
+        (Locale::Hi, "Materials") => Some("अध्ययन सामग्री"),
+        (Locale::Ta, "Materials") => Some("பாடப்பொருட்கள்"),
+        (Locale::Ar, "Materials") => Some("المواد"),
+
+        (Locale::Hi, "Link") => Some("लिंक"),
+        (Locale::Ta, "Link") => Some("இணைப்பு"),
+        (Locale::Ar, "Link") => Some("رابط"),
+
+        (Locale::Hi, "Text") => Some("पाठ"),
+        (Locale::Ta, "Text") => Some("உரை"),
+        (Locale::Ar, "Text") => Some("نص"),
+
+        (Locale::Hi, "Add material") => Some("सामग्री जोड़ें"),
+        (Locale::Ta, "Add material") => Some("பொருளைச் சேர்"),
+        (Locale::Ar, "Add material") => Some("إضافة مادة"),
+
+        (Locale::Hi, "Content") => Some("सामग्री"),
+        (Locale::Ta, "Content") => Some("உள்ளடக்கம்"),
+        (Locale::Ar, "Content") => Some("المحتوى"),
+
         _ => None,
     };
     translated.unwrap_or(key)
