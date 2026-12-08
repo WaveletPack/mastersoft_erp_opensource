@@ -58,3 +58,14 @@ async fn metrics() -> String {
         u8::from(db_up)
     )
 }
+
+#[cfg(feature = "server")]
+async fn service_worker() -> impl dioxus::server::axum::response::IntoResponse {
+    (
+        [(
+            dioxus::server::axum::http::header::CONTENT_TYPE,
+            "text/javascript; charset=utf-8",
+        )],
+        include_str!("../../../public/sw.js"),
+    )
+}

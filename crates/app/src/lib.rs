@@ -89,6 +89,16 @@ pub fn App() -> Element {
         });
     });
 
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        spawn(async move {
+            let _ = dioxus::document::eval(
+                "if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(console.error); }",
+            )
+            .await;
+        });
+    });
+
     let current = session();
     let body = match current {
         SessionState::Loading => rsx! {
