@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 
 use crate::dto::EventRegistrationItem;
 
+#[cfg(feature = "server")]
 fn registration_item(row: campus_db::operations::EventRegistrationRow) -> EventRegistrationItem {
     EventRegistrationItem {
         id: row.id.to_string(),
