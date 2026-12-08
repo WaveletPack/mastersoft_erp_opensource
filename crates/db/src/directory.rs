@@ -35,6 +35,46 @@ struct Spec {
 
 fn spec(module: &str) -> Option<Spec> {
     let spec = match module {
+        "students" => Spec {
+            title: "Students",
+            table: "students",
+            title_expr: "full_name",
+            subtitle_expr: "admission_number",
+            status_expr: "status",
+            order: "created_at",
+        },
+        "fees" => Spec {
+            title: "Fee invoices",
+            table: "fee_invoices",
+            title_expr: "invoice_number",
+            subtitle_expr: "installment_label",
+            status_expr: "status || ' · ' || total_minor::text",
+            order: "created_at",
+        },
+        "exams" => Spec {
+            title: "Exam events",
+            table: "exam_events",
+            title_expr: "name",
+            subtitle_expr: "exam_type",
+            status_expr: "status",
+            order: "exam_date",
+        },
+        "attendance" => Spec {
+            title: "Attendance sessions",
+            table: "attendance_sessions",
+            title_expr: "session_date::text",
+            subtitle_expr: "status",
+            status_expr: "status",
+            order: "session_date",
+        },
+        "results" => Spec {
+            title: "Results",
+            table: "results",
+            title_expr: "coalesce(sgpa_hundredths::text, 'pending')",
+            subtitle_expr: "status",
+            status_expr: "status",
+            order: "created_at",
+        },
         "admissions" => Spec {
             title: "Admissions",
             table: "applicants",
@@ -252,4 +292,37 @@ pub async fn overview(
             })
             .collect(),
     })
+}
+
+/// Rows for report export, capped by `limit` (up to 5,000).
+pub async fn export(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    module: &str,
+    limit: i64,
+) -> DbResult<Vec<DirectoryRecord>> {
+    let spec = spec(module).ok_or_else(|| {
+        DbError::Domain(campus_domain::DomainError::not_found(format!(
+            "module directory {module}"
+        )))
+    })?;
+    let sql = format!(
+        "SELECT id, ({})::text AS title, ({})::text AS subtitle, ({})::text AS status
+         FROM {} WHERE institution_id = $1 ORDER BY {} DESC NULLS LAST LIMIT $2",
+        spec.title_expr, spec.subtitle_expr, spec.status_expr, spec.table, spec.order
+    );
+    let rows: Vec<(Uuid, String, String, String)> = sqlx::query_as(&sql)
+        .bind(tenant)
+        .bind(limit.clamp(1, 5_000))
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, title, subtitle, status)| DirectoryRecord {
+            id,
+            title,
+            subtitle,
+            status,
+        })
+        .collect())
 }

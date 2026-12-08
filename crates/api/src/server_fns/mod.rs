@@ -6,6 +6,7 @@ pub mod auth;
 pub mod data;
 pub mod fees;
 pub mod platform;
+pub mod reports;
 pub mod teaching;
 pub mod timetable;
 pub mod users;

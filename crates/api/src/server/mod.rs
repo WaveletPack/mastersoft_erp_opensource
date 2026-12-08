@@ -9,6 +9,7 @@ pub mod documents;
 pub mod jobs;
 pub mod notifications;
 pub mod payments;
+pub mod reports;
 pub mod request;
 pub mod state;
 pub mod timetable;

@@ -3,7 +3,6 @@
 #![allow(non_snake_case)] // Dioxus components are PascalCase
 #![allow(unreachable_code)] // generated router code
 
-use api::ImportReport;
 use api::{
     AdmissionCycleItem, ApplicantItem, AttendanceSessionItem, AuditItem, CollectPaymentInput,
     CreateUserInput, DashboardSummary, DuesSummaryView, ExamEventItem, InvoiceListItem,
@@ -11,6 +10,7 @@ use api::{
     Receipt, ResultListItem, RoleListItem, RosterItem, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
+use api::{ImportReport, SavedReport};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -210,6 +210,8 @@ pub enum Route {
     Roles {},
     #[route("/users")]
     Users {},
+    #[route("/reports")]
+    Reports {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -2746,6 +2748,172 @@ fn Admissions() -> Element {
                     ui::Table {
                         headers: vec!["Application".into(), "Applicant".into(), "Category".into(), "Merit".into(), "Rank".into(), "Status".into(), "".into()],
                         {rows}
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+fn report_module_options() -> Vec<(String, String)> {
+    [
+        ("students", "Students"),
+        ("fees", "Fee invoices"),
+        ("admissions", "Admissions"),
+        ("attendance", "Attendance"),
+        ("exams", "Exam events"),
+        ("results", "Results"),
+        ("library", "Library"),
+        ("hostel", "Hostel"),
+        ("transport", "Transport"),
+        ("hr", "Human resources"),
+        ("helpdesk", "Helpdesk"),
+        ("events", "Events"),
+    ]
+    .iter()
+    .map(|(key, label)| (key.to_string(), label.to_string()))
+    .collect()
+}
+
+#[component]
+fn Reports() -> Element {
+    let mut module = use_signal(|| "students".to_string());
+    let mut query = use_signal(String::new);
+    let mut csv = use_signal(|| None::<String>);
+    let mut saved = use_signal(Vec::<SavedReport>::new);
+    let mut name = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::reports_saved().await {
+                Ok(rows) => saved.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let run = move |module_key: String, search: String| {
+        spawn(async move {
+            match api::report_run_csv(module_key, (!search.is_empty()).then_some(search)).await {
+                Ok(data) => csv.set(Some(data)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let save = move |_| {
+        let report_name = name();
+        let module_key = module();
+        let search = query();
+        if report_name.trim().is_empty() {
+            error.set(Some("Give the report a name".into()));
+            return;
+        }
+        spawn(async move {
+            match api::report_save(
+                report_name,
+                module_key,
+                serde_json::json!({ "query": search }),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Report saved".into()));
+                    name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Insights",
+                title: "Reports",
+                subtitle: Some("Build a filtered view once, save it, and export CSV.".into()),
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            ui::Card { title: "Report builder",
+                div { class: "form-row",
+                    ui::Field { label: "Module",
+                        ui::SelectInput {
+                            value: module(),
+                            options: report_module_options(),
+                            onchange: move |value| module.set(value),
+                        }
+                    }
+                    ui::Field { label: "Filter text", hint: Some("Matched against title, subtitle and status".into()),
+                        ui::TextInput { value: "{query}", oninput: move |value| query.set(value) }
+                    }
+                    ui::Field { label: "Save as",
+                        ui::TextInput { value: "{name}", placeholder: "e.g. Active CSE students", oninput: move |value| name.set(value) }
+                    }
+                }
+                div { class: "row", style: "margin-top:12px",
+                    ui::Button { onclick: { let module_key = module(); let search = query(); move |_| run(module_key.clone(), search.clone()) }, "Run CSV" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: save, "Save report" }
+                    if let Some(data) = csv() {
+                        a {
+                            class: "btn btn-sm",
+                            href: "data:text/csv;base64,{data}",
+                            download: "campusrs-report.csv",
+                            "Download CSV"
+                        }
+                    }
+                }
+            }
+            div { style: "height:16px" }
+            ui::Table {
+                headers: vec!["Report".into(), "Module".into(), "Filters".into(), "".into(), "".into()],
+                for report in saved() {
+                    tr { key: "{report.id}",
+                        td { style: "font-weight:600", "{report.name}" }
+                        td { span { class: "badge", "{report.module}" } }
+                        td { class: "mono xs", "{report.filters}" }
+                        td { class: "right",
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let module_key = report.module.clone();
+                                    let search = report.filters.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                                    move |_| {
+                                        module.set(module_key.clone());
+                                        query.set(search.clone());
+                                        run(module_key.clone(), search.clone());
+                                    }
+                                },
+                                "Run"
+                            }
+                        }
+                        td { class: "right",
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = report.id.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        spawn(async move {
+                                            match api::report_delete(id).await {
+                                                Ok(_) => revision += 1,
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                "Delete"
+                            }
+                        }
                     }
                 }
             }
