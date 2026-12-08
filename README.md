@@ -100,3 +100,5 @@ core web screens (login, dashboard, students, settings) build and run. Many
 module screens and integrations are still to be completed; see
 [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) for an honest checklist and
 [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for role-by-role usage.
+
+# mastersoft_erp_opensource
