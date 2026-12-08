@@ -20,6 +20,7 @@ pub mod exams;
 pub mod fees;
 pub mod jobs;
 pub mod notifications;
+pub mod offline;
 pub mod pool;
 pub mod reports;
 pub mod seed;

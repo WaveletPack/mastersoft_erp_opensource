@@ -2,7 +2,9 @@
 
 use dioxus::prelude::*;
 
-use crate::dto::{AuditItem, ModuleOverview, ModuleRecord, NotificationItem};
+use crate::dto::{
+    AuditItem, ModuleOverview, ModuleRecord, NotificationItem, SyncOperation, SyncPushResult,
+};
 use crate::server_fns::api_err;
 
 #[server]
@@ -156,4 +158,12 @@ pub async fn module_overview(
             })
             .collect(),
     })
+}
+
+/// Pushes queued offline operations; returns accepted ids and conflicts.
+#[server]
+pub async fn sync_push(operations: Vec<SyncOperation>) -> Result<SyncPushResult, ServerFnError> {
+    crate::server::sync::push(operations)
+        .await
+        .map_err(Into::into)
 }
