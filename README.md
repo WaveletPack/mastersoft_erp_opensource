@@ -94,11 +94,13 @@ cargo check -p campus-web --features web --target wasm32-unknown-unknown
 
 ## Status
 
-This repository is a working foundation, not a finished ERP. The domain rules,
-database schema with RLS, auth/session/RBAC services, design system, and the
-core web screens (login, dashboard, students, settings) build and run. Many
-module screens and integrations are still to be completed; see
-[docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) for an honest checklist and
-[docs/USER_GUIDE.md](docs/USER_GUIDE.md) for role-by-role usage.
+The application builds and runs end to end: every module has real screens
+backed by server functions and Postgres, with RLS, RBAC, audit logging,
+offline sync, payments, payroll, document generation and i18n
+(en/hi/ta/ar). What cannot be verified in this Linux container is native
+desktop/mobile builds, live browser push delivery and browser-driven UI
+automation; see [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) for the
+checklist and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for role-by-role
+usage.
 
 # mastersoft_erp_opensource

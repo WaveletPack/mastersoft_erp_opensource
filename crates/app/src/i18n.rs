@@ -1944,6 +1944,18 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Verify") => Some("சரிபார்"),
         (Locale::Ar, "Verify") => Some("تحقق"),
 
+        (Locale::Hi, "Feedback") => Some("प्रतिक्रिया"),
+        (Locale::Ta, "Feedback") => Some("கருத்து"),
+        (Locale::Ar, "Feedback") => Some("الملاحظات"),
+
+        (Locale::Hi, "Grading scale") => Some("श्रेणी पैमाना"),
+        (Locale::Ta, "Grading scale") => Some("தர அளவு"),
+        (Locale::Ar, "Grading scale") => Some("مقياس الدرجات"),
+
+        (Locale::Hi, "Unit") => Some("इकाई"),
+        (Locale::Ta, "Unit") => Some("அலகு"),
+        (Locale::Ar, "Unit") => Some("الوحدة"),
+
         _ => None,
     };
     translated.unwrap_or(key)
