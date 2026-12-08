@@ -962,3 +962,34 @@ pub async fn faculty_load(
     .fetch_all(conn)
     .await?)
 }
+
+/// Replaces a paper's file after an ERP Office edit. An edit is a revision of
+/// the same paper, so the workflow status is kept.
+pub async fn update_paper_file_from_office(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    paper_id: Uuid,
+    file_key: &str,
+    file_name: &str,
+    content_type: &str,
+    file_size: i64,
+) -> DbResult<()> {
+    let result = sqlx::query(
+        "UPDATE question_papers
+         SET file_key = $3, file_name = $4, content_type = $5, file_size = $6,
+             submitted_at = coalesce(submitted_at, now()), updated_at = now()
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(paper_id)
+    .bind(file_key)
+    .bind(file_name)
+    .bind(content_type)
+    .bind(file_size)
+    .execute(conn)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    Ok(())
+}

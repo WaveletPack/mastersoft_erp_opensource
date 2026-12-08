@@ -2478,6 +2478,18 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "used") => Some("பயன்படுத்தப்பட்டது"),
         (Locale::Ar, "used") => Some("مستخدم"),
 
+        (Locale::Hi, "ERP Office") => Some("ERP ऑफिस"),
+        (Locale::Ta, "ERP Office") => Some("ERP ஆபீஸ்"),
+        (Locale::Ar, "ERP Office") => Some("ERP أوفيس"),
+
+        (Locale::Hi, "Edit in ERP Office") => Some("ERP ऑफिस में संपादित करें"),
+        (Locale::Ta, "Edit in ERP Office") => Some("ERP ஆபீஸில் திருத்து"),
+        (Locale::Ar, "Edit in ERP Office") => Some("تحرير في ERP أوفيس"),
+
+        (Locale::Hi, "Close editor") => Some("संपादक बंद करें"),
+        (Locale::Ta, "Close editor") => Some("திருத்தியை மூடு"),
+        (Locale::Ar, "Close editor") => Some("إغلاق المحرر"),
+
         _ => None,
     };
     translated.unwrap_or(key)

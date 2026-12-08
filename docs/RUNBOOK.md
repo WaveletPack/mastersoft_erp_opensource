@@ -19,6 +19,9 @@
 | `CAMPUS_S3_BUCKET` | no | `campusrs` | Bucket for stored objects |
 | `CAMPUS_S3_REGION` | no | `us-east-1` | Signing region |
 | `CAMPUS_S3_ACCESS_KEY` / `CAMPUS_S3_SECRET_KEY` | with S3 | – | Credentials for the object store |
+| `ERP_OFFICE_URL` | for the embedded editor | – | ERP Office document server base URL, e.g. `http://127.0.0.1:8081` |
+| `ERP_OFFICE_JWT_SECRET` | with ERP Office | – | Must match the document server's `JWT_SECRET` |
+| `CAMPUS_PUBLIC_URL` | with ERP Office | `http://127.0.0.1:8080` | How the office server reaches this ERP (for file feed and callback) |
 | `VAPID_PRIVATE_KEY` | for web push | dev: generated | base64url P-256 scalar |
 | `VAPID_PUBLIC_KEY` | for web push | dev: generated | base64url uncompressed point |
 | `VAPID_SUBJECT` | no | `mailto:admin@campusrs.local` | Contact for the push service |
@@ -31,6 +34,17 @@ after a restart, so set persistent keys in any shared environment. The
 `notifications` job worker encrypts payloads per RFC 8291 and posts them to the
 browser's push service; tokens that are not web-push subscriptions are logged
 by the development provider instead.
+
+### ERP Office (embedded document editor)
+
+Question papers are edited in an embedded office document server. Without
+`ERP_OFFICE_URL` the integration hides itself and papers are downloaded and
+re-uploaded by hand. To enable it, deploy the server (the ElixirOffice server
+image is ONLYOFFICE-compatible), set `JWT_SECRET` on it, then set
+`ERP_OFFICE_URL`, `ERP_OFFICE_JWT_SECRET` (same value) and `CAMPUS_PUBLIC_URL`
+here. The editor page is served at `/office/editor/{token}`, the document feed
+at `/office/files/{token}` and the save callback at `/office/callback/{token}`;
+all three use short-lived signed tokens.
 
 ## Local start
 

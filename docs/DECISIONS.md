@@ -146,3 +146,17 @@ under `CAMPUS_UPLOAD_DIR`. The database keeps only opaque keys, so a
 deployment can switch backends by moving the objects. Path-style addressing
 is used because RustFS and MinIO both support it without DNS changes.
 
+## D21. ERP Office is integrated as a document service, not vendored editor code
+
+The supplied ElixirOffice repository does not contain the editor source: it is
+a branding, patch and build layer around the upstream ONLYOFFICE
+DocumentServer (sdkjs/web-apps plus the C++ core), and the server is
+distributed as a Docker image. Copying an editor out of it is therefore not
+possible, and vendoring a 53 MB wasm document engine into this workspace
+would dwarf the ERP. CampusRS instead integrates the office server as a
+service: it signs the editor config (HS256 JWT), serves the paper to the
+server through a purpose-bound token, and saves the edited DOCX back through
+the server's callback. The embedded page is branded ERP Office. The
+integration hides itself when `ERP_OFFICE_URL` is unset, and the existing
+download/upload revision flow remains the fallback.
+

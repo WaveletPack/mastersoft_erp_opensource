@@ -165,7 +165,9 @@ impersonated user and the administrator.
 ## Faculty
 
 - **Question papers → My question papers**: upload a paper (DOCX or PDF, up to
-  10 MB) when the exam cell opens uploads, then mark it complete.
+  10 MB) when the exam cell opens uploads, then mark it complete. When the
+  institution runs ERP Office, *Edit in ERP Office* opens the document editor
+  in the page and saves back to the paper when you close it.
 - **Attendance**: pick a session, mark each student present/absent/late/
   excused (the default is present) and save. Marking works offline on native
   apps and syncs automatically.

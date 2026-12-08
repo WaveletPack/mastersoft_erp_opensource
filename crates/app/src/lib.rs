@@ -6665,6 +6665,26 @@ fn QpAssignPanel(subject: api::QpNeededSubjectItem, on_done: EventHandler<()>) -
 }
 
 #[component]
+fn OfficeEditor(path: String, on_close: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    rsx! {
+        div { class: "card", style: "margin-top:12px;padding:0;overflow:hidden",
+            div { class: "row", style: "padding:8px 12px;border-bottom:1px solid var(--border)",
+                span { style: "font-weight:600", {t(locale, "ERP Office")} }
+                span { class: "spacer" }
+                ui::Button { small: true, onclick: move |_| on_close.call(()), {t(locale, "Close editor")} }
+            }
+            iframe {
+                src: "{path}",
+                style: "width:100%;height:70vh;border:0;display:block",
+                title: "ERP Office",
+            }
+        }
+    }
+}
+
+#[component]
 fn QpAssignmentsCard() -> Element {
     let prefs = use_prefs();
     let locale = (prefs.locale)();
@@ -6687,6 +6707,8 @@ fn QpAssignmentsCard() -> Element {
     let mut error = use_signal(|| None::<String>);
     let mut message = use_signal(|| None::<String>);
     let mut download_file = use_signal(|| None::<(String, String, String)>);
+    let mut office_available = use_signal(|| false);
+    let mut editor_path = use_signal(|| None::<String>);
     let mut scrutiny_paper = use_signal(|| None::<String>);
     let mut managers = use_signal(Vec::<api::LookupOption>::new);
     let mut manager = use_signal(String::new);
@@ -6728,6 +6750,14 @@ fn QpAssignmentsCard() -> Element {
     if !can_manage {
         return rsx! {};
     }
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(available) = api::qp_office_available().await {
+                office_available.set(available);
+            }
+        });
+    });
 
     let download = move |id: String, name: String| {
         spawn(async move {
@@ -6826,6 +6856,24 @@ fn QpAssignmentsCard() -> Element {
                                                 move |_| download(id.clone(), name.clone())
                                             },
                                             {t(locale, "Download")}
+                                        }
+                                        if office_available() && row.usage_status == "unused" && row.status != "cancelled" {
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    move |_| {
+                                                        let id = id.clone();
+                                                        spawn(async move {
+                                                            match api::qp_paper_edit(id).await {
+                                                                Ok(path) => editor_path.set(Some(path)),
+                                                                Err(err) => error.set(Some(err.to_string())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                {t(locale, "Edit in ERP Office")}
+                                            }
                                         }
                                     } else {
                                         span { class: "xs muted", "·" }
@@ -6980,6 +7028,9 @@ fn QpAssignmentsCard() -> Element {
                 }
             }
         }
+        if let Some(path) = editor_path() {
+            OfficeEditor { path, on_close: move |_| editor_path.set(None) }
+        }
         div { style: "height:12px" }
     }
 }
@@ -7003,6 +7054,8 @@ fn QpMyPapersCard() -> Element {
     let mut uploading = use_signal(|| None::<String>);
     let mut picked = use_signal(|| None::<(String, Vec<u8>)>);
     let mut download_file = use_signal(|| None::<(String, String, String)>);
+    let mut office_available = use_signal(|| false);
+    let mut editor_path = use_signal(|| None::<String>);
 
     use_effect(move || {
         let _ = revision();
@@ -7020,6 +7073,14 @@ fn QpMyPapersCard() -> Element {
     if !can_update {
         return rsx! {};
     }
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(available) = api::qp_office_available().await {
+                office_available.set(available);
+            }
+        });
+    });
 
     rsx! {
         ui::Card { title: t(locale, "My question papers").to_string(),
@@ -7067,6 +7128,24 @@ fn QpMyPapersCard() -> Element {
                                                     }
                                                 },
                                                 {t(locale, "Download")}
+                                            }
+                                        }
+                                        if office_available() && row.has_file && row.usage_status == "unused" && row.status != "cancelled" {
+                                            ui::Button {
+                                                small: true,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    move |_| {
+                                                        let id = id.clone();
+                                                        spawn(async move {
+                                                            match api::qp_paper_edit(id).await {
+                                                                Ok(path) => editor_path.set(Some(path)),
+                                                                Err(err) => error.set(Some(err.to_string())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                {t(locale, "Edit in ERP Office")}
                                             }
                                         }
                                         if matches!(row.status.as_str(), "assigned" | "uploaded") {
@@ -7159,6 +7238,9 @@ fn QpMyPapersCard() -> Element {
                     }
                 }
             }
+        }
+        if let Some(path) = editor_path() {
+            OfficeEditor { path, on_close: move |_| editor_path.set(None) }
         }
         div { style: "height:12px" }
     }

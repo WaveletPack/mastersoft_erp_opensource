@@ -157,6 +157,14 @@ fields are enforced server-side.
 | `qp_scrutiny_managers(department_id)` | `question_papers:manage` | HOD accounts available for scrutiny |
 | `qp_mark_used(paper_id, session, semester, degree, regulation)` | `question_papers:manage` | Records the exam session once |
 | `qp_reports()` | `question_papers:manage` | Status summary and per-faculty load |
+| `qp_office_available()` | `question_papers:view` | Whether an office document server is configured |
+| `qp_paper_edit(paper_id)` | `question_papers:update` | Returns the `/office/editor/{token}` path to embed; assignee or manager, DOCX only |
+
+The editor talks to the office server, which fetches the paper from
+`GET /office/files/{token}` and posts saved documents to
+`POST /office/callback/{token}`. Tokens are HMAC-signed, purpose-bound and
+short-lived; the callback only fetches documents from the configured office
+host.
 
 ## HR
 

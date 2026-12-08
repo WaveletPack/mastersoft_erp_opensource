@@ -87,7 +87,7 @@ environment · ⬜ not done
 | Exam-session usage | ✅ | One-way, records session/semester/degree/regulation |
 | Reports | ✅ | Status summary and per-faculty load |
 | Object storage | ✅ | RustFS/S3-compatible via SigV4 or local disk (D20) |
-| Embedded document editor | ⬜ | Replaced by download/edit/upload revisions (D19) |
+| Embedded document editor | 🟡 | ERP Office server embedded via signed editor sessions, file feed and save callback (D21); the office server itself must be deployed, and the supplied repo has no editor source to vendor |
 
 ### Cross-cutting
 | Item | State | Notes |

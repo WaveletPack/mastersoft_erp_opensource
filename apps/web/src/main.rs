@@ -28,6 +28,20 @@ fn server_main() {
             .route("/health", dioxus::server::axum::routing::get(health))
             .route("/metrics", dioxus::server::axum::routing::get(metrics))
             .route("/sw.js", dioxus::server::axum::routing::get(service_worker))
+            // ERP Office: the embedded document editor, its file feed and the
+            // save callback from the office server.
+            .route(
+                "/office/editor/{token}",
+                dioxus::server::axum::routing::get(api::server::office::editor_page),
+            )
+            .route(
+                "/office/files/{token}",
+                dioxus::server::axum::routing::get(api::server::office::download),
+            )
+            .route(
+                "/office/callback/{token}",
+                dioxus::server::axum::routing::post(api::server::office::callback),
+            )
             .serve_dioxus_application(dioxus::server::ServeConfig::new(), app::App)
             // Question papers can be large; individual handlers cap their
             // own uploads well below this ceiling.
@@ -88,18 +102,38 @@ async fn security_headers(
     next: dioxus::server::axum::middleware::Next,
 ) -> dioxus::server::axum::response::Response {
     use dioxus::server::axum::http::HeaderValue;
+    // The ERP Office editor page is iframed by our own app and loads the
+    // office server's scripts, so its policy differs from the rest.
+    let embeddable = request.uri().path().starts_with("/office/editor/");
+    let office_url = api::server::office::OfficeConfig::from_env()
+        .map(|config| config.url)
+        .unwrap_or_default();
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
-    let static_values: [(&str, &'static str); 6] = [
-        (
-            "content-security-policy",
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
-             style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
-             connect-src 'self' ws: wss:; font-src 'self' data:; \
-             object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-        ),
+    let csp = if embeddable {
+        format!(
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' {office_url}; \
+             style-src 'self' 'unsafe-inline' {office_url}; img-src 'self' data: {office_url}; \
+             connect-src 'self' ws: wss: {office_url}; font-src 'self' data: {office_url}; \
+             frame-src 'self' {office_url}; object-src 'none'; base-uri 'self'; \
+             form-action 'self'; frame-ancestors 'self'"
+        )
+    } else {
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+         style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+         connect-src 'self' ws: wss:; font-src 'self' data:; \
+         object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            .to_string()
+    };
+    if let Ok(value) = HeaderValue::from_str(&csp) {
+        headers.insert("content-security-policy", value);
+    }
+    headers.insert(
+        "x-frame-options",
+        HeaderValue::from_static(if embeddable { "SAMEORIGIN" } else { "DENY" }),
+    );
+    let static_values: [(&str, &'static str); 4] = [
         ("x-content-type-options", "nosniff"),
-        ("x-frame-options", "DENY"),
         ("referrer-policy", "same-origin"),
         (
             "permissions-policy",

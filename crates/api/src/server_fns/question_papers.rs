@@ -1184,3 +1184,60 @@ pub async fn qp_reports() -> Result<QpReportItem, ServerFnError> {
             .collect(),
     })
 }
+
+// ---------------------------------------------------------------- ERP Office
+
+/// Whether an office document server is configured for this deployment.
+#[server]
+pub async fn qp_office_available() -> Result<bool, ServerFnError> {
+    use crate::server::{auth, office};
+    use campus_domain::rbac::{Module, Permission};
+    let _ = auth::require(Permission::view(Module::QuestionPapers)).await?;
+    Ok(office::OfficeConfig::from_env()
+        .filter(office::OfficeConfig::enabled)
+        .is_some())
+}
+
+/// Opens an ERP Office editing session for a DOCX paper and returns the path
+/// the UI embeds. Only the assignee or an exam-cell manager may edit.
+#[server]
+pub async fn qp_paper_edit(paper_id: String) -> Result<String, ServerFnError> {
+    use crate::server::{auth, office};
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::QuestionPapers, Action::Update)).await?;
+    let id = parse_id(&paper_id)?;
+    let config = office::OfficeConfig::from_env()
+        .filter(office::OfficeConfig::enabled)
+        .ok_or_else(|| ServerFnError::new("ERP Office is not configured"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let paper = campus_db::question_papers::get_paper(&mut tx, context.institution.id, id)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    if paper.faculty_user_id != context.user.id && !can_manage(&context) {
+        return Err(ServerFnError::new("you can only edit your own papers"));
+    }
+    if !paper.has_file {
+        return Err(ServerFnError::new("upload a paper first"));
+    }
+    if !paper
+        .file_name
+        .as_deref()
+        .unwrap_or("")
+        .to_lowercase()
+        .ends_with(".docx")
+    {
+        return Err(ServerFnError::new(
+            "only DOCX papers can be edited in ERP Office",
+        ));
+    }
+    if paper.usage_status == "used" || paper.status == "cancelled" {
+        return Err(ServerFnError::new("this paper can no longer be edited"));
+    }
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(office::editor_path(
+        &config,
+        context.institution.id,
+        id,
+        context.user.id,
+    ))
+}

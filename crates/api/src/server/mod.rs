@@ -14,6 +14,7 @@ pub mod jobs;
 pub mod library;
 pub mod notifications;
 pub mod obe;
+pub mod office;
 pub mod online_exams;
 pub mod payments;
 pub mod payroll;
