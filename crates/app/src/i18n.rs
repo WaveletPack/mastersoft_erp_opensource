@@ -1222,6 +1222,46 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Back to sign in") => Some("உள்நுழைவுக்குத் திரும்பு"),
         (Locale::Ar, "Back to sign in") => Some("العودة لتسجيل الدخول"),
 
+        (Locale::Hi, "Leave requests") => Some("अवकाश अनुरोध"),
+        (Locale::Ta, "Leave requests") => Some("விடுப்பு கோரிக்கைகள்"),
+        (Locale::Ar, "Leave requests") => Some("طلبات الإجازة"),
+
+        (Locale::Hi, "Leave type") => Some("अवकाश प्रकार"),
+        (Locale::Ta, "Leave type") => Some("விடுப்பு வகை"),
+        (Locale::Ar, "Leave type") => Some("نوع الإجازة"),
+
+        (Locale::Hi, "Myself") => Some("स्वयं"),
+        (Locale::Ta, "Myself") => Some("நானே"),
+        (Locale::Ar, "Myself") => Some("أنا"),
+
+        (Locale::Hi, "Medical") => Some("चिकित्सा"),
+        (Locale::Ta, "Medical") => Some("மருத்துவம்"),
+        (Locale::Ar, "Medical") => Some("طبي"),
+
+        (Locale::Hi, "Casual") => Some("आकस्मिक"),
+        (Locale::Ta, "Casual") => Some("தற்செயல்"),
+        (Locale::Ar, "Casual") => Some("عرضية"),
+
+        (Locale::Hi, "Duty") => Some("ड्यूटी"),
+        (Locale::Ta, "Duty") => Some("பணி"),
+        (Locale::Ar, "Duty") => Some("واجب"),
+
+        (Locale::Hi, "From") => Some("से"),
+        (Locale::Ta, "From") => Some("முதல்"),
+        (Locale::Ar, "From") => Some("من"),
+
+        (Locale::Hi, "To") => Some("तक"),
+        (Locale::Ta, "To") => Some("வரை"),
+        (Locale::Ar, "To") => Some("إلى"),
+
+        (Locale::Hi, "Days") => Some("दिन"),
+        (Locale::Ta, "Days") => Some("நாட்கள்"),
+        (Locale::Ar, "Days") => Some("الأيام"),
+
+        (Locale::Hi, "File leave") => Some("अवकाश दर्ज करें"),
+        (Locale::Ta, "File leave") => Some("விடுப்பை பதிவு"),
+        (Locale::Ar, "File leave") => Some("تقديم إجازة"),
+
         _ => None,
     };
     translated.unwrap_or(key)

@@ -2349,6 +2349,163 @@ fn Attendance() -> Element {
                 }
                 {detail}
             }
+            LeavesCard {}
+        }
+    }
+}
+
+/// Student leave requests: filing and approval.
+#[component]
+fn LeavesCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::StudentLeaveItem>::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut student = use_signal(String::new);
+    let mut leave_type = use_signal(|| "medical".to_string());
+    let mut starts_on = use_signal(String::new);
+    let mut ends_on = use_signal(String::new);
+    let mut reason = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::student_leaves(None, Some(50), Some(0)).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::student_lookup(None).await {
+                students.set(list);
+            }
+        });
+    });
+
+    let options = students()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+
+    let file_leave = move |_| {
+        spawn(async move {
+            let target = (!student().is_empty()).then(|| student());
+            match api::student_leave_request(target, leave_type(), starts_on(), ends_on(), reason())
+                .await
+            {
+                Ok(_) => {
+                    message.set(Some("Leave filed".into()));
+                    reason.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Leave requests").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Student").to_string(),
+                    ui::SelectInput {
+                        value: student(),
+                        options: [("".to_string(), t(locale, "Myself").to_string())].into_iter().chain(options).collect::<Vec<_>>(),
+                        onchange: move |value| student.set(value),
+                    }
+                }
+                ui::Field { label: t(locale, "Leave type").to_string(),
+                    ui::SelectInput {
+                        value: leave_type(),
+                        options: vec![
+                            ("medical".into(), t(locale, "Medical").to_string()),
+                            ("casual".into(), t(locale, "Casual").to_string()),
+                            ("duty".into(), t(locale, "Duty").to_string()),
+                        ],
+                        onchange: move |value| leave_type.set(value),
+                    }
+                }
+                ui::Field { label: t(locale, "From").to_string(), required: true,
+                    input { class: "input", r#type: "date", value: "{starts_on}", oninput: move |e: FormEvent| starts_on.set(e.value()) }
+                }
+                ui::Field { label: t(locale, "To").to_string(), required: true,
+                    input { class: "input", r#type: "date", value: "{ends_on}", oninput: move |e: FormEvent| ends_on.set(e.value()) }
+                }
+                ui::Field { label: t(locale, "Reason").to_string(), required: true,
+                    ui::TextInput { value: "{reason}", oninput: move |v| reason.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: file_leave, {t(locale, "File leave")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Student")} }
+                        th { {t(locale, "Leave type")} }
+                        th { {t(locale, "From")} }
+                        th { {t(locale, "To")} }
+                        th { {t(locale, "Days")} }
+                        th { {t(locale, "Status")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.id}",
+                                td {
+                                    div { style: "font-weight:600", "{row.student_name}" }
+                                    div { class: "xs muted", "{row.admission_number}" }
+                                }
+                                td { span { class: "badge", "{row.leave_type}" } }
+                                td { "{row.starts_on}" }
+                                td { "{row.ends_on}" }
+                                td { class: "num", "{row.days}" }
+                                td { span { class: if row.status == "approved" { "badge badge-positive" } else if row.status == "rejected" { "badge badge-danger" } else { "badge" }, "{row.status}" } }
+                                td { class: "right",
+                                    if row.status == "pending" {
+                                        ui::Button {
+                                            small: true,
+                                            variant: ui::ButtonVariant::Primary,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    spawn(async move {
+                                                        match api::student_leave_decide(id, true).await {
+                                                            Ok(_) => revision += 1,
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            {t(locale, "Approve")}
+                                        }
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    spawn(async move {
+                                                        match api::student_leave_decide(id, false).await {
+                                                            Ok(_) => revision += 1,
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            {t(locale, "Reject")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

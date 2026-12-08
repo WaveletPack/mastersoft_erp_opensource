@@ -948,3 +948,20 @@ pub struct PublicApplicationInput {
     pub category: String,
     pub statement: Option<String>,
 }
+
+/// A student leave request in the approval queue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudentLeaveItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub leave_type: String,
+    pub starts_on: String,
+    pub ends_on: String,
+    pub days: i32,
+    pub reason: String,
+    pub status: String,
+    pub decided_at: Option<String>,
+    pub created_at: String,
+}

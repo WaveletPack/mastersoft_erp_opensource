@@ -24,6 +24,7 @@ pub mod helpdesk;
 pub mod hostel;
 pub mod hr;
 pub mod jobs;
+pub mod leaves;
 pub mod library;
 pub mod notifications;
 pub mod obe;

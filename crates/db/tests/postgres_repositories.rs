@@ -847,6 +847,48 @@ async fn core_repositories_work_against_postgres() {
     let credits: i64 = trial.iter().map(|l| l.credit_minor).sum();
     assert_eq!(debits, credits, "trial balance must balance");
 
+    // -------------------------------------------------------- student leaves
+    let leave = campus_db::leaves::request_student_leave(
+        &mut tx,
+        tenant,
+        new_id,
+        "medical",
+        chrono::NaiveDate::from_ymd_opt(2026, 2, 2).unwrap_or_default(),
+        chrono::NaiveDate::from_ymd_opt(2026, 2, 4).unwrap_or_default(),
+        "Integration leave",
+    )
+    .await
+    .unwrap();
+    let leaves = campus_db::leaves::list_student_leaves(&mut tx, tenant, None, 20, 0)
+        .await
+        .unwrap();
+    let filed = leaves.iter().find(|l| l.id == leave).unwrap();
+    assert_eq!(filed.days, 3);
+    assert_eq!(filed.status, "pending");
+    assert!(
+        campus_db::leaves::decide_student_leave(&mut tx, tenant, leave, true, admin.id)
+            .await
+            .unwrap()
+    );
+    let decided = campus_db::leaves::list_student_leaves(&mut tx, tenant, Some("approved"), 20, 0)
+        .await
+        .unwrap();
+    assert!(decided.iter().any(|l| l.id == leave));
+    // An invalid range is rejected.
+    assert!(
+        campus_db::leaves::request_student_leave(
+            &mut tx,
+            tenant,
+            new_id,
+            "medical",
+            chrono::NaiveDate::from_ymd_opt(2026, 2, 5).unwrap_or_default(),
+            chrono::NaiveDate::from_ymd_opt(2026, 2, 1).unwrap_or_default(),
+            "Backwards",
+        )
+        .await
+        .is_err()
+    );
+
     tx.rollback().await.unwrap();
 }
 
