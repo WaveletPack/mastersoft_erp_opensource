@@ -2078,6 +2078,28 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Purge deleted records") => Some("நீக்கப்பட்ட பதிவுகளை அழி"),
         (Locale::Ar, "Purge deleted records") => Some("محو السجلات المحذوفة"),
 
+        (Locale::Hi, "Library catalogue") => Some("पुस्तकालय सूची"),
+        (Locale::Ta, "Library catalogue") => Some("நூலக அட்டவணை"),
+        (Locale::Ar, "Library catalogue") => Some("فهرس المكتبة"),
+
+        (Locale::Hi, "Search the public catalogue by title, author or ISBN.") => {
+            Some("शीर्षक, लेखक या ISBN से सार्वजनिक सूची खोजें।")
+        }
+        (Locale::Ta, "Search the public catalogue by title, author or ISBN.") => {
+            Some("தலைப்பு, ஆசிரியர் அல்லது ISBN மூலம் பொது அட்டவணையைத் தேடுங்கள்.")
+        }
+        (Locale::Ar, "Search the public catalogue by title, author or ISBN.") => {
+            Some("ابحث في الفهرس العام بالعنوان أو المؤلف أو ISBN.")
+        }
+
+        (Locale::Hi, "Search catalogue") => Some("सूची खोजें"),
+        (Locale::Ta, "Search catalogue") => Some("அட்டவணையைத் தேடு"),
+        (Locale::Ar, "Search catalogue") => Some("البحث في الفهرس"),
+
+        (Locale::Hi, "No books found") => Some("कोई पुस्तक नहीं मिली"),
+        (Locale::Ta, "No books found") => Some("புத்தகங்கள் இல்லை"),
+        (Locale::Ar, "No books found") => Some("لا توجد كتب"),
+
         _ => None,
     };
     translated.unwrap_or(key)

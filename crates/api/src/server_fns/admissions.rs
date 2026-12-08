@@ -65,7 +65,7 @@ pub async fn admission_admit(
 
 /// Resolves an institution by its public slug and begins a tenant transaction.
 #[cfg(feature = "server")]
-async fn public_tenant(
+pub(crate) async fn public_tenant(
     institution_code: &str,
 ) -> Result<(uuid::Uuid, sqlx::Transaction<'static, sqlx::Postgres>), ServerFnError> {
     use crate::server::state;

@@ -1449,3 +1449,15 @@ pub struct ConsentItem {
     pub notes: Option<String>,
     pub recorded_at: String,
 }
+
+/// A book in the public library catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpacBookItem {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub isbn: Option<String>,
+    pub category: Option<String>,
+    pub copies_total: i64,
+    pub copies_available: i64,
+}

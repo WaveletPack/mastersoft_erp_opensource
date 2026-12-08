@@ -209,6 +209,9 @@ fn LoginScreen() -> Element {
                 Link { to: Route::Apply {}, class: "btn btn-ghost", style: "margin-top:8px",
                     {t(locale, "Apply for admission")}
                 }
+                Link { to: Route::Opac {}, class: "btn btn-ghost", style: "margin-top:8px",
+                    {t(locale, "Library catalogue")}
+                }
                 div { class: "login-hint",
                     div { style: "font-weight:600;color:var(--ink-soft);margin-bottom:4px", "Demo accounts · password Campus@123" }
                     div { "admin · registrar · accountant · exam · hod · faculty · librarian · warden · transport · hr · student · parent · applicant" }
@@ -233,6 +236,9 @@ pub enum Route {
     /// Public password reset form (the token comes from an administrator).
     #[route("/reset/:token")]
     Reset { token: String },
+    /// Public library catalogue.
+    #[route("/opac")]
+    Opac {},
     #[layout(Shell)]
     #[route("/")]
     Dashboard {},
@@ -745,6 +751,102 @@ fn Reset(token: String) -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Public library catalogue (OPAC): search without an account.
+#[component]
+fn Opac() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut institution_code = use_signal(String::new);
+    let mut query = use_signal(String::new);
+    let mut results = use_signal(|| None::<Vec<api::OpacBookItem>>);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    let search = move |event: FormEvent| {
+        event.prevent_default();
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            let text = query();
+            match api::public_opac_search(institution_code(), (!text.is_empty()).then_some(text))
+                .await
+            {
+                Ok(rows) => results.set(Some(rows)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "page", style: "max-width:860px;margin:0 auto;padding-top:48px",
+            ui::PageHeader {
+                eyebrow: t(locale, "Library"),
+                title: t(locale, "Library catalogue").to_string(),
+                subtitle: Some(t(locale, "Search the public catalogue by title, author or ISBN.").to_string()),
+            }
+            ui::Card { title: t(locale, "Search").to_string(),
+                if let Some(message) = error() {
+                    div { class: "badge badge-danger", style: "margin-bottom:8px", role: "alert", "{message}" }
+                }
+                form { onsubmit: search,
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Institution code").to_string(), required: true, hint: Some("e.g. campusrs-demo".into()),
+                            ui::TextInput { value: "{institution_code}", oninput: move |v| institution_code.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Search").to_string(),
+                            ui::TextInput { value: "{query}", oninput: move |v| query.set(v) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { variant: ui::ButtonVariant::Primary, submit: true, disabled: busy(),
+                            {t(locale, "Search catalogue")}
+                        }
+                    }
+                }
+                if let Some(rows) = results() {
+                    if rows.is_empty() {
+                        ui::EmptyState { title: t(locale, "No books found").to_string(), body: None, action: None }
+                    } else {
+                        div { class: "table-wrap", style: "margin-top:12px",
+                            table { class: "table",
+                                thead { tr {
+                                    th { {t(locale, "Title")} }
+                                    th { {t(locale, "Author")} }
+                                    th { {t(locale, "ISBN")} }
+                                    th { {t(locale, "Category")} }
+                                    th { {t(locale, "Available")} }
+                                } }
+                                tbody {
+                                    for book in rows {
+                                        tr { key: "{book.id}",
+                                            td { style: "font-weight:600", "{book.title}" }
+                                            td { "{book.author}" }
+                                            td { class: "mono small", {book.isbn.clone().unwrap_or_default()} }
+                                            td { span { class: "badge", {book.category.clone().unwrap_or_default()} } }
+                                            td { class: "num",
+                                                span { class: if book.copies_available > 0 { "badge badge-positive" } else { "badge" },
+                                                    {format!("{} / {}", book.copies_available, book.copies_total)}
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            div { style: "margin-top:12px",
+                Link { to: Route::Dashboard {}, class: "btn btn-ghost", {t(locale, "Back to sign in")} }
             }
         }
     }
