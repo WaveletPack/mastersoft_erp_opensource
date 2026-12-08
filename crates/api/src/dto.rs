@@ -1408,3 +1408,34 @@ pub struct ApplicantDocumentItem {
     pub notes: Option<String>,
     pub created_at: String,
 }
+
+/// Seats and offers for one reservation category.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeatCategoryCount {
+    pub category: String,
+    pub seats: u32,
+    pub offered: i64,
+}
+
+/// A cycle's seat matrix with live offer counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeatMatrixItem {
+    pub total: u32,
+    pub open_seats: u32,
+    pub categories: Vec<SeatCategoryCount>,
+}
+
+/// A staff leave balance for one leave type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaffLeaveBalanceItem {
+    pub staff_id: String,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub leave_type_id: String,
+    pub leave_type: String,
+    pub annual_quota: i32,
+    pub approved_days: i64,
+    pub pending_days: i64,
+    /// -1 means unlimited (quota 0).
+    pub remaining: i64,
+}

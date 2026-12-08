@@ -6,6 +6,7 @@ use crate::server_fns::api_err;
 
 use crate::dto::{
     AdmissionCycleItem, ApplicantItem, ListResponse, PublicAdmissionCycle, PublicApplicationInput,
+    SeatMatrixItem,
 };
 
 #[server]
@@ -255,4 +256,22 @@ pub async fn public_admission_apply(
     }
     tx.commit().await.map_err(api_err)?;
     Ok(application_no)
+}
+
+#[server]
+pub async fn admission_seat_matrix(cycle_id: String) -> Result<SeatMatrixItem, ServerFnError> {
+    crate::server::admissions::seat_matrix(&cycle_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn admission_seat_matrix_save(
+    cycle_id: String,
+    total: u32,
+    reserved: Vec<(String, u32)>,
+) -> Result<bool, ServerFnError> {
+    crate::server::admissions::save_seat_matrix(&cycle_id, total, reserved)
+        .await
+        .map_err(Into::into)
 }

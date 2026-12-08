@@ -43,6 +43,30 @@ pub enum ReservationCategory {
 }
 
 impl ReservationCategory {
+    /// Wire/DB code (`snake_case`), matching the serde representation.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Ews => "ews",
+            Self::Obc => "obc",
+            Self::Sc => "sc",
+            Self::St => "st",
+            Self::Pwd => "pwd",
+        }
+    }
+
+    /// Unknown codes fall back to the open category.
+    pub fn from_code(value: &str) -> Self {
+        match value.trim().to_lowercase().as_str() {
+            "ews" => Self::Ews,
+            "obc" => Self::Obc,
+            "sc" => Self::Sc,
+            "st" => Self::St,
+            "pwd" => Self::Pwd,
+            _ => Self::General,
+        }
+    }
+
     pub const ALL: [ReservationCategory; 6] = [
         ReservationCategory::General,
         ReservationCategory::Ews,

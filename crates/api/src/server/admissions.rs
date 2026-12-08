@@ -4,10 +4,14 @@ use uuid::Uuid;
 
 use campus_db::admissions as repo;
 use campus_domain::BasisPoints;
-use campus_domain::admissions::{Applicant, MeritWeights, ReservationCategory, rank_merit};
+use campus_domain::admissions::{
+    Applicant, MeritWeights, ReservationCategory, SeatMatrix, rank_merit,
+};
 use campus_domain::rbac::{Action, Module, Permission};
 
-use crate::dto::{AdmissionCycleItem, ApplicantItem, ListResponse};
+use crate::dto::{
+    AdmissionCycleItem, ApplicantItem, ListResponse, SeatCategoryCount, SeatMatrixItem,
+};
 use crate::error::{ApiError, ApiResult};
 use crate::server::request;
 
@@ -224,4 +228,73 @@ pub async fn admit(applicant_id: &str, section_id: Option<String>) -> ApiResult<
     .await?;
     scope.commit().await?;
     Ok(student.to_string())
+}
+
+pub async fn seat_matrix(cycle_id: &str) -> ApiResult<SeatMatrixItem> {
+    let mut scope = request::scope(Permission::view(Module::Admissions)).await?;
+    let id = parse_id(cycle_id, "cycle_id")?;
+    let matrix = repo::get_seat_matrix(&mut scope.tx, scope.ctx.institution.id, id).await?;
+    let usage = repo::seat_usage(&mut scope.tx, scope.ctx.institution.id, id).await?;
+    scope.commit().await?;
+    let offered = |category: &str| {
+        usage
+            .iter()
+            .find(|(name, _)| name == category)
+            .map(|(_, count)| *count)
+            .unwrap_or(0)
+    };
+    let mut categories = vec![SeatCategoryCount {
+        category: "general".into(),
+        seats: matrix.open_seats(),
+        offered: offered("general"),
+    }];
+    for (category, seats) in &matrix.reserved {
+        categories.push(SeatCategoryCount {
+            category: category.as_str().to_string(),
+            seats: *seats,
+            offered: offered(category.as_str()),
+        });
+    }
+    Ok(SeatMatrixItem {
+        total: matrix.total,
+        open_seats: matrix.open_seats(),
+        categories,
+    })
+}
+
+pub async fn save_seat_matrix(
+    cycle_id: &str,
+    total: u32,
+    reserved: Vec<(String, u32)>,
+) -> ApiResult<bool> {
+    let mut scope = request::scope(Permission::new(Module::Admissions, Action::Update)).await?;
+    let id = parse_id(cycle_id, "cycle_id")?;
+    let mut matrix = SeatMatrix {
+        total,
+        reserved: std::collections::BTreeMap::new(),
+    };
+    for (category, seats) in reserved {
+        let category = ReservationCategory::from_code(&category);
+        if category != ReservationCategory::General && seats > 0 {
+            matrix.reserved.insert(category, seats);
+        }
+    }
+    let saved =
+        repo::save_seat_matrix(&mut scope.tx, scope.ctx.institution.id, id, &matrix).await?;
+    campus_db::auth::write_audit(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        Some(scope.ctx.user.id),
+        scope.ctx.impersonated_by,
+        "update",
+        "seat_matrix",
+        Some(cycle_id),
+        None,
+        Some(&serde_json::json!({ "total": total })),
+        None,
+        None,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(saved)
 }

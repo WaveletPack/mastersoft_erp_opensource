@@ -2,7 +2,9 @@
 
 use dioxus::prelude::*;
 
-use crate::dto::{LookupOption, StaffAttendanceItem, StaffLeaveItem, StaffLeaveTypeItem};
+use crate::dto::{
+    LookupOption, StaffAttendanceItem, StaffLeaveBalanceItem, StaffLeaveItem, StaffLeaveTypeItem,
+};
 
 #[server]
 pub async fn hr_staff_options() -> Result<Vec<LookupOption>, ServerFnError> {
@@ -282,4 +284,43 @@ pub async fn hr_staff_attendance_mark(
             .map_err(crate::server_fns::api_err)?;
     tx.commit().await.map_err(crate::server_fns::api_err)?;
     Ok(id.to_string())
+}
+
+#[server]
+pub async fn hr_leave_balances(
+    staff_id: Option<String>,
+) -> Result<Vec<StaffLeaveBalanceItem>, ServerFnError> {
+    use crate::server::{auth, state};
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Hr, Action::View)).await?;
+    let staff = staff_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid staff member"))?;
+    let app = state().await?;
+    let mut tx = app
+        .db
+        .begin_tenant(context.institution.id)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    let rows = campus_db::hr::leave_balances(&mut tx, context.institution.id, staff)
+        .await
+        .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| StaffLeaveBalanceItem {
+            staff_id: row.staff_id.to_string(),
+            staff_name: row.staff_name,
+            employee_no: row.employee_no,
+            leave_type_id: row.leave_type_id.to_string(),
+            leave_type: row.leave_type,
+            annual_quota: row.annual_quota,
+            approved_days: row.approved_days,
+            pending_days: row.pending_days,
+            remaining: row.remaining,
+        })
+        .collect())
 }

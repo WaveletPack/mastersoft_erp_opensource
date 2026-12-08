@@ -404,6 +404,34 @@ pub async fn request_staff_leave(
         )));
     }
     let days = (to_date - from_date).num_days() as i32 + 1;
+    // Annual quota check for the calendar year (quota 0 = unlimited).
+    let (quota,): (i32,) = sqlx::query_as(
+        "SELECT annual_quota FROM leave_types
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(leave_type_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if quota > 0 {
+        let (used,): (i64,) = sqlx::query_as(
+            "SELECT coalesce(sum(days), 0)::bigint FROM leave_requests
+             WHERE institution_id = $1 AND staff_id = $2 AND leave_type_id = $3
+               AND status IN ('approved','pending')
+               AND extract(year from from_date) = extract(year from $4::date)",
+        )
+        .bind(tenant)
+        .bind(staff_id)
+        .bind(leave_type_id)
+        .bind(from_date)
+        .fetch_one(&mut *conn)
+        .await?;
+        if used + i64::from(days) > i64::from(quota) {
+            return Err(DbError::Domain(DomainError::conflict(format!(
+                "the annual quota of {quota} days would be exceeded ({used} used)"
+            ))));
+        }
+    }
     let (id,): (Uuid,) = sqlx::query_as(
         "INSERT INTO leave_requests
            (institution_id, staff_id, leave_type_id, from_date, to_date, days, reason)
@@ -505,4 +533,55 @@ pub async fn mark_staff_attendance(
     .fetch_one(&mut *conn)
     .await?;
     Ok(id)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct LeaveBalanceRow {
+    pub staff_id: Uuid,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub leave_type_id: Uuid,
+    pub leave_type: String,
+    pub annual_quota: i32,
+    pub approved_days: i64,
+    pub pending_days: i64,
+    pub remaining: i64,
+}
+
+/// Per staff member and leave type balances for the current calendar year.
+/// A quota of zero means unlimited leave.
+pub async fn leave_balances(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    staff_id: Option<Uuid>,
+) -> DbResult<Vec<LeaveBalanceRow>> {
+    let rows = sqlx::query_as::<_, LeaveBalanceRow>(
+        "SELECT s.id AS staff_id, coalesce(u.display_name, s.employee_no) AS staff_name,
+                s.employee_no, lt.id AS leave_type_id, lt.name AS leave_type,
+                lt.annual_quota,
+                coalesce(sum(r.days) FILTER (WHERE r.status = 'approved'), 0)::bigint AS approved_days,
+                coalesce(sum(r.days) FILTER (WHERE r.status = 'pending'), 0)::bigint AS pending_days,
+                CASE WHEN lt.annual_quota = 0 THEN -1
+                     ELSE lt.annual_quota - coalesce(sum(r.days) FILTER (
+                         WHERE r.status IN ('approved','pending')), 0)
+                END::bigint AS remaining
+         FROM staff s
+         CROSS JOIN leave_types lt
+         LEFT JOIN users u ON u.id = s.user_id
+         LEFT JOIN leave_requests r
+           ON r.staff_id = s.id AND r.leave_type_id = lt.id
+          AND r.status IN ('approved','pending')
+          AND extract(year from r.from_date) = extract(year from now())
+         WHERE s.institution_id = $1 AND lt.institution_id = $1
+           AND ($2::uuid IS NULL OR s.id = $2)
+           AND s.status IN ('probation','active','on_leave')
+         GROUP BY s.id, u.display_name, s.employee_no, lt.id, lt.name, lt.annual_quota
+         ORDER BY s.employee_no, lt.name
+         LIMIT 500",
+    )
+    .bind(tenant)
+    .bind(staff_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
 }

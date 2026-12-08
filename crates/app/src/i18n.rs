@@ -1972,6 +1972,64 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Transcript") => Some("மதிப்பெண் பட்டியல்"),
         (Locale::Ar, "Transcript") => Some("كشف الدرجات"),
 
+        (Locale::Hi, "Seat matrix") => Some("सीट मैट्रिक्स"),
+        (Locale::Ta, "Seat matrix") => Some("இருக்கை அட்டவணை"),
+        (Locale::Ar, "Seat matrix") => Some("مصفوفة المقاعد"),
+
+        (Locale::Hi, "Total seats") => Some("कुल सीटें"),
+        (Locale::Ta, "Total seats") => Some("மொத்த இருக்கைகள்"),
+        (Locale::Ar, "Total seats") => Some("إجمالي المقاعد"),
+
+        (Locale::Hi, "Seats") => Some("सीटें"),
+        (Locale::Ta, "Seats") => Some("இருக்கைகள்"),
+        (Locale::Ar, "Seats") => Some("المقاعد"),
+
+        (Locale::Hi, "Offered") => Some("प्रस्तावित"),
+        (Locale::Ta, "Offered") => Some("வழங்கப்பட்டது"),
+        (Locale::Ar, "Offered") => Some("المعروض"),
+
+        (Locale::Hi, "Remaining") => Some("शेष"),
+        (Locale::Ta, "Remaining") => Some("மீதம்"),
+        (Locale::Ar, "Remaining") => Some("المتبقي"),
+
+        (Locale::Hi, "Save seat matrix") => Some("सीट मैट्रिक्स सहेजें"),
+        (Locale::Ta, "Save seat matrix") => Some("இருக்கை அட்டவணையைச் சேமி"),
+        (Locale::Ar, "Save seat matrix") => Some("حفظ مصفوفة المقاعد"),
+
+        (Locale::Hi, "Leave balances") => Some("अवकाश शेष"),
+        (Locale::Ta, "Leave balances") => Some("விடுப்பு இருப்புகள்"),
+        (Locale::Ar, "Leave balances") => Some("أرصدة الإجازات"),
+
+        (Locale::Hi, "Balances count approved and pending leave for this year.") => {
+            Some("शेष इस वर्ष की स्वीकृत और लंबित छुट्टियाँ गिनते हैं।")
+        }
+        (Locale::Ta, "Balances count approved and pending leave for this year.") => {
+            Some("இருப்புகள் இந்த ஆண்டின் அனுமதிக்கப்பட்ட மற்றும் நிலுவையில் உள்ள விடுப்பைக் கணக்கிடும்.")
+        }
+        (Locale::Ar, "Balances count approved and pending leave for this year.") => {
+            Some("تحسب الأرصدة الإجازات المعتمدة والمعلقة لهذا العام.")
+        }
+
+        (Locale::Hi, "Quota") => Some("कोटा"),
+        (Locale::Ta, "Quota") => Some("ஒதுக்கீடு"),
+        (Locale::Ar, "Quota") => Some("الحصة"),
+
+        (Locale::Hi, "Approved") => Some("स्वीकृत"),
+        (Locale::Ta, "Approved") => Some("அனுமதிக்கப்பட்டது"),
+        (Locale::Ar, "Approved") => Some("معتمد"),
+
+        (Locale::Hi, "Pending") => Some("लंबित"),
+        (Locale::Ta, "Pending") => Some("நிலுவையில்"),
+        (Locale::Ar, "Pending") => Some("معلق"),
+
+        (Locale::Hi, "Unlimited") => Some("असीमित"),
+        (Locale::Ta, "Unlimited") => Some("வரம்பற்றது"),
+        (Locale::Ar, "Unlimited") => Some("غير محدود"),
+
+        (Locale::Hi, "Library card") => Some("पुस्तकालय कार्ड"),
+        (Locale::Ta, "Library card") => Some("நூலக அட்டை"),
+        (Locale::Ar, "Library card") => Some("بطاقة المكتبة"),
+
         _ => None,
     };
     translated.unwrap_or(key)

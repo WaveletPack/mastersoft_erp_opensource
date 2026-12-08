@@ -214,6 +214,53 @@ pub async fn create_offer(
     applicant_id: Uuid,
     seat_category: &str,
 ) -> DbResult<Uuid> {
+    // Enforce the seat matrix when one has been configured for the cycle.
+    let matrix_row: Option<(Value,)> = sqlx::query_as(
+        "SELECT c.seat_matrix
+         FROM applicants a JOIN admission_cycles c ON c.id = a.cycle_id
+         WHERE a.institution_id = $1 AND a.id = $2",
+    )
+    .bind(tenant)
+    .bind(applicant_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((value,)) = matrix_row {
+        let matrix: SeatMatrix = serde_json::from_value(value).unwrap_or(SeatMatrix {
+            total: 0,
+            reserved: std::collections::BTreeMap::new(),
+        });
+        if matrix.total > 0 {
+            let category = ReservationCategory::from_code(seat_category);
+            let cap = if category == ReservationCategory::General {
+                i64::from(matrix.total)
+                    - matrix.reserved.values().map(|v| i64::from(*v)).sum::<i64>()
+            } else {
+                matrix
+                    .reserved
+                    .get(&category)
+                    .map(|v| i64::from(*v))
+                    .unwrap_or(0)
+            };
+            let (used,): (i64,) = sqlx::query_as(
+                "SELECT count(*)::bigint FROM admission_offers
+                 WHERE institution_id = $1 AND seat_category = $2
+                   AND applicant_id IN (SELECT id FROM applicants WHERE cycle_id = (
+                       SELECT cycle_id FROM applicants WHERE institution_id = $1 AND id = $3
+                   ))",
+            )
+            .bind(tenant)
+            .bind(seat_category)
+            .bind(applicant_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            if used >= cap {
+                return Err(DbError::Domain(campus_domain::DomainError::conflict(
+                    format!("no seats left in {seat_category}"),
+                )));
+            }
+        }
+    }
+
     let existing: Option<(Uuid,)> = sqlx::query_as(
         "SELECT id FROM admission_offers WHERE institution_id = $1 AND applicant_id = $2",
     )
@@ -439,4 +486,66 @@ pub async fn set_applicant_document_status(
     .execute(conn)
     .await?;
     Ok(result.rows_affected() > 0)
+}
+
+use campus_domain::admissions::{ReservationCategory, SeatMatrix};
+
+pub async fn get_seat_matrix(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    cycle_id: Uuid,
+) -> DbResult<SeatMatrix> {
+    let row: Option<(Value,)> = sqlx::query_as(
+        "SELECT seat_matrix FROM admission_cycles WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((value,)) = row else {
+        return Err(DbError::NotFound);
+    };
+    Ok(serde_json::from_value(value).unwrap_or(SeatMatrix {
+        total: 0,
+        reserved: std::collections::BTreeMap::new(),
+    }))
+}
+
+pub async fn save_seat_matrix(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    cycle_id: Uuid,
+    matrix: &SeatMatrix,
+) -> DbResult<bool> {
+    matrix.validate()?;
+    let value = serde_json::to_value(matrix).map_err(|e| DbError::Integrity(e.to_string()))?;
+    let result = sqlx::query(
+        "UPDATE admission_cycles SET seat_matrix = $3, updated_at = now()
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .bind(value)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Offers issued per seat category for a cycle.
+pub async fn seat_usage(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    cycle_id: Uuid,
+) -> DbResult<Vec<(String, i64)>> {
+    Ok(sqlx::query_as::<_, (String, i64)>(
+        "SELECT o.seat_category, count(*)::bigint
+         FROM admission_offers o
+         JOIN applicants a ON a.id = o.applicant_id
+         WHERE o.institution_id = $1 AND a.cycle_id = $2
+         GROUP BY o.seat_category",
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .fetch_all(conn)
+    .await?)
 }

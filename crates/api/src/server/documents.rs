@@ -822,6 +822,59 @@ pub fn transcript_pdf(document: &TranscriptDocument) -> Vec<u8> {
     pdf.build()
 }
 
+/// Library membership card.
+#[derive(Debug, Clone)]
+pub struct LibraryCardDocument {
+    pub institution: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub program: String,
+    pub member_no: String,
+    pub valid_until: String,
+}
+
+pub fn library_card_pdf(document: &LibraryCardDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    pdf.rule(60.0, 700.0, 535.0, 1.0);
+    pdf.text(70.0, 675.0, 14.0, true, &document.institution);
+    pdf.text(70.0, 658.0, 8.0, false, "LIBRARY MEMBER CARD");
+    pdf.rule(70.0, 650.0, 525.0, 0.5);
+    pdf.text(70.0, 625.0, 13.0, true, &document.student_name);
+    pdf.text(
+        70.0,
+        608.0,
+        9.0,
+        false,
+        &format!("Member no: {}", document.member_no),
+    );
+    pdf.text(
+        70.0,
+        592.0,
+        9.0,
+        false,
+        &format!("Admission no: {}", document.admission_number),
+    );
+    pdf.text(
+        70.0,
+        576.0,
+        9.0,
+        false,
+        &format!("Program: {}", document.program),
+    );
+    pdf.text(
+        70.0,
+        510.0,
+        8.0,
+        false,
+        &format!("Valid until {}", document.valid_until),
+    );
+    // The member number doubles as the scannable identifier printed on the
+    // card; the library desk looks it up in the catalog.
+    pdf.text(400.0, 545.0, 10.0, true, &document.member_no);
+    pdf.rule(60.0, 495.0, 535.0, 1.0);
+    pdf.build()
+}
+
 fn wrap_public(value: &str, max_chars: usize) -> Vec<String> {
     wrap(value, max_chars)
 }
@@ -1000,6 +1053,23 @@ mod tests {
         assert!(text.contains("Semester 1"));
         assert!(text.contains("Semester 2"));
         assert!(text.contains("8.42"));
+        assert!(text.ends_with("%%EOF\n"));
+    }
+
+    #[test]
+    fn library_card_renders() {
+        let bytes = library_card_pdf(&LibraryCardDocument {
+            institution: "Nalanda Institute of Technology".into(),
+            student_name: "Ananya Nair".into(),
+            admission_number: "NIT20260002".into(),
+            program: "B.Tech CSE".into(),
+            member_no: "LIB-NIT20260002".into(),
+            valid_until: "31 May 2027".into(),
+        });
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.starts_with("%PDF-1.4"));
+        assert!(text.contains("LIBRARY MEMBER CARD"));
+        assert!(text.contains("LIB-NIT20260002"));
         assert!(text.ends_with("%%EOF\n"));
     }
 

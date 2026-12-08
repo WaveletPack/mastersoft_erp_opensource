@@ -923,6 +923,40 @@ async fn core_repositories_work_against_postgres() {
             .unwrap();
     assert_ne!(admitted, Uuid::nil());
 
+    // ---------------------------------------------------------- seat matrix
+    use campus_domain::admissions::{ReservationCategory, SeatMatrix};
+    // The demo seed already configures a matrix for this cycle.
+    let _initial = campus_db::admissions::get_seat_matrix(&mut tx, tenant, cycles[0].id)
+        .await
+        .unwrap();
+    let matrix = SeatMatrix {
+        total: 10,
+        reserved: [(ReservationCategory::Sc, 3)].into(),
+    };
+    assert!(
+        campus_db::admissions::save_seat_matrix(&mut tx, tenant, cycles[0].id, &matrix)
+            .await
+            .unwrap()
+    );
+    let loaded = campus_db::admissions::get_seat_matrix(&mut tx, tenant, cycles[0].id)
+        .await
+        .unwrap();
+    assert_eq!(loaded.total, 10);
+    assert_eq!(loaded.open_seats(), 7);
+    let _usage = campus_db::admissions::seat_usage(&mut tx, tenant, cycles[0].id)
+        .await
+        .unwrap();
+    // Reserved seats cannot exceed the total.
+    let invalid = SeatMatrix {
+        total: 2,
+        reserved: [(ReservationCategory::Sc, 3)].into(),
+    };
+    assert!(
+        campus_db::admissions::save_seat_matrix(&mut tx, tenant, cycles[0].id, &invalid)
+            .await
+            .is_err()
+    );
+
     // ---------------------------------------------------------- accounting
     let asset =
         campus_db::accounting::create_head(&mut tx, tenant, "TEST-1000", "Test cash", "asset")
@@ -1404,6 +1438,62 @@ async fn core_repositories_work_against_postgres() {
             .iter()
             .any(|a| a.id == marked && a.status == "half_day")
     );
+    // The approved 3-day leave shows in the balance (quota 12).
+    let balances = campus_db::hr::leave_balances(&mut tx, tenant, Some(staff_rows[0].id))
+        .await
+        .unwrap();
+    let balance = balances
+        .iter()
+        .find(|b| b.leave_type_id == leave_type)
+        .unwrap();
+    assert_eq!(balance.annual_quota, 12);
+    assert_eq!(balance.approved_days, 3);
+    assert_eq!(balance.remaining, 9);
+    // A small quota is enforced across pending and approved requests.
+    let small_type =
+        campus_db::hr::create_leave_type(&mut tx, tenant, "Small quota", "SMQ", 2, true)
+            .await
+            .unwrap();
+    campus_db::hr::request_staff_leave(
+        &mut tx,
+        tenant,
+        staff_rows[0].id,
+        small_type,
+        chrono::NaiveDate::from_ymd_opt(2026, 4, 1).unwrap_or_default(),
+        chrono::NaiveDate::from_ymd_opt(2026, 4, 2).unwrap_or_default(),
+        "Two days",
+    )
+    .await
+    .unwrap();
+    assert!(
+        campus_db::hr::request_staff_leave(
+            &mut tx,
+            tenant,
+            staff_rows[0].id,
+            small_type,
+            chrono::NaiveDate::from_ymd_opt(2026, 4, 5).unwrap_or_default(),
+            chrono::NaiveDate::from_ymd_opt(2026, 4, 5).unwrap_or_default(),
+            "One more",
+        )
+        .await
+        .is_err()
+    );
+    // Quota 0 means unlimited.
+    let unlimited_type =
+        campus_db::hr::create_leave_type(&mut tx, tenant, "Unlimited", "UNL", 0, false)
+            .await
+            .unwrap();
+    campus_db::hr::request_staff_leave(
+        &mut tx,
+        tenant,
+        staff_rows[0].id,
+        unlimited_type,
+        chrono::NaiveDate::from_ymd_opt(2026, 5, 1).unwrap_or_default(),
+        chrono::NaiveDate::from_ymd_opt(2026, 5, 10).unwrap_or_default(),
+        "Long leave",
+    )
+    .await
+    .unwrap();
 
     // ------------------------------------------------------ event registrations
     let (event_id,): (Uuid,) = sqlx::query_as(

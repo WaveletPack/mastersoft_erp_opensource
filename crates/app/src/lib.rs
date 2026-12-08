@@ -1588,6 +1588,22 @@ fn StudentDetail(id: String) -> Element {
                             },
                             {t(locale, "Transcript")}
                         }
+                        ui::Button {
+                            small: true,
+                            onclick: {
+                                let id = id.clone();
+                                move |_| {
+                                    let id = id.clone();
+                                    spawn(async move {
+                                        match api::library_member_card_pdf(id).await {
+                                            Ok(data) => document_pdf.set(Some(("library-card.pdf".into(), data))),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            {t(locale, "Library card")}
+                        }
                         if let Some((file_name, data)) = document_pdf() {
                             a {
                                 class: "btn btn-sm",
@@ -5023,14 +5039,17 @@ fn Admissions() -> Element {
                     ui::Button {
                         variant: ui::ButtonVariant::Primary,
                         disabled: selected_id.is_empty(),
-                        onclick: move |_| {
+                        onclick: {
                             let cycle = selected_id.clone();
-                            spawn(async move {
-                                match api::admission_generate_merit(cycle).await {
-                                    Ok(count) => { message.set(Some(format!("Merit list generated for {count} applicants"))); revision += 1; }
-                                    Err(err) => error.set(Some(err.to_string())),
-                                }
-                            });
+                            move |_| {
+                                let cycle = cycle.clone();
+                                spawn(async move {
+                                    match api::admission_generate_merit(cycle).await {
+                                        Ok(count) => { message.set(Some(format!("Merit list generated for {count} applicants"))); revision += 1; }
+                                        Err(err) => error.set(Some(err.to_string())),
+                                    }
+                                });
+                            }
                         },
                         {t(locale, "Generate merit list")}
                     }
@@ -5076,6 +5095,7 @@ fn Admissions() -> Element {
                                 }
                             }
                         }
+                        SeatMatrixCard { cycle_id: selected_id.clone() }
                     }
                     ui::Table {
                         headers: vec![
@@ -5187,6 +5207,116 @@ fn Admissions() -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Seat matrix for the selected admission cycle with live offer counts.
+#[component]
+fn SeatMatrixCard(cycle_id: String) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut total = use_signal(|| "0".to_string());
+    let mut categories = use_signal(Vec::<api::SeatCategoryCount>::new);
+    let mut reserved = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect({
+        let cycle_id = cycle_id.clone();
+        move || {
+            let _ = revision();
+            let id = cycle_id.clone();
+            spawn(async move {
+                match api::admission_seat_matrix(id).await {
+                    Ok(item) => {
+                        total.set(item.total.to_string());
+                        let mut map = std::collections::BTreeMap::new();
+                        for category in &item.categories {
+                            if category.category != "general" {
+                                map.insert(category.category.clone(), category.seats.to_string());
+                            }
+                        }
+                        reserved.set(map);
+                        categories.set(item.categories);
+                    }
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            });
+        }
+    });
+
+    let save = move |_| {
+        let total_value: u32 = total().trim().parse().unwrap_or(0);
+        let reserved_values = reserved()
+            .into_iter()
+            .map(|(category, seats)| (category, seats.trim().parse::<u32>().unwrap_or(0)))
+            .collect::<Vec<_>>();
+        let id = cycle_id.clone();
+        spawn(async move {
+            match api::admission_seat_matrix_save(id, total_value, reserved_values).await {
+                Ok(_) => {
+                    message.set(Some("Seat matrix saved".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:12px" }
+        ui::Card { title: t(locale, "Seat matrix").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Total seats").to_string(),
+                    input { class: "input", r#type: "number", value: "{total}", oninput: move |e: FormEvent| total.set(e.value()) }
+                }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Category")} }
+                        th { {t(locale, "Seats")} }
+                        th { {t(locale, "Offered")} }
+                        th { {t(locale, "Remaining")} }
+                    } }
+                    tbody {
+                        for category in categories() {
+                            tr { key: "{category.category}",
+                                td { class: "small", style: "font-weight:600", "{category.category}" }
+                                td {
+                                    if category.category == "general" {
+                                        span { class: "num", "{category.seats}" }
+                                    } else {
+                                        input {
+                                            class: "input",
+                                            style: "max-width:110px",
+                                            r#type: "number",
+                                            value: reserved().get(&category.category).cloned().unwrap_or_default(),
+                                            oninput: {
+                                                let key = category.category.clone();
+                                                move |event: FormEvent| {
+                                                    reserved.write().insert(key.clone(), event.value());
+                                                }
+                                            },
+                                        }
+                                    }
+                                }
+                                td { class: "num", "{category.offered}" }
+                                td { class: "num",
+                                    {(i64::from(category.seats) - category.offered).to_string()}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: save, {t(locale, "Save seat matrix")} }
             }
         }
     }
@@ -6886,6 +7016,7 @@ fn Hr() -> Element {
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
             div { class: "stack",
+                LeaveBalancesCard {}
                 ui::Card { title: t(locale, "Staff attendance").to_string(),
                     div { class: "form-row",
                         ui::Field { label: t(locale, "Date").to_string(),
@@ -7050,6 +7181,70 @@ fn Hr() -> Element {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Per staff leave balances for the current year.
+#[component]
+fn LeaveBalancesCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut rows = use_signal(Vec::<api::StaffLeaveBalanceItem>::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::hr_leave_balances(None).await {
+                Ok(list) => rows.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    rsx! {
+        ui::Card { title: t(locale, "Leave balances").to_string(),
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "row", style: "margin-bottom:8px",
+                span { class: "xs muted", {t(locale, "Balances count approved and pending leave for this year.")} }
+                span { class: "spacer" }
+                ui::Button { small: true, onclick: move |_| revision += 1, {t(locale, "Refresh")} }
+            }
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Employee")} }
+                        th { {t(locale, "Leave type")} }
+                        th { {t(locale, "Quota")} }
+                        th { {t(locale, "Approved")} }
+                        th { {t(locale, "Pending")} }
+                        th { {t(locale, "Remaining")} }
+                    } }
+                    tbody {
+                        for row in rows() {
+                            tr { key: "{row.staff_id}-{row.leave_type_id}",
+                                td {
+                                    div { style: "font-weight:600", "{row.staff_name}" }
+                                    div { class: "xs muted", "{row.employee_no}" }
+                                }
+                                td { "{row.leave_type}" }
+                                td { class: "num", {if row.annual_quota == 0 { t(locale, "Unlimited").to_string() } else { row.annual_quota.to_string() }} }
+                                td { class: "num", "{row.approved_days}" }
+                                td { class: "num", "{row.pending_days}" }
+                                td {
+                                    if row.remaining < 0 {
+                                        span { class: "badge", {t(locale, "Unlimited")} }
+                                    } else {
+                                        span { class: if row.remaining == 0 { "badge badge-warning" } else { "badge" }, "{row.remaining}" }
                                     }
                                 }
                             }

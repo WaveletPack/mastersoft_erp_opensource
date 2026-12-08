@@ -661,3 +661,59 @@ pub async fn student_transcript_pdf(student_id: String) -> Result<String, Server
     persist_document(&context, "student", id, &file_name, "application/pdf", &pdf).await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
 }
+
+/// Library membership card for a student, as a base64 PDF.
+#[server]
+pub async fn library_member_card_pdf(student_id: String) -> Result<String, ServerFnError> {
+    use crate::server::{
+        auth,
+        documents::{LibraryCardDocument, library_card_pdf},
+    };
+    use base64::Engine;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Library, Action::View)).await?;
+    let id = parse_id(&student_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let row: Option<(String, String, Option<String>)> = sqlx::query_as(
+        r#"SELECT s.full_name, s.admission_number, p.name
+           FROM students s LEFT JOIN programs p ON p.id = s.program_id
+           WHERE s.institution_id = $1 AND s.id = $2 AND s.deleted_at IS NULL"#,
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    let Some((name, admission, program)) = row else {
+        return Err(ServerFnError::new("student not found"));
+    };
+    let valid_until: Option<(chrono::NaiveDate,)> = sqlx::query_as(
+        "SELECT ends_on FROM academic_years WHERE institution_id = $1 ORDER BY is_current DESC, ends_on DESC LIMIT 1",
+    )
+    .bind(context.institution.id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let member_no = format!("LIB-{admission}");
+    let pdf = library_card_pdf(&LibraryCardDocument {
+        institution: context.institution.name.clone(),
+        student_name: name,
+        admission_number: admission,
+        program: program.unwrap_or_default(),
+        member_no,
+        valid_until: valid_until
+            .map(|(d,)| d.format("%d %b %Y").to_string())
+            .unwrap_or_else(|| "On graduation".into()),
+    });
+    persist_document(
+        &context,
+        "student",
+        id,
+        "library-card.pdf",
+        "application/pdf",
+        &pdf,
+    )
+    .await?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
+}
