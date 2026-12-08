@@ -90,9 +90,10 @@ table exists.
    platform super admin is a flag.
 4. **Platforms.** Web is built and checked (server + wasm). Desktop and mobile
    launchers are untested because their SDKs are unavailable here.
-5. **Performance.** SSR numbers and the 50k-student directory p95 were
-   measured (see PERFORMANCE.md). The wasm bundle, 10k-row scrolling and the
-   mobile/desktop budgets are not yet measured.
+5. **Performance.** SSR numbers, the wasm bundle (1.11 MB gzip at best;
+   the 150 KB budget is not met) and the 50k-student directory p95 were
+   measured (see PERFORMANCE.md). 10k-row scrolling and the mobile/desktop
+   budgets are not yet measured.
 6. **Security review.** RLS, tenant-scoped transactions, hashed tokens,
    encrypted sensitive fields, audit, Origin validation for cookie sessions
    and a CSP with hardening headers are in place. A professional penetration
@@ -156,6 +157,9 @@ Additional working features since the first report (all committed and compiling)
 - Accessibility audit with assistive technology and full browser UI test
   automation: component-level SSR accessibility tests exist, but no screen
   reader or real-browser run is possible here.
+- The 150 KB initial web route budget: the wasm client measures 1.11 MB gzip
+  even with LTO and `opt-level=z` (the SSR HTML is 6.2 KB). Closing this needs
+  a smaller client surface or per-route code splitting, not a tuning change.
 
 ---
 

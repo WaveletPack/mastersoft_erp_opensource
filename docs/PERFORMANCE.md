@@ -29,6 +29,24 @@ DATABASE_URL=postgres://campus:campus@127.0.0.1:5433/campus \
 
 ## Measured in this environment
 
+### Web client bundle (budget: 150 KB gzip)
+
+Measured with `wasm-bindgen 0.2.130 --target web` and `wasm-opt -Oz`
+(binaryen 134) on `cargo build -p campus-web --no-default-features --features web
+--target wasm32-unknown-unknown --release`:
+
+| Build | wasm raw | wasm gzip | JS gzip |
+| --- | --- | --- | --- |
+| Default release profile | 4.78 MB | 1.67 MB | 14 KB |
+| LTO + `opt-level=z` + `codegen-units=1` | 3.08 MB | **1.11 MB** | 14 KB |
+
+The 150 KB budget is **not met**: the HTML route is only 6.2 KB gzipped, but
+the wasm client is about 1.1 MB gzipped even with size-oriented settings. The
+whole 20-module UI ships as one Dioxus wasm binary; per-route code splitting
+needs the `dx` pipeline, which is not installed here, and even that would not
+close a 7× gap. Reducing it further needs a smaller UI dependency surface or a
+different rendering strategy, not a tuning change.
+
 ### SSR login route
 
 Local Postgres with the seeded demo institution, debug server build, three
@@ -62,9 +80,9 @@ case as expected.
 
 ## Not measurable in this environment
 
-- **wasm bundle size and interactive time**: no `dx` CLI, so no release wasm
-  bundle or hydration timing. The wasm client is checked by
-  `cargo check --target wasm32-unknown-unknown`.
+- **Interactive time (Slow 4G + 4× CPU)**: the bundle size above is measured,
+  but hydration timing needs a real browser, and none is connected to this
+  session.
 - **Desktop cold start, idle RAM and binary size; Android APK size**: the
   platform SDKs (WebKitGTK, Android NDK, Xcode) are absent.
 - **10k-row scrolling at 60 fps**: the virtual table's mounted window is
