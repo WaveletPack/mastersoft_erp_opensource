@@ -19,6 +19,7 @@ pub mod error;
 pub mod exams;
 pub mod fees;
 pub mod jobs;
+pub mod library;
 pub mod notifications;
 pub mod offline;
 pub mod operations;

@@ -12,7 +12,7 @@ use api::{
     Receipt, ResultListItem, RoleListItem, RosterItem, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
-use api::{ImportReport, SavedReport, SetupRow};
+use api::{ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -235,6 +235,8 @@ pub enum Route {
     Reports {},
     #[route("/setup")]
     Setup {},
+    #[route("/library")]
+    Library {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -3321,6 +3323,172 @@ fn Setup() -> Element {
                                 td { style: "font-weight:600", "{row.primary}" }
                                 td { class: "mono small", "{row.secondary}" }
                                 td { class: "muted small", "{row.meta}" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Library
+// ---------------------------------------------------------------------------
+fn issue_book(
+    book_id: String,
+    member_id: String,
+    mut error: Signal<Option<String>>,
+    mut message: Signal<Option<String>>,
+    mut revision: Signal<u64>,
+) {
+    if member_id.is_empty() {
+        error.set(Some("Select a member before issuing".into()));
+        return;
+    }
+    spawn(async move {
+        match api::library_issue(book_id, member_id).await {
+            Ok(_) => {
+                message.set(Some("Book issued".into()));
+                revision += 1;
+            }
+            Err(err) => error.set(Some(err.to_string())),
+        }
+    });
+}
+
+fn return_book(
+    loan_id: String,
+    mut error: Signal<Option<String>>,
+    mut message: Signal<Option<String>>,
+    mut revision: Signal<u64>,
+) {
+    spawn(async move {
+        match api::library_return(loan_id).await {
+            Ok(info) => {
+                message.set(Some(if info.fine_minor > 0 {
+                    format!(
+                        "Returned · fine {}",
+                        Money::from_minor(info.fine_minor).format_inr()
+                    )
+                } else {
+                    "Returned with no fine".into()
+                }));
+                revision += 1;
+            }
+            Err(err) => error.set(Some(err.to_string())),
+        }
+    });
+}
+
+#[component]
+fn Library() -> Element {
+    let mut tab = use_signal(|| "books".to_string());
+    let mut books = use_signal(|| None::<ListResponse<LibraryBookItem>>);
+    let mut loans = use_signal(Vec::<LibraryLoanItem>::new);
+    let mut members = use_signal(Vec::<api::LookupOption>::new);
+    let mut member = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::library_members().await {
+                if member().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    member.set(first.id.clone());
+                }
+                members.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        let current = tab();
+        spawn(async move {
+            if current == "books" {
+                match api::library_books(None, Some(100), Some(0)).await {
+                    Ok(page) => books.set(Some(page)),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            } else {
+                match api::library_loans(None, Some(100)).await {
+                    Ok(rows) => loans.set(rows),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            }
+        });
+    });
+
+    let member_options = members()
+        .into_iter()
+        .map(|m| (m.id, m.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Campus", title: "Library", subtitle: Some("Catalog, copies and circulation.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "card", style: "margin-bottom:12px",
+                div { class: "row",
+                    span { class: "small muted", "Issue to member" }
+                    div { style: "min-width:280px",
+                        ui::SelectInput {
+                            value: member(),
+                            options: member_options,
+                            onchange: move |value| member.set(value),
+                        }
+                    }
+                }
+            }
+            ui::Tabs {
+                items: vec![("books".into(), "Catalog".into()), ("loans".into(), "Loans".into())],
+                active: tab(),
+                onselect: move |value| tab.set(value),
+            }
+            if tab() == "books" {
+                ui::Table {
+                    headers: vec!["Title".into(), "Author".into(), "ISBN".into(), "Available".into(), "".into()],
+                    for book in books().map(|p| p.items).unwrap_or_default() {
+                        tr { key: "{book.id}",
+                            td { style: "font-weight:600", "{book.title}" }
+                            td { "{book.author}" }
+                            td { class: "mono small", "{book.isbn.clone().unwrap_or_default()}" }
+                            td { span { class: if book.copies_available > 0 { "badge badge-positive" } else { "badge" }, "{book.copies_available}/{book.copies_total}" } }
+                            td { class: "right",
+                                ui::Button {
+                                    small: true,
+                                    disabled: book.copies_available == 0,
+                                    onclick: { let id = book.id.clone(); move |_| issue_book(id.clone(), member(), error, message, revision) },
+                                    "Issue"
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                ui::Table {
+                    headers: vec!["Book".into(), "Member".into(), "Issued".into(), "Due".into(), "Status".into(), "Fine".into(), "".into()],
+                    for loan in loans() {
+                        tr { key: "{loan.id}",
+                            td { style: "font-weight:600", "{loan.book_title}" }
+                            td { "{loan.member_name}" }
+                            td { "{loan.issued_on}" }
+                            td { "{loan.due_on}" }
+                            td { span { class: "badge", "{loan.status}" } }
+                            td { class: "num", {Money::from_minor(loan.fine_minor).format_inr()} }
+                            td { class: "right",
+                                if loan.status == "issued" || loan.status == "overdue" {
+                                    ui::Button {
+                                        small: true,
+                                        onclick: { let id = loan.id.clone(); move |_| return_book(id.clone(), error, message, revision) },
+                                        "Return"
+                                    }
+                                }
                             }
                         }
                     }

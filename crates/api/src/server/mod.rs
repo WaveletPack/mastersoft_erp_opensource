@@ -7,6 +7,7 @@ pub mod config;
 pub mod crypto;
 pub mod documents;
 pub mod jobs;
+pub mod library;
 pub mod notifications;
 pub mod payments;
 pub mod reports;

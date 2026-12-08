@@ -5,6 +5,7 @@ pub mod admissions;
 pub mod auth;
 pub mod data;
 pub mod fees;
+pub mod library;
 pub mod platform;
 pub mod reports;
 pub mod setup;

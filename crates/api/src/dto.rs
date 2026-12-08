@@ -519,3 +519,44 @@ pub struct SetupRow {
     pub secondary: String,
     pub meta: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryBookItem {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub isbn: Option<String>,
+    pub category: Option<String>,
+    pub copies_total: i64,
+    pub copies_available: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryCopyItem {
+    pub id: String,
+    pub barcode: String,
+    pub accession_no: String,
+    pub status: String,
+    pub book_title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryLoanItem {
+    pub id: String,
+    pub copy_id: String,
+    pub barcode: String,
+    pub book_title: String,
+    pub member_name: String,
+    pub card_no: String,
+    pub issued_on: chrono::NaiveDate,
+    pub due_on: chrono::NaiveDate,
+    pub returned_on: Option<chrono::NaiveDate>,
+    pub fine_minor: i64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryReturn {
+    pub barcode: String,
+    pub fine_minor: i64,
+}

@@ -9,6 +9,7 @@ pub mod error;
 pub mod exams;
 pub mod fees;
 pub mod ids;
+pub mod library;
 pub mod money;
 pub mod pagination;
 pub mod rbac;

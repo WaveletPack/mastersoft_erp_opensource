@@ -255,6 +255,40 @@ async fn core_repositories_work_against_postgres() {
             .unwrap();
     assert_ne!(ticket_id, Uuid::nil());
 
+    // --------------------------------------------------------------- library
+    let (books, book_total) = campus_db::library::list_books(&mut tx, tenant, None, 5, 0)
+        .await
+        .unwrap();
+    assert!(!books.is_empty());
+    assert!(book_total > 0);
+    let members = campus_db::library::member_options(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!members.is_empty());
+    let copies = campus_db::library::list_copies(&mut tx, tenant, None, true, 5)
+        .await
+        .unwrap();
+    assert!(!copies.is_empty());
+    let due = chrono::Utc::now().date_naive() + chrono::Duration::days(14);
+    let loan = campus_db::library::issue_loan(
+        &mut tx,
+        tenant,
+        copies[0].id,
+        members[0].id,
+        due,
+        Some(admin.id),
+    )
+    .await
+    .unwrap();
+    let loans = campus_db::library::list_loans(&mut tx, tenant, Some("issued"), 10)
+        .await
+        .unwrap();
+    assert!(loans.iter().any(|l| l.id == loan));
+    let barcode = campus_db::library::return_loan(&mut tx, tenant, loan, 0, Some(admin.id))
+        .await
+        .unwrap();
+    assert_eq!(barcode, copies[0].barcode);
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,
