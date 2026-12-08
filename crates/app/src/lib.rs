@@ -4,11 +4,11 @@
 #![allow(unreachable_code)] // generated router code
 
 use api::{
-    AttendanceSessionItem, AuditItem, CollectPaymentInput, DashboardSummary, DuesSummaryView,
-    ExamEventItem, InvoiceListItem, ListResponse, LoginRequest, MarkRosterItem, NewStudentInput,
-    NotificationItem, PaymentListItem, Receipt, ResultListItem, RoleListItem, RosterItem,
-    SessionListEntry, SessionUser, StudentDetail as StudentDetailDto, StudentListItem,
-    StudentQuery,
+    AttendanceSessionItem, AuditItem, CollectPaymentInput, CreateUserInput, DashboardSummary,
+    DuesSummaryView, ExamEventItem, InvoiceListItem, ListResponse, LoginRequest, MarkRosterItem,
+    NewStudentInput, NotificationItem, PaymentListItem, Receipt, ResultListItem, RoleListItem,
+    RosterItem, SessionListEntry, SessionUser, StudentDetail as StudentDetailDto, StudentListItem,
+    StudentQuery, UserListItem,
 };
 use campus_domain::Money;
 use campus_ui as ui;
@@ -207,6 +207,8 @@ pub enum Route {
     Results {},
     #[route("/roles")]
     Roles {},
+    #[route("/users")]
+    Users {},
     #[route("/notifications")]
     Notifications {},
     #[route("/audit")]
@@ -2303,6 +2305,186 @@ fn Timetable() -> Element {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Users() -> Element {
+    let mut rows = use_signal(|| None::<ListResponse<UserListItem>>);
+    let mut query = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+    let mut show_create = use_signal(|| false);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let q = query();
+            let filter = (!q.is_empty()).then_some(q);
+            match api::users_list(filter, Some(100), Some(0)).await {
+                Ok(page) => rows.set(Some(page)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let table_rows = match rows() {
+        None => rsx! { tr { td { colspan: "5", ui::Skeleton { height: 32 } } } },
+        Some(page) => {
+            let items = page.items;
+            rsx! {
+                for user in items {
+                    tr { key: "{user.id}",
+                        td {
+                            div { style: "font-weight:600", "{user.display_name}" }
+                            div { class: "xs muted", "{user.email}" }
+                        }
+                        td { class: "small", "{user.roles}" }
+                        td { span { class: if user.status == "active" { "badge badge-positive" } else { "badge badge-warning" }, "{user.status}" } }
+                        td { class: "xs muted", "{user.last_login_at.clone().unwrap_or_else(|| \"Never\".into())}" }
+                        td { class: "right",
+                            ui::Button {
+                                small: true,
+                                disabled: user.is_super_admin,
+                                onclick: {
+                                    let id = user.id.clone();
+                                    let status = user.status.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let next = if status == "active" { "disabled" } else { "active" };
+                                        spawn(async move {
+                                            match api::user_set_status(id, next.to_string()).await {
+                                                Ok(true) => { message.set(Some(format!("User {next}"))); revision += 1; }
+                                                Ok(false) => message.set(Some("No change".into())),
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                if user.status == "active" { "Disable" } else { "Enable" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Administration",
+                title: "Users",
+                subtitle: Some("Staff and portal accounts for this institution.".into()),
+                actions: Some(rsx! {
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: move |_| show_create.set(true), "Invite user" }
+                }),
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            ui::Table {
+                headers: vec!["User".into(), "Roles".into(), "Status".into(), "Last login".into(), "".into()],
+                toolbar: Some(rsx! {
+                    input {
+                        class: "input",
+                        placeholder: "Search name or email…",
+                        value: "{query}",
+                        oninput: move |event| query.set(event.value()),
+                        onkeydown: move |event: KeyboardEvent| {
+                            if event.key() == Key::Enter { revision += 1; }
+                        },
+                    }
+                    ui::Button { small: true, onclick: move |_| revision += 1, "Search" }
+                }),
+                {table_rows}
+            }
+            if show_create() {
+                CreateUserModal {
+                    on_close: move |_| show_create.set(false),
+                    on_created: move |_| { show_create.set(false); revision += 1; message.set(Some("User created".into())); },
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn CreateUserModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> Element {
+    let mut email = use_signal(String::new);
+    let mut name = use_signal(String::new);
+    let mut password = use_signal(String::new);
+    let mut role = use_signal(String::new);
+    let mut roles = use_signal(Vec::<api::LookupOption>::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::user_role_options().await {
+                roles.set(list);
+            }
+        });
+    });
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            let input = CreateUserInput {
+                email: email(),
+                display_name: name(),
+                password: password(),
+                role_id: {
+                    let value = role();
+                    (!value.is_empty()).then_some(value)
+                },
+            };
+            match api::user_create(input).await {
+                Ok(_) => on_created.call(()),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            busy.set(false);
+        });
+    };
+
+    let role_options = roles()
+        .into_iter()
+        .map(|r| (r.id, r.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        ui::Modal { title: "Invite user", open: true, onclose: move |_| on_close.call(()),
+            form { onsubmit: submit,
+                div { class: "form-row",
+                    ui::Field { label: "Email", required: true,
+                        ui::TextInput { value: "{email}", kind: "email", oninput: move |v| email.set(v) }
+                    }
+                    ui::Field { label: "Display name", required: true,
+                        ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
+                    }
+                    ui::Field { label: "Temporary password", required: true, hint: Some("At least 10 characters; user must change it".into()),
+                        ui::TextInput { value: "{password}", kind: "password", oninput: move |v| password.set(v) }
+                    }
+                    ui::Field { label: "Role",
+                        ui::SelectInput { value: role(), options: role_options, onchange: move |v| role.set(v) }
+                    }
+                }
+                if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-top:8px", "{message}" } }
+                div { class: "row", style: "justify-content:flex-end;margin-top:16px",
+                    ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create user" }
                 }
             }
         }

@@ -450,3 +450,26 @@ pub struct TimetableInput {
     pub end_minute: i16,
     pub subject_name: Option<String>,
 }
+
+/// A user row in the administration screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserListItem {
+    pub id: String,
+    pub email: String,
+    pub display_name: String,
+    pub phone: Option<String>,
+    pub status: String,
+    pub is_super_admin: bool,
+    pub roles: String,
+    pub last_login_at: Option<String>,
+    pub created_at: String,
+}
+
+/// Payload for creating a user from the admin screen.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateUserInput {
+    pub email: String,
+    pub display_name: String,
+    pub password: String,
+    pub role_id: Option<String>,
+}

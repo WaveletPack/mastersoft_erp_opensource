@@ -12,6 +12,7 @@ pub mod request;
 pub mod state;
 pub mod timetable;
 pub mod totp;
+pub mod users;
 
 pub use bootstrap::bootstrap;
 pub use config::Config;
