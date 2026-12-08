@@ -13,6 +13,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::OnceLock;
 use uuid::Uuid;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -483,6 +484,36 @@ impl PaymentGateway for RazorpayStyleGateway {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Process-wide gateway
+// ---------------------------------------------------------------------------
+
+static GATEWAY: OnceLock<Box<dyn PaymentGateway>> = OnceLock::new();
+
+/// The configured gateway: `mock` (sandbox default), `manual` or
+/// `razorpay_style`. Razorpay-style still talks to no external service; a
+/// checkout transport is injected at the edge.
+pub fn gateway() -> &'static dyn PaymentGateway {
+    GATEWAY
+        .get_or_init(|| {
+            match std::env::var("CAMPUS_PAYMENT_GATEWAY")
+                .unwrap_or_else(|_| "mock".into())
+                .as_str()
+            {
+                "razorpay_style" => Box::new(RazorpayStyleGateway::new(
+                    std::env::var("RAZORPAY_KEY_ID").unwrap_or_default(),
+                    std::env::var("RAZORPAY_KEY_SECRET").unwrap_or_default(),
+                )),
+                "manual" => Box::new(ManualGateway::new()),
+                _ => Box::new(MockGateway::new(
+                    std::env::var("CAMPUS_PAYMENT_SECRET")
+                        .unwrap_or_else(|_| "campusrs-sandbox-secret".into()),
+                )),
+            }
+        })
+        .as_ref()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,36 +629,4 @@ mod tests {
         assert!(signatures_match(&hex, &hex));
         assert!(!signatures_match(&hex, &hex[1..]));
     }
-}
-
-// ---------------------------------------------------------------------------
-// Process-wide gateway
-// ---------------------------------------------------------------------------
-
-use std::sync::OnceLock;
-
-static GATEWAY: OnceLock<Box<dyn PaymentGateway>> = OnceLock::new();
-
-/// The configured gateway: `mock` (sandbox default), `manual` or
-/// `razorpay_style`. Razorpay-style still talks to no external service; a
-/// checkout transport is injected at the edge.
-pub fn gateway() -> &'static dyn PaymentGateway {
-    GATEWAY
-        .get_or_init(|| {
-            match std::env::var("CAMPUS_PAYMENT_GATEWAY")
-                .unwrap_or_else(|_| "mock".into())
-                .as_str()
-            {
-                "razorpay_style" => Box::new(RazorpayStyleGateway::new(
-                    std::env::var("RAZORPAY_KEY_ID").unwrap_or_default(),
-                    std::env::var("RAZORPAY_KEY_SECRET").unwrap_or_default(),
-                )),
-                "manual" => Box::new(ManualGateway::new()),
-                _ => Box::new(MockGateway::new(
-                    std::env::var("CAMPUS_PAYMENT_SECRET")
-                        .unwrap_or_else(|_| "campusrs-sandbox-secret".into()),
-                )),
-            }
-        })
-        .as_ref()
 }

@@ -3444,9 +3444,9 @@ fn Library() -> Element {
     let mut loans = use_signal(Vec::<LibraryLoanItem>::new);
     let mut members = use_signal(Vec::<api::LookupOption>::new);
     let mut member = use_signal(String::new);
-    let mut revision = use_signal(|| 0u64);
+    let revision = use_signal(|| 0u64);
     let mut error = use_signal(|| None::<String>);
-    let mut message = use_signal(|| None::<String>);
+    let message = use_signal(|| None::<String>);
 
     use_effect(move || {
         spawn(async move {
@@ -4285,7 +4285,7 @@ fn Placement() -> Element {
     let mut selected = use_signal(|| None::<PlacementDriveItem>);
     let mut applications = use_signal(Vec::<PlacementApplicationItem>::new);
     let mut offer_amount = use_signal(|| "8500000".to_string());
-    let mut revision = use_signal(|| 0u64);
+    let revision = use_signal(|| 0u64);
     let mut error = use_signal(|| None::<String>);
 
     use_effect(move || {

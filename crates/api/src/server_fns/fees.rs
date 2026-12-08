@@ -191,7 +191,7 @@ pub async fn fee_receipt_pdf(payment_id: String) -> Result<String, ServerFnError
     let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
     let id = parse_id(&payment_id)?;
     let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
-    let row: Option<(
+    type ReceiptSource = (
         String,
         String,
         String,
@@ -201,7 +201,8 @@ pub async fn fee_receipt_pdf(payment_id: String) -> Result<String, ServerFnError
         chrono::DateTime<chrono::Utc>,
         Option<String>,
         i64,
-    )> = sqlx::query_as(
+    );
+    let row: Option<ReceiptSource> = sqlx::query_as(
         r#"SELECT p.receipt_number, s.full_name, s.admission_number,
                       coalesce(i.invoice_number, ''), p.amount_minor, p.method, p.paid_at,
                       u.display_name, coalesce(i.total_minor - i.paid_minor, 0)::bigint

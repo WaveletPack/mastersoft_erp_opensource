@@ -312,11 +312,11 @@ mod tests {
     fn payroll_deductions() {
         let slip = compute_payroll(&structure(), &config(), 30, 30).unwrap();
         assert_eq!(slip.gross, Money::from_minor(5_000_000));
-        // PF 12% of basic 20,000 = 2,400
+        // PF 12% of the capped wage base 15,000 = 1,800
         assert!(
             slip.deductions
                 .iter()
-                .any(|d| d.name == "Provident Fund" && d.amount == Money::from_minor(240_000))
+                .any(|d| d.name == "Provident Fund" && d.amount == Money::from_minor(180_000))
         );
         // ESI does not apply above limit
         assert!(!slip.deductions.iter().any(|d| d.name == "ESI"));
@@ -325,7 +325,7 @@ mod tests {
         assert_eq!(tds.amount, Money::from_minor(104_166));
         assert_eq!(
             slip.net,
-            Money::from_minor(5_000_000 - 240_000 - 20_000 - 104_166 - 50_000)
+            Money::from_minor(5_000_000 - 180_000 - 20_000 - 104_166 - 50_000)
         );
     }
 

@@ -555,11 +555,10 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
     assert!(
-        campus_db::obe::list_attainment(&mut tx, tenant, obe_subject, Some(obe_term))
+        !campus_db::obe::list_attainment(&mut tx, tenant, obe_subject, Some(obe_term))
             .await
             .unwrap()
-            .len()
-            > 0
+            .is_empty()
     );
     let attainment =
         campus_db::obe::upsert_attainment(&mut tx, tenant, obe_term, obe_subject, cos[0].id, 7_500)
