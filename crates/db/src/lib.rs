@@ -9,6 +9,7 @@
 
 pub mod academic;
 pub mod access;
+pub mod accounting;
 pub mod accreditation;
 pub mod admissions;
 pub mod attendance;

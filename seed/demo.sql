@@ -402,3 +402,44 @@ WHERE u.institution_id = 'aaaaaaaa-0000-4000-8000-000000000001'
   AND u.id IN ('aaaaaaaa-0000-4000-8000-000000000801','aaaaaaaa-0000-4000-8000-000000000802',
                'aaaaaaaa-0000-4000-8000-000000000803','aaaaaaaa-0000-4000-8000-000000000804',
                'aaaaaaaa-0000-4000-8000-000000000805','aaaaaaaa-0000-4000-8000-000000000806');
+
+-- ---------------------------------------------------------------- accounting
+-- Standard chart of accounts plus two illustrative posted vouchers.
+INSERT INTO account_heads (institution_id, code, name, kind) VALUES
+ ('aaaaaaaa-0000-4000-8000-000000000001', '1000', 'Cash', 'asset'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '1010', 'Bank', 'asset'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '1200', 'Accounts receivable', 'asset'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '2000', 'Accounts payable', 'liability'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '3000', 'Institution fund', 'equity'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '4000', 'Tuition income', 'income'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '4010', 'Hostel income', 'income'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '4020', 'Transport income', 'income'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '5000', 'Salaries', 'expense'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '5010', 'Utilities', 'expense'),
+ ('aaaaaaaa-0000-4000-8000-000000000001', '5020', 'Maintenance', 'expense');
+
+WITH voucher AS (
+  INSERT INTO vouchers (institution_id, voucher_number, voucher_date, narration, total_minor, created_by)
+  VALUES ('aaaaaaaa-0000-4000-8000-000000000001', 'V-DEMO-001', CURRENT_DATE - 10,
+          'Fee collection deposited', 150000, 'aaaaaaaa-0000-4000-8000-000000000801')
+  RETURNING id, institution_id
+)
+INSERT INTO voucher_lines (institution_id, voucher_id, account_head_id, debit_minor, credit_minor)
+SELECT v.institution_id, v.id, h.id,
+       CASE h.code WHEN '1000' THEN 150000 ELSE 0 END,
+       CASE h.code WHEN '4000' THEN 150000 ELSE 0 END
+FROM voucher v
+JOIN account_heads h ON h.institution_id = v.institution_id AND h.code IN ('1000', '4000');
+
+WITH voucher AS (
+  INSERT INTO vouchers (institution_id, voucher_number, voucher_date, narration, total_minor, created_by)
+  VALUES ('aaaaaaaa-0000-4000-8000-000000000001', 'V-DEMO-002', CURRENT_DATE - 3,
+          'Monthly salary payment', 500000, 'aaaaaaaa-0000-4000-8000-000000000801')
+  RETURNING id, institution_id
+)
+INSERT INTO voucher_lines (institution_id, voucher_id, account_head_id, debit_minor, credit_minor)
+SELECT v.institution_id, v.id, h.id,
+       CASE h.code WHEN '5000' THEN 500000 ELSE 0 END,
+       CASE h.code WHEN '1010' THEN 500000 ELSE 0 END
+FROM voucher v
+JOIN account_heads h ON h.institution_id = v.institution_id AND h.code IN ('5000', '1010');

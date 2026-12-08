@@ -709,6 +709,86 @@ async fn core_repositories_work_against_postgres() {
             .unwrap();
     assert_ne!(admitted, Uuid::nil());
 
+    // ---------------------------------------------------------- accounting
+    let asset =
+        campus_db::accounting::create_head(&mut tx, tenant, "TEST-1000", "Test cash", "asset")
+            .await
+            .unwrap();
+    let income =
+        campus_db::accounting::create_head(&mut tx, tenant, "TEST-4000", "Test income", "income")
+            .await
+            .unwrap();
+    let heads = campus_db::accounting::list_heads(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(heads.iter().any(|h| h.id == asset));
+    let balanced = [
+        campus_db::accounting::NewVoucherLine {
+            account_head_id: asset,
+            debit_minor: 25_000,
+            credit_minor: 0,
+            narration: None,
+        },
+        campus_db::accounting::NewVoucherLine {
+            account_head_id: income,
+            debit_minor: 0,
+            credit_minor: 25_000,
+            narration: None,
+        },
+    ];
+    let admin_user = admin.id;
+    let voucher = campus_db::accounting::post_voucher(
+        &mut tx,
+        tenant,
+        chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap_or_default(),
+        "Integration voucher",
+        admin_user,
+        &balanced,
+    )
+    .await
+    .unwrap();
+    assert_ne!(voucher, Uuid::nil());
+    let unbalanced = [
+        campus_db::accounting::NewVoucherLine {
+            account_head_id: asset,
+            debit_minor: 25_000,
+            credit_minor: 0,
+            narration: None,
+        },
+        campus_db::accounting::NewVoucherLine {
+            account_head_id: income,
+            debit_minor: 0,
+            credit_minor: 10_000,
+            narration: None,
+        },
+    ];
+    assert!(
+        campus_db::accounting::post_voucher(
+            &mut tx,
+            tenant,
+            chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap_or_default(),
+            "Unbalanced",
+            admin_user,
+            &unbalanced,
+        )
+        .await
+        .is_err()
+    );
+    let vouchers = campus_db::accounting::list_vouchers(&mut tx, tenant, 50)
+        .await
+        .unwrap();
+    assert!(vouchers.iter().any(|v| v.id == voucher));
+    let trial = campus_db::accounting::trial_balance(&mut tx, tenant)
+        .await
+        .unwrap();
+    let asset_line = trial.iter().find(|l| l.account_head_id == asset).unwrap();
+    let income_line = trial.iter().find(|l| l.account_head_id == income).unwrap();
+    assert_eq!(asset_line.debit_minor, 25_000);
+    assert_eq!(income_line.credit_minor, 25_000);
+    let debits: i64 = trial.iter().map(|l| l.debit_minor).sum();
+    let credits: i64 = trial.iter().map(|l| l.credit_minor).sum();
+    assert_eq!(debits, credits, "trial balance must balance");
+
     tx.rollback().await.unwrap();
 }
 

@@ -1519,6 +1519,7 @@ fn Fees() -> Element {
                 items: vec![
                     ("invoices".into(), t(locale, "Invoices").to_string()),
                     ("payments".into(), t(locale, "Payments").to_string()),
+                    ("ledger".into(), t(locale, "Ledger").to_string()),
                 ],
                 active: tab(),
                 onselect: move |value| tab.set(value),
@@ -1537,7 +1538,7 @@ fn Fees() -> Element {
                 ],
                     {invoice_rows.into_iter()}
                 }
-            } else {
+            } else if tab() == "payments" {
                 div { class: "stack",
                     ui::Table {
                         headers: vec![
@@ -1560,6 +1561,8 @@ fn Fees() -> Element {
                         }
                     }
                 }
+            } else {
+                LedgerTab {}
             }
             if let Some(invoice) = selected() {
                 CollectModal {
@@ -1570,6 +1573,230 @@ fn Fees() -> Element {
                         receipt.set(Some(value));
                         revision += 1;
                     },
+                }
+            }
+        }
+    }
+}
+
+/// Chart of accounts, voucher posting and the trial balance.
+#[component]
+fn LedgerTab() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut heads = use_signal(Vec::<api::AccountHeadItem>::new);
+    let mut vouchers = use_signal(Vec::<api::VoucherItem>::new);
+    let mut balance = use_signal(|| None::<api::TrialBalance>);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    let mut voucher_date = use_signal(|| chrono::Utc::now().date_naive().to_string());
+    let mut narration = use_signal(String::new);
+    let mut debit_head = use_signal(String::new);
+    let mut credit_head = use_signal(String::new);
+    let mut amount = use_signal(String::new);
+    let mut head_code = use_signal(String::new);
+    let mut head_name = use_signal(String::new);
+    let mut head_kind = use_signal(|| "asset".to_string());
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::accounting_heads().await {
+                Ok(rows) => {
+                    if debit_head().is_empty()
+                        && let Some(first) = rows.first()
+                    {
+                        debit_head.set(first.id.clone());
+                    }
+                    if credit_head().is_empty()
+                        && let Some(first) = rows.first()
+                    {
+                        credit_head.set(first.id.clone());
+                    }
+                    heads.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(rows) = api::accounting_vouchers(Some(50)).await {
+                vouchers.set(rows);
+            }
+            if let Ok(data) = api::accounting_trial_balance().await {
+                balance.set(Some(data));
+            }
+        });
+    });
+
+    let head_options = heads()
+        .into_iter()
+        .map(|h| (h.id, format!("{} · {}", h.code, h.name)))
+        .collect::<Vec<_>>();
+
+    let post = move |_| {
+        let value: i64 = amount().trim().parse().unwrap_or(0);
+        if value <= 0 {
+            error.set(Some("Enter an amount in paise".into()));
+            return;
+        }
+        if debit_head() == credit_head() {
+            error.set(Some("Debit and credit accounts must differ".into()));
+            return;
+        }
+        spawn(async move {
+            let lines = vec![
+                api::VoucherLineInput {
+                    account_head_id: debit_head(),
+                    debit_minor: value,
+                    credit_minor: 0,
+                    narration: None,
+                },
+                api::VoucherLineInput {
+                    account_head_id: credit_head(),
+                    debit_minor: 0,
+                    credit_minor: value,
+                    narration: None,
+                },
+            ];
+            match api::accounting_post_voucher(voucher_date(), narration(), lines).await {
+                Ok(_) => {
+                    message.set(Some("Voucher posted".into()));
+                    narration.set(String::new());
+                    amount.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let create_head = move |_| {
+        spawn(async move {
+            match api::accounting_create_head(head_code(), head_name(), head_kind()).await {
+                Ok(_) => {
+                    message.set(Some("Account head created".into()));
+                    head_code.set(String::new());
+                    head_name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+        if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+        div { class: "stack",
+            ui::Card { title: t(locale, "Post voucher").to_string(),
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Date").to_string(), required: true,
+                        input { class: "input", r#type: "date", value: "{voucher_date}", oninput: move |e: FormEvent| voucher_date.set(e.value()) }
+                    }
+                    ui::Field { label: t(locale, "Debit").to_string(), required: true,
+                        ui::SelectInput { value: debit_head(), options: head_options.clone(), onchange: move |value| debit_head.set(value) }
+                    }
+                    ui::Field { label: t(locale, "Credit").to_string(), required: true,
+                        ui::SelectInput { value: credit_head(), options: head_options.clone(), onchange: move |value| credit_head.set(value) }
+                    }
+                    ui::Field { label: t(locale, "Amount (paise)").to_string(), required: true,
+                        ui::TextInput { value: "{amount}", kind: "number", oninput: move |v| amount.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Narration").to_string(),
+                        ui::TextInput { value: "{narration}", oninput: move |v| narration.set(v) }
+                    }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: post, {t(locale, "Post voucher")} }
+                }
+            }
+            ui::Card { title: t(locale, "Trial balance").to_string(),
+                if let Some(data) = balance() {
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr { th { {t(locale, "Code")} } th { {t(locale, "Account head")} } th { {t(locale, "Kind")} } th { {t(locale, "Debit")} } th { {t(locale, "Credit")} } } }
+                            tbody {
+                                for line in data.lines.clone() {
+                                    tr { key: "{line.account_head_id}",
+                                        td { class: "mono small", "{line.code}" }
+                                        td { "{line.name}" }
+                                        td { span { class: "badge", "{line.kind}" } }
+                                        td { class: "right num", {Money::from_minor(line.debit_minor).format_inr()} }
+                                        td { class: "right num", {Money::from_minor(line.credit_minor).format_inr()} }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:8px;gap:16px;flex-wrap:wrap",
+                        span { class: "small", {format!("{} {}", t(locale, "Debit"), Money::from_minor(data.total_debit_minor).format_inr())} }
+                        span { class: "small", {format!("{} {}", t(locale, "Credit"), Money::from_minor(data.total_credit_minor).format_inr())} }
+                        span { class: "small", {format!("{} {}", t(locale, "Income"), Money::from_minor(data.income_minor).format_inr())} }
+                        span { class: "small", {format!("{} {}", t(locale, "Expense"), Money::from_minor(data.expense_minor).format_inr())} }
+                        span { class: "small", {format!("{} {}", t(locale, "Net"), Money::from_minor(data.net_minor).format_inr())} }
+                    }
+                } else {
+                    ui::Skeleton { height: 120 }
+                }
+            }
+            ui::Card { title: t(locale, "Chart of accounts").to_string(),
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Code").to_string(), required: true,
+                        ui::TextInput { value: "{head_code}", oninput: move |v| head_code.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Name").to_string(), required: true,
+                        ui::TextInput { value: "{head_name}", oninput: move |v| head_name.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Kind").to_string(),
+                        ui::SelectInput {
+                            value: head_kind(),
+                            options: vec![
+                                ("asset".into(), "Asset".into()),
+                                ("liability".into(), "Liability".into()),
+                                ("income".into(), "Income".into()),
+                                ("expense".into(), "Expense".into()),
+                                ("equity".into(), "Equity".into()),
+                            ],
+                            onchange: move |value| head_kind.set(value),
+                        }
+                    }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { onclick: create_head, {t(locale, "Add account head")} }
+                }
+                div { class: "table-wrap", style: "margin-top:12px",
+                    table { class: "table",
+                        thead { tr { th { {t(locale, "Code")} } th { {t(locale, "Name")} } th { {t(locale, "Kind")} } } }
+                        tbody {
+                            for head in heads() {
+                                tr { key: "{head.id}",
+                                    td { class: "mono small", "{head.code}" }
+                                    td { "{head.name}" }
+                                    td { span { class: "badge", "{head.kind}" } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            ui::Card { title: t(locale, "Vouchers").to_string(),
+                ui::Table {
+                    headers: vec![
+                        t(locale, "Voucher").to_string(),
+                        t(locale, "Date").to_string(),
+                        t(locale, "Narration").to_string(),
+                        t(locale, "Total").to_string(),
+                        t(locale, "Status").to_string(),
+                    ],
+                    for voucher in vouchers() {
+                        tr { key: "{voucher.id}",
+                            td { class: "mono small", "{voucher.voucher_number}" }
+                            td { "{voucher.voucher_date}" }
+                            td { "{voucher.narration}" }
+                            td { class: "right num", {Money::from_minor(voucher.total_minor).format_inr()} }
+                            td { span { class: "badge", "{voucher.status}" } }
+                        }
+                    }
                 }
             }
         }

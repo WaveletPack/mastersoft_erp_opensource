@@ -1071,6 +1071,70 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Hi, "Offer letter") => Some("प्रस्ताव पत्र"),
         (Locale::Ta, "Offer letter") => Some("சலுகைக் கடிதம்"),
         (Locale::Ar, "Offer letter") => Some("خطاب العرض"),
+        (Locale::Hi, "Ledger") => Some("लेजर"),
+        (Locale::Ta, "Ledger") => Some("பேரேடு"),
+        (Locale::Ar, "Ledger") => Some("دفتر الأستاذ"),
+
+        (Locale::Hi, "Post voucher") => Some("वाउचर दर्ज करें"),
+        (Locale::Ta, "Post voucher") => Some("வவுச்சரை பதிவு"),
+        (Locale::Ar, "Post voucher") => Some("ترحيل قسيمة"),
+
+        (Locale::Hi, "Trial balance") => Some("परीक्षण शेष"),
+        (Locale::Ta, "Trial balance") => Some("இருப்பு சோதனை"),
+        (Locale::Ar, "Trial balance") => Some("ميزان المراجعة"),
+
+        (Locale::Hi, "Chart of accounts") => Some("लेखा खाता सूची"),
+        (Locale::Ta, "Chart of accounts") => Some("கணக்கு அட்டவணை"),
+        (Locale::Ar, "Chart of accounts") => Some("شجرة الحسابات"),
+
+        (Locale::Hi, "Vouchers") => Some("वाउचर"),
+        (Locale::Ta, "Vouchers") => Some("வவுச்சர்கள்"),
+        (Locale::Ar, "Vouchers") => Some("القسائم"),
+
+        (Locale::Hi, "Voucher") => Some("वाउचर"),
+        (Locale::Ta, "Voucher") => Some("வவுச்சர்"),
+        (Locale::Ar, "Voucher") => Some("قسيمة"),
+
+        (Locale::Hi, "Account head") => Some("खाता शीर्ष"),
+        (Locale::Ta, "Account head") => Some("கணக்கு தலைப்பு"),
+        (Locale::Ar, "Account head") => Some("رأس الحساب"),
+
+        (Locale::Hi, "Add account head") => Some("खाता शीर्ष जोड़ें"),
+        (Locale::Ta, "Add account head") => Some("கணக்கு தலைப்பைச் சேர்"),
+        (Locale::Ar, "Add account head") => Some("إضافة رأس حساب"),
+
+        (Locale::Hi, "Code") => Some("कोड"),
+        (Locale::Ta, "Code") => Some("குறியீடு"),
+        (Locale::Ar, "Code") => Some("الرمز"),
+
+        (Locale::Hi, "Name") => Some("नाम"),
+        (Locale::Ta, "Name") => Some("பெயர்"),
+        (Locale::Ar, "Name") => Some("الاسم"),
+
+        (Locale::Hi, "Debit") => Some("नामे"),
+        (Locale::Ta, "Debit") => Some("பற்று"),
+        (Locale::Ar, "Debit") => Some("مدين"),
+
+        (Locale::Hi, "Credit") => Some("जमा"),
+        (Locale::Ta, "Credit") => Some("வரவு"),
+        (Locale::Ar, "Credit") => Some("دائن"),
+
+        (Locale::Hi, "Date") => Some("दिनांक"),
+        (Locale::Ta, "Date") => Some("தேதி"),
+        (Locale::Ar, "Date") => Some("التاريخ"),
+
+        (Locale::Hi, "Narration") => Some("विवरण"),
+        (Locale::Ta, "Narration") => Some("விவரிப்பு"),
+        (Locale::Ar, "Narration") => Some("البيان"),
+
+        (Locale::Hi, "Income") => Some("आय"),
+        (Locale::Ta, "Income") => Some("வருவாய்"),
+        (Locale::Ar, "Income") => Some("الإيرادات"),
+
+        (Locale::Hi, "Expense") => Some("व्यय"),
+        (Locale::Ta, "Expense") => Some("செலவு"),
+        (Locale::Ar, "Expense") => Some("المصروفات"),
+
         _ => None,
     };
     translated.unwrap_or(key)

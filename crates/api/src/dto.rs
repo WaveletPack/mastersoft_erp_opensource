@@ -861,3 +861,56 @@ pub struct PaymentOrderView {
     pub sandbox_payment_id: Option<String>,
     pub sandbox_signature: Option<String>,
 }
+
+/// Account head in the chart of accounts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountHeadItem {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub kind: String,
+    pub is_active: bool,
+}
+
+/// Posted voucher summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoucherItem {
+    pub id: String,
+    pub voucher_number: String,
+    pub voucher_date: String,
+    pub narration: String,
+    pub total_minor: i64,
+    pub status: String,
+    pub lines: i64,
+}
+
+/// One line of a voucher submitted from the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoucherLineInput {
+    pub account_head_id: String,
+    pub debit_minor: i64,
+    pub credit_minor: i64,
+    pub narration: Option<String>,
+}
+
+/// A trial-balance line for one account head.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrialBalanceLine {
+    pub account_head_id: String,
+    pub code: String,
+    pub name: String,
+    pub kind: String,
+    pub debit_minor: i64,
+    pub credit_minor: i64,
+}
+
+/// Trial balance plus income/expense totals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrialBalance {
+    pub lines: Vec<TrialBalanceLine>,
+    pub total_debit_minor: i64,
+    pub total_credit_minor: i64,
+    pub income_minor: i64,
+    pub expense_minor: i64,
+    pub net_minor: i64,
+}
