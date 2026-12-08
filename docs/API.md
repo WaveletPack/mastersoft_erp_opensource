@@ -84,6 +84,19 @@ six-month fee trend, the admission funnel and a 14-day attendance heatmap.
 | `module_update(key, id, value)` | module-specific update | Primary editable field, audited |
 | `module_delete(key, id)` | module-specific delete | Audited |
 
+## Fees and accounting
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `fee_refunds(limit)` | `fees:view` | Refund requests with payment details |
+| `fee_refund_request(payment_id, amount_minor, reason)` | `fees:update` | Capped at the unrefunded balance, audited |
+| `fee_refund_decide(refund_id, approve)` | `fees:approve` | Processing restores the invoice and may mark the payment refunded |
+| `accounting_heads()` | `accounting:view` | Chart of accounts |
+| `accounting_create_head(code, name, kind)` | `accounting:create` | `asset`, `liability`, `income`, `expense`, `equity` |
+| `accounting_vouchers(limit)` | `accounting:view` | Posted vouchers |
+| `accounting_post_voucher(date, narration, lines)` | `accounting:create` | Lines must balance and reference active heads |
+| `accounting_trial_balance()` | `accounting:view` | Debits/credits per head plus income/expense/net |
+
 ## Push and sync
 
 | Function | Permission | Notes |

@@ -178,7 +178,9 @@ unless noted.
 - Attendance: session list, roster, marking and save.
 - Exams & results: events, marks entry, result list and publish.
 - Fees: invoices, dues, offline collection, receipts (PDF), payment history,
-  sandbox gateway order + signature-verified settlement.
+  sandbox gateway order + signature-verified settlement, refund
+  request/approval that restores the invoice, chart of accounts, balanced
+  voucher posting and the trial balance with income/expense totals.
 - Reports: saved filters and CSV execution. Notifications inbox. Dashboard.
 
 ### Operations

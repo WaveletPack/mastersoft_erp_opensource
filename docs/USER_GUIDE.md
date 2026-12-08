@@ -88,8 +88,14 @@ impersonated user and the administrator.
   gateway order and settles it through the sandbox provider.
 - Every receipt can be downloaded as a PDF.
 - The dues tiles show billed, collected, outstanding and students with dues.
-- Refunds and the day book are managed from the fees service; saved filters in
-  **Reports** export the ledger to CSV/XLSX/PDF.
+- **Refunds**: in the payments tab, choose a successful payment, enter an
+  amount (paise) and a reason, then *Request refund*. An approver processes or
+  rejects it; processing reduces the invoice's paid amount and recomputes its
+  status.
+- **Ledger** tab: maintain the chart of accounts, post balanced vouchers
+  (debit account, credit account, amount) and read the trial balance with
+  income, expense and net totals.
+- Saved filters in **Reports** export fee data to CSV/XLSX/PDF.
 
 ## Exam Controller
 
