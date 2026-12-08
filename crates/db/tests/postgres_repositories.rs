@@ -1342,6 +1342,91 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
 
+    // ------------------------------------------------------------ inventory
+    let inventory_item = campus_db::inventory::create_item(
+        &mut tx,
+        tenant,
+        "IT-001",
+        "Integration item",
+        Some("consumable"),
+        "pcs",
+        5,
+        1_200,
+    )
+    .await
+    .unwrap();
+    let initial = campus_db::inventory::list_stock(&mut tx, tenant, false, 100)
+        .await
+        .unwrap();
+    assert!(
+        initial
+            .iter()
+            .any(|s| s.item_id == inventory_item && s.quantity == 0)
+    );
+    let after_receipt = campus_db::inventory::record_movement(
+        &mut tx,
+        tenant,
+        inventory_item,
+        "receipt",
+        10,
+        "main",
+        Some("PO-1"),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(after_receipt, 10);
+    let after_issue = campus_db::inventory::record_movement(
+        &mut tx,
+        tenant,
+        inventory_item,
+        "issue",
+        4,
+        "main",
+        None,
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(after_issue, 6);
+    // Issuing more than is available fails and leaves the stock untouched.
+    assert!(
+        campus_db::inventory::record_movement(
+            &mut tx,
+            tenant,
+            inventory_item,
+            "issue",
+            7,
+            "main",
+            None,
+            admin.id,
+        )
+        .await
+        .is_err()
+    );
+    let after_adjustment = campus_db::inventory::record_movement(
+        &mut tx,
+        tenant,
+        inventory_item,
+        "adjustment",
+        -1,
+        "main",
+        Some("stock count"),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(after_adjustment, 5);
+    // At the reorder level it appears in the low-stock filter.
+    let low = campus_db::inventory::list_stock(&mut tx, tenant, true, 100)
+        .await
+        .unwrap();
+    assert!(low.iter().any(|s| s.item_id == inventory_item));
+    let movements = campus_db::inventory::list_movements(&mut tx, tenant, Some(inventory_item), 20)
+        .await
+        .unwrap();
+    assert_eq!(movements.len(), 3);
+
     tx.rollback().await.unwrap();
 }
 

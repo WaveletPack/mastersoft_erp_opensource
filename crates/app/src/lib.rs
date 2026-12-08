@@ -261,6 +261,8 @@ pub enum Route {
     Lms {},
     #[route("/events")]
     Events {},
+    #[route("/inventory")]
+    Inventory {},
     #[route("/hostel")]
     Hostel {},
     #[route("/transport")]
@@ -305,12 +307,6 @@ struct NavItem {
 struct NavGroup {
     label: &'static str,
     items: Vec<NavItem>,
-}
-
-fn module_route(module: &str) -> Route {
-    Route::ModulePage {
-        module: module.to_string(),
-    }
 }
 
 fn nav_groups() -> Vec<NavGroup> {
@@ -425,7 +421,7 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Inventory",
-                    route: module_route("inventory"),
+                    route: Route::Inventory {},
                     permission: "inventory:view",
                     glyph: "▣",
                 },
@@ -7549,6 +7545,222 @@ fn MaterialsCard(courses: Vec<(String, String)>) -> Element {
                                             }
                                         },
                                         {t(locale, "Delete")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Inventory: stock levels, item creation and movements.
+#[component]
+fn Inventory() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut stock = use_signal(Vec::<api::InventoryStockItem>::new);
+    let mut movements = use_signal(Vec::<api::InventoryMovementItem>::new);
+    let mut low_only = use_signal(|| false);
+    let mut item = use_signal(String::new);
+    let mut kind = use_signal(|| "receipt".to_string());
+    let mut quantity = use_signal(|| "1".to_string());
+    let mut location = use_signal(|| "main".to_string());
+    let mut reference = use_signal(String::new);
+    let mut sku = use_signal(String::new);
+    let mut name = use_signal(String::new);
+    let mut unit = use_signal(|| "unit".to_string());
+    let mut reorder = use_signal(|| "5".to_string());
+    let mut unit_cost = use_signal(|| "0".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        let low = low_only();
+        spawn(async move {
+            match api::inventory_stock(low, Some(200)).await {
+                Ok(rows) => {
+                    if item().is_empty()
+                        && let Some(first) = rows.first()
+                    {
+                        item.set(first.item_id.clone());
+                    }
+                    stock.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(rows) = api::inventory_movements(None, Some(100)).await {
+                movements.set(rows);
+            }
+        });
+    });
+
+    let item_options = stock()
+        .into_iter()
+        .map(|row| {
+            (
+                row.item_id,
+                format!("{} · {} ({})", row.sku, row.name, row.quantity),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    let record = move |event: FormEvent| {
+        event.prevent_default();
+        let value: i32 = quantity().trim().parse().unwrap_or(0);
+        spawn(async move {
+            match api::inventory_record_movement(
+                item(),
+                kind(),
+                value,
+                location(),
+                (!reference().is_empty()).then_some(reference()),
+            )
+            .await
+            {
+                Ok(next) => {
+                    message.set(Some(format!("Recorded; stock is now {next}")));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let create_item = move |_| {
+        let reorder_value: i32 = reorder().trim().parse().unwrap_or(0);
+        let cost: i64 = unit_cost().trim().parse().unwrap_or(0);
+        spawn(async move {
+            match api::inventory_item_create(sku(), name(), None, unit(), reorder_value, cost).await
+            {
+                Ok(_) => {
+                    message.set(Some("Item created".into()));
+                    sku.set(String::new());
+                    name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Campus", title: t(locale, "Inventory").to_string(), subtitle: Some("Stock levels and movements.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "stack",
+                ui::Card { title: t(locale, "Stock").to_string(),
+                    div { class: "row", style: "margin-bottom:8px",
+                        label { class: "row", style: "gap:6px;align-items:center",
+                            input { r#type: "checkbox", checked: low_only(), onchange: move |_| low_only.toggle() }
+                            span { class: "small", {t(locale, "Low stock only")} }
+                        }
+                    }
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "SKU")} }
+                                th { {t(locale, "Name")} }
+                                th { {t(locale, "Location")} }
+                                th { {t(locale, "Quantity")} }
+                                th { {t(locale, "Reorder level")} }
+                            } }
+                            tbody {
+                                for row in stock() {
+                                    tr { key: "{row.item_id}-{row.location}",
+                                        td { class: "mono small", "{row.sku}" }
+                                        td { "{row.name}" }
+                                        td { "{row.location}" }
+                                        td { class: "num",
+                                            span { class: if row.quantity <= i64::from(row.reorder_level) { "badge badge-warning" } else { "badge" }, "{row.quantity} {row.unit}" }
+                                        }
+                                        td { class: "num", "{row.reorder_level}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "Record movement").to_string(),
+                    form { onsubmit: record,
+                        div { class: "form-row",
+                            ui::Field { label: t(locale, "Item").to_string(), required: true,
+                                ui::SelectInput { value: item(), options: item_options.clone(), onchange: move |value| item.set(value) }
+                            }
+                            ui::Field { label: t(locale, "Kind").to_string(),
+                                ui::SelectInput {
+                                    value: kind(),
+                                    options: vec![
+                                        ("receipt".into(), t(locale, "Receipt").to_string()),
+                                        ("issue".into(), t(locale, "Issue").to_string()),
+                                        ("adjustment".into(), t(locale, "Adjustment").to_string()),
+                                    ],
+                                    onchange: move |value| kind.set(value),
+                                }
+                            }
+                            ui::Field { label: t(locale, "Quantity").to_string(), required: true,
+                                ui::TextInput { value: "{quantity}", kind: "number", oninput: move |v| quantity.set(v) }
+                            }
+                            ui::Field { label: t(locale, "Location").to_string(),
+                                ui::TextInput { value: "{location}", oninput: move |v| location.set(v) }
+                            }
+                            ui::Field { label: t(locale, "Reference").to_string(),
+                                ui::TextInput { value: "{reference}", oninput: move |v| reference.set(v) }
+                            }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Record movement")} }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "New item").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "SKU").to_string(), required: true,
+                            ui::TextInput { value: "{sku}", oninput: move |v| sku.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Name").to_string(), required: true,
+                            ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Unit").to_string(),
+                            ui::TextInput { value: "{unit}", oninput: move |v| unit.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Reorder level").to_string(),
+                            ui::TextInput { value: "{reorder}", kind: "number", oninput: move |v| reorder.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Unit cost (paise)").to_string(),
+                            ui::TextInput { value: "{unit_cost}", kind: "number", oninput: move |v| unit_cost.set(v) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { onclick: create_item, {t(locale, "Create item")} }
+                    }
+                }
+                ui::Card { title: t(locale, "Movements").to_string(),
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Item")} }
+                                th { {t(locale, "Kind")} }
+                                th { {t(locale, "Quantity")} }
+                                th { {t(locale, "Reference")} }
+                                th { {t(locale, "By")} }
+                            } }
+                            tbody {
+                                for row in movements() {
+                                    tr { key: "{row.id}",
+                                        td {
+                                            div { style: "font-weight:600", "{row.item_name}" }
+                                            div { class: "xs muted", "{row.sku}" }
+                                        }
+                                        td { span { class: "badge", "{row.kind}" } }
+                                        td { class: "num", "{row.quantity}" }
+                                        td { class: "xs muted", {row.reference.clone().unwrap_or_default()} }
+                                        td { class: "xs muted", {row.actor.clone().unwrap_or_default()} }
                                     }
                                 }
                             }

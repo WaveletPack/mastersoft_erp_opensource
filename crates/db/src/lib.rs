@@ -23,6 +23,7 @@ pub mod fees;
 pub mod helpdesk;
 pub mod hostel;
 pub mod hr;
+pub mod inventory;
 pub mod jobs;
 pub mod leaves;
 pub mod library;

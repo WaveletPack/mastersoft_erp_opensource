@@ -1598,6 +1598,62 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Content") => Some("உள்ளடக்கம்"),
         (Locale::Ar, "Content") => Some("المحتوى"),
 
+        (Locale::Hi, "Stock") => Some("स्टॉक"),
+        (Locale::Ta, "Stock") => Some("இருப்பு"),
+        (Locale::Ar, "Stock") => Some("المخزون"),
+
+        (Locale::Hi, "Low stock only") => Some("केवल कम स्टॉक"),
+        (Locale::Ta, "Low stock only") => Some("குறைந்த இருப்பு மட்டும்"),
+        (Locale::Ar, "Low stock only") => Some("المخزون المنخفض فقط"),
+
+        (Locale::Hi, "SKU") => Some("एसकेयू"),
+        (Locale::Ta, "SKU") => Some("SKU"),
+        (Locale::Ar, "SKU") => Some("رمز الصنف"),
+
+        (Locale::Hi, "Location") => Some("स्थान"),
+        (Locale::Ta, "Location") => Some("இடம்"),
+        (Locale::Ar, "Location") => Some("الموقع"),
+
+        (Locale::Hi, "Quantity") => Some("मात्रा"),
+        (Locale::Ta, "Quantity") => Some("அளவு"),
+        (Locale::Ar, "Quantity") => Some("الكمية"),
+
+        (Locale::Hi, "Reorder level") => Some("पुनःऑर्डर स्तर"),
+        (Locale::Ta, "Reorder level") => Some("மறுவரிசை அளவு"),
+        (Locale::Ar, "Reorder level") => Some("حد إعادة الطلب"),
+
+        (Locale::Hi, "Record movement") => Some("आवागमन दर्ज करें"),
+        (Locale::Ta, "Record movement") => Some("இயக்கத்தைப் பதிவு"),
+        (Locale::Ar, "Record movement") => Some("تسجيل حركة"),
+
+        (Locale::Hi, "Item") => Some("वस्तु"),
+        (Locale::Ta, "Item") => Some("பொருள்"),
+        (Locale::Ar, "Item") => Some("الصنف"),
+
+        (Locale::Hi, "Adjustment") => Some("समायोजन"),
+        (Locale::Ta, "Adjustment") => Some("சரிசெய்தல்"),
+        (Locale::Ar, "Adjustment") => Some("تسوية"),
+
+        (Locale::Hi, "New item") => Some("नई वस्तु"),
+        (Locale::Ta, "New item") => Some("புதிய பொருள்"),
+        (Locale::Ar, "New item") => Some("صنف جديد"),
+
+        (Locale::Hi, "Unit cost (paise)") => Some("इकाई लागत (पैसे)"),
+        (Locale::Ta, "Unit cost (paise)") => Some("அலகு விலை (பைசா)"),
+        (Locale::Ar, "Unit cost (paise)") => Some("تكلفة الوحدة (بيسة)"),
+
+        (Locale::Hi, "Create item") => Some("वस्तु बनाएँ"),
+        (Locale::Ta, "Create item") => Some("பொருளை உருவாக்கு"),
+        (Locale::Ar, "Create item") => Some("إنشاء صنف"),
+
+        (Locale::Hi, "Movements") => Some("आवागमन"),
+        (Locale::Ta, "Movements") => Some("இயக்கங்கள்"),
+        (Locale::Ar, "Movements") => Some("الحركات"),
+
+        (Locale::Hi, "By") => Some("द्वारा"),
+        (Locale::Ta, "By") => Some("மூலம்"),
+        (Locale::Ar, "By") => Some("بواسطة"),
+
         _ => None,
     };
     translated.unwrap_or(key)

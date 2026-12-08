@@ -1200,3 +1200,31 @@ pub struct LmsMaterialItem {
     pub body: Option<String>,
     pub created_at: String,
 }
+
+/// A stock level for an inventory item at a location.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InventoryStockItem {
+    pub item_id: String,
+    pub sku: String,
+    pub name: String,
+    pub unit: String,
+    pub category: Option<String>,
+    pub location: String,
+    pub quantity: i64,
+    pub reorder_level: i32,
+    pub unit_cost_minor: i64,
+}
+
+/// An inventory movement with its item and actor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InventoryMovementItem {
+    pub id: String,
+    pub item_id: String,
+    pub item_name: String,
+    pub sku: String,
+    pub kind: String,
+    pub quantity: i32,
+    pub reference: Option<String>,
+    pub actor: Option<String>,
+    pub created_at: String,
+}
