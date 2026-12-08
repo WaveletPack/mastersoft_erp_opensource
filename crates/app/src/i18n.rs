@@ -1050,6 +1050,24 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Go to dashboard") => Some("டாஷ்போர்டுக்குச் செல்"),
         (Locale::Ar, "Go to dashboard") => Some("الذهاب إلى لوحة التحكم"),
 
+        (Locale::Hi, "Push notifications") => Some("पुश सूचनाएँ"),
+        (Locale::Ta, "Push notifications") => Some("புஷ் அறிவிப்புகள்"),
+        (Locale::Ar, "Push notifications") => Some("الإشعارات الفورية"),
+
+        (Locale::Hi, "Fee, attendance and result alerts on this device.") => {
+            Some("इस डिवाइस पर शुल्क, उपस्थिति और परिणाम अलर्ट।")
+        }
+        (Locale::Ta, "Fee, attendance and result alerts on this device.") => {
+            Some("இந்த சாதனத்தில் கட்டணம், வருகை மற்றும் முடிவு அறிவிப்புகள்.")
+        }
+        (Locale::Ar, "Fee, attendance and result alerts on this device.") => {
+            Some("تنبيهات الرسوم والحضور والنتائج على هذا الجهاز.")
+        }
+
+        (Locale::Hi, "Enable push notifications") => Some("पुश सूचनाएँ चालू करें"),
+        (Locale::Ta, "Enable push notifications") => Some("புஷ் அறிவிப்புகளை இயக்கு"),
+        (Locale::Ar, "Enable push notifications") => Some("تفعيل الإشعارات الفورية"),
+
         _ => None,
     };
     translated.unwrap_or(key)

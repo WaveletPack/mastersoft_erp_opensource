@@ -208,9 +208,11 @@ unless noted.
 - **Desktop and mobile builds**: no WebKitGTK desktop toolchain, Android NDK
   or Xcode in this Linux container. The launcher crates and `dx` commands are
   provided.
-- **Real browser push delivery**: the token/provider/job hooks exist, but a
-  live VAPID subscription needs a browser push service and keys that cannot be
-  exercised here.
+- **Live browser push delivery verification**: Web Push is implemented
+  (RFC 8291 payload encryption with a passing RFC test vector, VAPID ES256
+  JWTs, subscription UI, service-worker handlers), but no real browser push
+  service can be reached from this container, so end-to-end delivery is
+  unverified here.
 - **Full `dx` wasm bundle and hydration timing**: the wasm client compiles,
   but the `dx` CLI is not installed here, so bundle size and interactive
   timing were not measured.

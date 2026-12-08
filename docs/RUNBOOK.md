@@ -14,8 +14,18 @@
 | `CAMPUS_SEED_DEMO` | no | dev: true | Seeds the demo institution when absent |
 | `CAMPUS_ALLOWED_ORIGIN` | no | – | Extra allowed origin for cookie calls |
 | `IP` / `PORT` | no | 127.0.0.1:8080 | Listen address |
+| `VAPID_PRIVATE_KEY` | for web push | dev: generated | base64url P-256 scalar |
+| `VAPID_PUBLIC_KEY` | for web push | dev: generated | base64url uncompressed point |
+| `VAPID_SUBJECT` | no | `mailto:admin@campusrs.local` | Contact for the push service |
 
 Generate a key: `head -c 32 /dev/urandom | base64`.
+
+Without VAPID keys the server generates ephemeral development keys at startup
+(logged as a warning). Browser subscriptions made against them stop working
+after a restart, so set persistent keys in any shared environment. The
+`notifications` job worker encrypts payloads per RFC 8291 and posts them to the
+browser's push service; tokens that are not web-push subscriptions are logged
+by the development provider instead.
 
 ## Local start
 

@@ -144,7 +144,7 @@ async fn process(job: &campus_db::jobs::JobRow) -> Result<(), String> {
             }
         }
         "push" => {
-            use crate::server::notifications::{LogOnlyPushProvider, PushMessage, PushProvider};
+            use crate::server::notifications::PushMessage;
             let token = job
                 .payload
                 .get("token")
@@ -169,7 +169,7 @@ async fn process(job: &campus_db::jobs::JobRow) -> Result<(), String> {
                     .and_then(|v| v.as_str())
                     .map(str::to_string),
             };
-            let reference = LogOnlyPushProvider.send(token, &message).await?;
+            let reference = crate::server::web_push::deliver(token, &message).await?;
             sqlx::query(
                 "INSERT INTO notification_deliveries
                    (institution_id, channel, recipient, payload, status, sent_at, provider_ref)

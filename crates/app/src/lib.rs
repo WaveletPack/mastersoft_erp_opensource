@@ -1035,8 +1035,6 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
     let prefs = use_prefs();
     let locale = (prefs.locale)();
     let mut name = use_signal(String::new);
-    let prefs = use_prefs();
-    let locale = (prefs.locale)();
     let mut admission = use_signal(String::new);
     let mut email = use_signal(String::new);
     let mut phone = use_signal(String::new);
@@ -5417,6 +5415,60 @@ fn Settings() -> Element {
         });
     };
 
+    #[cfg(target_arch = "wasm32")]
+    let push_card = rsx! {
+        div { class: "card span-6",
+            div { class: "card-header", h3 { class: "card-title", {t(locale, "Push notifications")} } }
+            div { class: "small muted", style: "margin-bottom:8px", {t(locale, "Fee, attendance and result alerts on this device.")} }
+            ui::Button {
+                onclick: move |_| {
+                    spawn(async move {
+                        const PUSH_JS: &str = r#"
+(async () => {
+  const key = "__KEY__";
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    dioxus.send("unsupported");
+    return;
+  }
+  const padding = "=".repeat((4 - (key.length % 4)) % 4);
+  const base64 = (key + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const bytes = Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: bytes,
+  });
+  dioxus.send(JSON.stringify(subscription.toJSON()));
+})().catch((error) => dioxus.send("error:" + error));
+"#;
+                        match api::push_public_key().await {
+                            Ok(Some(key)) => {
+                                let script = PUSH_JS.replace("__KEY__", &key);
+                                let mut eval = dioxus::document::eval(&script);
+                                match eval.recv::<String>().await {
+                                    Ok(value) if value.starts_with('{') => {
+                                        match api::push_register_token(value, "web".into()).await {
+                                            Ok(_) => message.set(Some("Push notifications enabled on this device".into())),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    }
+                                    Ok(value) => error.set(Some(format!("Push subscription unavailable: {value}"))),
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            }
+                            Ok(None) => error.set(Some("Push is not configured on the server".into())),
+                            Err(err) => error.set(Some(err.to_string())),
+                        }
+                    });
+                },
+                {t(locale, "Enable push notifications")}
+            }
+        }
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let push_card = rsx! {};
+
     rsx! {
         div { class: "page",
             ui::PageHeader { eyebrow: "Account", title: t(locale, "Settings").to_string(), subtitle: Some("Appearance, security and active sessions.".into()) }
@@ -5531,6 +5583,7 @@ fn Settings() -> Element {
                         div { class: "xs", style: "margin-top:8px", "{message}" }
                     }
                 }
+                {push_card}
                 div { class: "card span-12",
                     div { class: "card-header", h3 { class: "card-title", "Active sessions" } }
                     div { class: "table-wrap",

@@ -26,6 +26,7 @@ pub mod timetable;
 pub mod totp;
 pub mod transport;
 pub mod users;
+pub mod web_push;
 
 pub use bootstrap::bootstrap;
 pub use config::Config;

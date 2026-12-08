@@ -190,6 +190,14 @@ pub async fn push_register_token(token: String, platform: String) -> Result<Stri
     Ok(id.to_string())
 }
 
+/// Returns the VAPID public key needed to subscribe to browser push.
+#[server]
+pub async fn push_public_key() -> Result<Option<String>, ServerFnError> {
+    use crate::server::auth;
+    auth::require_user().await?;
+    Ok(crate::server::web_push::vapid_keys().map(|keys| keys.public_base64()))
+}
+
 /// Queues a push notification for a user (defaults to the caller).
 #[server]
 pub async fn push_send(
