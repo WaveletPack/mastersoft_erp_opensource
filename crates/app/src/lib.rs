@@ -1757,6 +1757,7 @@ fn Fees() -> Element {
                     ("payments".into(), t(locale, "Payments").to_string()),
                     ("ledger".into(), t(locale, "Ledger").to_string()),
                     ("concessions".into(), t(locale, "Concessions").to_string()),
+                    ("structures".into(), t(locale, "Structures").to_string()),
                 ],
                 active: tab(),
                 onselect: move |value| tab.set(value),
@@ -1801,8 +1802,10 @@ fn Fees() -> Element {
                 }
             } else if tab() == "ledger" {
                 LedgerTab {}
-            } else {
+            } else if tab() == "concessions" {
                 ConcessionsCard {}
+            } else {
+                StructuresCard {}
             }
             if let Some(invoice) = selected() {
                 CollectModal {
@@ -1905,6 +1908,152 @@ fn CashClosingCard() -> Element {
                                     if let Some(variance) = row.variance_minor {
                                         span { class: if variance == 0 { "badge badge-positive" } else { "badge badge-warning" },
                                             {Money::from_minor(variance).format_inr()}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Fee structures and bulk invoice generation.
+#[component]
+fn StructuresCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut structures = use_signal(Vec::<api::FeeStructureItem>::new);
+    let mut programs = use_signal(Vec::<api::LookupOption>::new);
+    let mut name = use_signal(String::new);
+    let mut category = use_signal(String::new);
+    let mut program = use_signal(String::new);
+    let mut components = use_signal(|| "Tuition = 50000\nLibrary = 2000".to_string());
+    let mut due_on = use_signal(|| chrono::Utc::now().date_naive().to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::fee_structures().await {
+                Ok(list) => structures.set(list),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::master_programs().await {
+                programs.set(list);
+            }
+        });
+    });
+
+    let program_options = std::iter::once((String::new(), t(locale, "All programmes").to_string()))
+        .chain(programs().into_iter().map(|p| (p.id, p.label)))
+        .collect::<Vec<_>>();
+
+    let create = move |_| {
+        let parsed = components()
+            .lines()
+            .filter_map(|line| {
+                let (label, amount) = line.split_once('=')?;
+                let amount: i64 = amount.trim().parse().ok()?;
+                (!label.trim().is_empty()).then(|| api::FeeComponentItem {
+                    name: label.trim().to_string(),
+                    amount_minor: amount,
+                })
+            })
+            .collect::<Vec<_>>();
+        let program_value = program();
+        spawn(async move {
+            match api::fee_structure_create(
+                name(),
+                (!category().is_empty()).then_some(category()),
+                (!program_value.is_empty()).then_some(program_value),
+                parsed,
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Fee structure created".into()));
+                    name.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let generate = move |id: String| {
+        let due = due_on();
+        spawn(async move {
+            match api::fee_structure_generate(id, due).await {
+                Ok(count) => {
+                    message.set(Some(format!("{count} invoice(s) generated")));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "stack",
+            if let Some(message) = message() { div { class: "badge badge-positive", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
+            ui::Card { title: t(locale, "New fee structure").to_string(),
+                div { class: "form-row",
+                    ui::Field { label: t(locale, "Name").to_string(), required: true,
+                        ui::TextInput { value: "{name}", oninput: move |v| name.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Category").to_string(),
+                        ui::TextInput { value: "{category}", oninput: move |v| category.set(v) }
+                    }
+                    ui::Field { label: t(locale, "Programme").to_string(),
+                        ui::SelectInput { value: program(), options: program_options, onchange: move |value| program.set(value) }
+                    }
+                }
+                ui::Field { label: t(locale, "Components").to_string(), hint: Some("One per line: Name = amount in paise".into()),
+                    textarea { class: "textarea", rows: "3", value: "{components}", oninput: move |e: FormEvent| components.set(e.value()) }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { onclick: create, {t(locale, "Create structure")} }
+                }
+            }
+            ui::Card { title: t(locale, "Fee structures").to_string(),
+                div { class: "row", style: "margin-bottom:8px;gap:8px;align-items:flex-end",
+                    ui::Field { label: t(locale, "Invoice due date").to_string(),
+                        input { class: "input", r#type: "date", value: "{due_on}", oninput: move |e: FormEvent| due_on.set(e.value()) }
+                    }
+                }
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr {
+                            th { {t(locale, "Name")} }
+                            th { {t(locale, "Programme")} }
+                            th { {t(locale, "Components")} }
+                            th { {t(locale, "Total")} }
+                            th { {t(locale, "Invoices")} }
+                            th { "" }
+                        } }
+                        tbody {
+                            for structure in structures() {
+                                tr { key: "{structure.id}",
+                                    td { style: "font-weight:600", "{structure.name}" }
+                                    td { class: "small", {structure.program_name.clone().unwrap_or_default()} }
+                                    td { class: "xs muted",
+                                        {structure.components.iter().map(|c| format!("{} {}", c.name, Money::from_minor(c.amount_minor).format_inr())).collect::<Vec<_>>().join(" · ")}
+                                    }
+                                    td { class: "right num", {Money::from_minor(structure.total_minor).format_inr()} }
+                                    td { class: "num", "{structure.invoices}" }
+                                    td { class: "right",
+                                        ui::Button { small: true, disabled: !structure.is_active,
+                                            onclick: {
+                                                let id = structure.id.clone();
+                                                move |_| generate(id.clone())
+                                            },
+                                            {t(locale, "Generate invoices")}
                                         }
                                     }
                                 }

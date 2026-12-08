@@ -229,6 +229,83 @@ async fn core_repositories_work_against_postgres() {
     let invoice_after = after.iter().find(|i| i.id == open.id).unwrap();
     assert!(invoice_after.paid_minor <= invoice_before);
 
+    // ------------------------------------------------------- fee structures
+    let structure = campus_db::fees::create_structure(
+        &mut tx,
+        tenant,
+        "Integration structure",
+        Some("academic"),
+        None,
+        None,
+        &[
+            campus_db::fees::StructureComponent {
+                name: "Tuition".into(),
+                amount_minor: 5_000,
+            },
+            campus_db::fees::StructureComponent {
+                name: "Library".into(),
+                amount_minor: 500,
+            },
+        ],
+    )
+    .await
+    .unwrap();
+    let structures = campus_db::fees::list_structures(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(structures.iter().any(|s| s.id == structure));
+    let generated = campus_db::fees::generate_invoices(
+        &mut tx,
+        tenant,
+        structure,
+        chrono::Utc::now().date_naive() + chrono::Duration::days(30),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert!(generated > 0, "invoices are generated for active students");
+    // Regenerating for the same structure is a no-op.
+    let again = campus_db::fees::generate_invoices(
+        &mut tx,
+        tenant,
+        structure,
+        chrono::Utc::now().date_naive() + chrono::Duration::days(30),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(again, 0);
+    let (generated_invoice,): (Uuid,) = sqlx::query_as(
+        "SELECT id FROM fee_invoices WHERE institution_id = $1 AND structure_id = $2 LIMIT 1",
+    )
+    .bind(tenant)
+    .bind(structure)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let lines = campus_db::fees::list_invoice_lines(&mut tx, tenant, generated_invoice)
+        .await
+        .unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines.iter().map(|l| l.base_minor).sum::<i64>(), 5_500);
+    // A structure with a zero total is rejected.
+    assert!(
+        campus_db::fees::create_structure(
+            &mut tx,
+            tenant,
+            "Empty structure",
+            None,
+            None,
+            None,
+            &[campus_db::fees::StructureComponent {
+                name: "Free".into(),
+                amount_minor: 0
+            }],
+        )
+        .await
+        .is_err()
+    );
+
     // --------------------------------------------------------- cash closing
     let today = chrono::Utc::now().date_naive();
     let closing = campus_db::fees::close_cash_day(

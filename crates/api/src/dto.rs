@@ -1269,3 +1269,36 @@ pub struct ReportRunItem {
     pub created_at: String,
     pub created_by_name: Option<String>,
 }
+
+/// A fee structure with its components.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeeStructureItem {
+    pub id: String,
+    pub name: String,
+    pub category: Option<String>,
+    pub program_id: Option<String>,
+    pub program_name: Option<String>,
+    pub academic_year_id: Option<String>,
+    pub components: Vec<FeeComponentItem>,
+    pub total_minor: i64,
+    pub is_active: bool,
+    pub invoices: i64,
+}
+
+/// One component of a fee structure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeeComponentItem {
+    pub name: String,
+    pub amount_minor: i64,
+}
+
+/// A line item on a generated invoice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvoiceLineItem {
+    pub id: String,
+    pub name: String,
+    pub base_minor: i64,
+    pub concession_minor: i64,
+    pub tax_minor: i64,
+    pub total_minor: i64,
+}

@@ -3,8 +3,9 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    CashClosingItem, CollectPaymentInput, DuesSummaryView, FeeConcessionItem, FeeRefundItem,
-    InvoiceListItem, ListResponse, PaymentListItem, PaymentOrderView, Receipt,
+    CashClosingItem, CollectPaymentInput, DuesSummaryView, FeeComponentItem, FeeConcessionItem,
+    FeeRefundItem, FeeStructureItem, InvoiceLineItem, InvoiceListItem, ListResponse,
+    PaymentListItem, PaymentOrderView, Receipt,
 };
 use crate::server_fns::api_err;
 
@@ -667,4 +668,155 @@ pub async fn fee_cash_close(
     .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(id.to_string())
+}
+
+#[server]
+pub async fn fee_structures() -> Result<Vec<FeeStructureItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::fees::list_structures(&mut tx, context.institution.id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let components: Vec<FeeComponentItem> =
+                serde_json::from_value(row.components).unwrap_or_default();
+            let total_minor = components.iter().map(|c| c.amount_minor).sum();
+            FeeStructureItem {
+                id: row.id.to_string(),
+                name: row.name,
+                category: row.category,
+                program_id: row.program_id.map(|id| id.to_string()),
+                program_name: row.program_name,
+                academic_year_id: row.academic_year_id.map(|id| id.to_string()),
+                components,
+                total_minor,
+                is_active: row.is_active,
+                invoices: row.invoices,
+            }
+        })
+        .collect())
+}
+
+#[server]
+pub async fn fee_structure_create(
+    name: String,
+    category: Option<String>,
+    program_id: Option<String>,
+    components: Vec<FeeComponentItem>,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Create)).await?;
+    let program = program_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(|_| ServerFnError::new("invalid programme"))?;
+    let parsed = components
+        .into_iter()
+        .map(|component| campus_db::fees::StructureComponent {
+            name: component.name,
+            amount_minor: component.amount_minor,
+        })
+        .collect::<Vec<_>>();
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::fees::create_structure(
+        &mut tx,
+        context.institution.id,
+        &name,
+        category.as_deref(),
+        program,
+        None,
+        &parsed,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "create",
+        "fee_structure",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "name": name })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+/// Generates invoices for every eligible student and returns how many.
+#[server]
+pub async fn fee_structure_generate(
+    structure_id: String,
+    due_on: String,
+) -> Result<i64, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Create)).await?;
+    let structure = parse_id(&structure_id)?;
+    let due = chrono::NaiveDate::parse_from_str(&due_on, "%Y-%m-%d")
+        .map_err(|_| ServerFnError::new("invalid due date"))?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let created = campus_db::fees::generate_invoices(
+        &mut tx,
+        context.institution.id,
+        structure,
+        due,
+        context.user.id,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "generate",
+        "fee_invoice",
+        Some(&structure_id),
+        None,
+        Some(&serde_json::json!({ "created": created, "due_on": due_on })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(created)
+}
+
+#[server]
+pub async fn fee_invoice_lines(invoice_id: String) -> Result<Vec<InvoiceLineItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
+    let invoice = parse_id(&invoice_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::fees::list_invoice_lines(&mut tx, context.institution.id, invoice)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| InvoiceLineItem {
+            id: row.id.to_string(),
+            name: row.name,
+            base_minor: row.base_minor,
+            concession_minor: row.concession_minor,
+            tax_minor: row.tax_minor,
+            total_minor: row.total_minor,
+        })
+        .collect())
 }

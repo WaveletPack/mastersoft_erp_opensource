@@ -856,3 +856,232 @@ pub async fn close_cash_day(
     .map_err(|e| DbError::from_sqlx(e, "cash closing"))?;
     Ok(id)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct FeeStructureRow {
+    pub id: Uuid,
+    pub name: String,
+    pub category: Option<String>,
+    pub program_id: Option<Uuid>,
+    pub program_name: Option<String>,
+    pub academic_year_id: Option<Uuid>,
+    pub components: serde_json::Value,
+    pub is_active: bool,
+    pub invoices: i64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct StructureComponent {
+    pub name: String,
+    pub amount_minor: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct InvoiceLineRow {
+    pub id: Uuid,
+    pub name: String,
+    pub base_minor: i64,
+    pub concession_minor: i64,
+    pub tax_minor: i64,
+    pub total_minor: i64,
+}
+
+pub async fn list_structures(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+) -> DbResult<Vec<FeeStructureRow>> {
+    Ok(sqlx::query_as::<_, FeeStructureRow>(
+        "SELECT s.id, s.name, s.category, s.program_id, p.name AS program_name,
+                s.academic_year_id, s.components, s.is_active,
+                (SELECT count(*) FROM fee_invoices i WHERE i.structure_id = s.id)::bigint AS invoices
+         FROM fee_structures s
+         LEFT JOIN programs p ON p.id = s.program_id
+         WHERE s.institution_id = $1
+         ORDER BY s.is_active DESC, s.name",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_structure(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    category: Option<&str>,
+    program_id: Option<Uuid>,
+    academic_year_id: Option<Uuid>,
+    components: &[StructureComponent],
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a fee structure needs a name",
+        )));
+    }
+    if components.is_empty() || components.len() > 40 {
+        return Err(DbError::Domain(DomainError::validation(
+            "a fee structure needs between 1 and 40 components",
+        )));
+    }
+    for component in components {
+        if component.name.trim().is_empty() {
+            return Err(DbError::Domain(DomainError::validation(
+                "every component needs a name",
+            )));
+        }
+        if component.amount_minor < 0 {
+            return Err(DbError::Domain(DomainError::validation(
+                "component amounts cannot be negative",
+            )));
+        }
+    }
+    if components.iter().all(|c| c.amount_minor == 0) {
+        return Err(DbError::Domain(DomainError::validation(
+            "the structure total cannot be zero",
+        )));
+    }
+    let payload =
+        serde_json::to_value(components).map_err(|e| DbError::Integrity(e.to_string()))?;
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO fee_structures
+           (institution_id, program_id, academic_year_id, name, category, components)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(program_id)
+    .bind(academic_year_id)
+    .bind(name.trim())
+    .bind(category.map(str::trim).filter(|v| !v.is_empty()))
+    .bind(&payload)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// Generates one invoice per active student (optionally restricted to the
+/// structure's programme) that does not yet have an invoice from this
+/// structure. Returns the number of invoices created.
+pub async fn generate_invoices(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    structure_id: Uuid,
+    due_on: NaiveDate,
+    created_by: Uuid,
+) -> DbResult<i64> {
+    use campus_domain::DomainError;
+    let structure: Option<(Uuid, serde_json::Value, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT id, components, program_id, is_active
+         FROM fee_structures
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(structure_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((_, components, program_id, active)) = structure else {
+        return Err(DbError::Domain(DomainError::not_found("fee structure")));
+    };
+    if !active {
+        return Err(DbError::Domain(DomainError::conflict(
+            "the fee structure is inactive",
+        )));
+    }
+    let parsed: Vec<StructureComponent> =
+        serde_json::from_value(components).map_err(|e| DbError::Integrity(e.to_string()))?;
+    let total: i64 = parsed.iter().map(|c| c.amount_minor).sum();
+    if total <= 0 {
+        return Err(DbError::Domain(DomainError::validation(
+            "the structure total is zero",
+        )));
+    }
+
+    let students: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT s.id FROM students s
+         WHERE s.institution_id = $1 AND s.deleted_at IS NULL
+           AND s.status = 'active'
+           AND ($2::uuid IS NULL OR s.program_id = $2)
+           AND NOT EXISTS (
+               SELECT 1 FROM fee_invoices i
+               WHERE i.institution_id = s.institution_id
+                 AND i.student_id = s.id
+                 AND i.structure_id = $3
+           )
+         ORDER BY s.admission_number",
+    )
+    .bind(tenant)
+    .bind(program_id)
+    .bind(structure_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1::text))")
+        .bind(tenant.to_string())
+        .execute(&mut *conn)
+        .await?;
+    let (start,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM fee_invoices WHERE institution_id = $1")
+            .bind(tenant)
+            .fetch_one(&mut *conn)
+            .await?;
+    let payload = serde_json::to_value(&parsed).map_err(|e| DbError::Integrity(e.to_string()))?;
+    let mut created = 0i64;
+    for (index, (student_id,)) in students.iter().enumerate() {
+        let number = format!(
+            "INV-{}-{:05}",
+            due_on.format("%Y%m"),
+            start + index as i64 + 1
+        );
+        let (invoice_id,): (Uuid,) = sqlx::query_as(
+            "INSERT INTO fee_invoices
+               (institution_id, student_id, structure_id, installment_label, invoice_number,
+                due_on, base_minor, total_minor, lines, created_by)
+             VALUES ($1, $2, $3, 'Structure', $4, $5, $6, $6, $7, $8)
+             RETURNING id",
+        )
+        .bind(tenant)
+        .bind(student_id)
+        .bind(structure_id)
+        .bind(&number)
+        .bind(due_on)
+        .bind(total)
+        .bind(&payload)
+        .bind(created_by)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(|e| DbError::from_sqlx(e, "invoice"))?;
+        for component in &parsed {
+            sqlx::query(
+                "INSERT INTO fee_invoice_lines
+                   (institution_id, invoice_id, name, base_minor, total_minor)
+                 VALUES ($1, $2, $3, $4, $4)",
+            )
+            .bind(tenant)
+            .bind(invoice_id)
+            .bind(component.name.trim())
+            .bind(component.amount_minor)
+            .execute(&mut *conn)
+            .await?;
+        }
+        created += 1;
+    }
+    Ok(created)
+}
+
+pub async fn list_invoice_lines(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    invoice_id: Uuid,
+) -> DbResult<Vec<InvoiceLineRow>> {
+    Ok(sqlx::query_as::<_, InvoiceLineRow>(
+        "SELECT id, name, base_minor, concession_minor, tax_minor, total_minor
+         FROM fee_invoice_lines
+         WHERE institution_id = $1 AND invoice_id = $2
+         ORDER BY name",
+    )
+    .bind(tenant)
+    .bind(invoice_id)
+    .fetch_all(conn)
+    .await?)
+}

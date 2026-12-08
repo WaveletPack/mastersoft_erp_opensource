@@ -1790,6 +1790,52 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "The passwords do not match") => Some("கடவுச்சொற்கள் பொருந்தவில்லை"),
         (Locale::Ar, "The passwords do not match") => Some("كلمتا المرور غير متطابقتين"),
 
+        (Locale::Hi, "Structures") => Some("संरचनाएँ"),
+        (Locale::Ta, "Structures") => Some("கட்டமைப்புகள்"),
+        (Locale::Ar, "Structures") => Some("الهياكل"),
+
+        (Locale::Hi, "New fee structure") => Some("नई शुल्क संरचना"),
+        (Locale::Ta, "New fee structure") => Some("புதிய கட்டண கட்டமைப்பு"),
+        (Locale::Ar, "New fee structure") => Some("هيكل رسوم جديد"),
+
+        (Locale::Hi, "Programme") => Some("कार्यक्रम"),
+        (Locale::Ta, "Programme") => Some("திட்டம்"),
+        (Locale::Ar, "Programme") => Some("البرنامج"),
+
+        (Locale::Hi, "Components") => Some("घटक"),
+        (Locale::Ta, "Components") => Some("கூறுகள்"),
+        (Locale::Ar, "Components") => Some("المكونات"),
+
+        (Locale::Hi, "One per line: Name = amount in paise") => {
+            Some("प्रति पंक्ति एक: नाम = पैसे में राशि")
+        }
+        (Locale::Ta, "One per line: Name = amount in paise") => {
+            Some("ஒரு வரிக்கு ஒன்று: பெயர் = பைசாவில் தொகை")
+        }
+        (Locale::Ar, "One per line: Name = amount in paise") => {
+            Some("واحد في كل سطر: الاسم = المبلغ بالبيسة")
+        }
+
+        (Locale::Hi, "Create structure") => Some("संरचना बनाएँ"),
+        (Locale::Ta, "Create structure") => Some("கட்டமைப்பை உருவாக்கு"),
+        (Locale::Ar, "Create structure") => Some("إنشاء هيكل"),
+
+        (Locale::Hi, "Fee structures") => Some("शुल्क संरचनाएँ"),
+        (Locale::Ta, "Fee structures") => Some("கட்டண கட்டமைப்புகள்"),
+        (Locale::Ar, "Fee structures") => Some("هياكل الرسوم"),
+
+        (Locale::Hi, "Invoice due date") => Some("चालान देय तिथि"),
+        (Locale::Ta, "Invoice due date") => Some("விலைப்பட்டியல் கடைசி தேதி"),
+        (Locale::Ar, "Invoice due date") => Some("تاريخ استحقاق الفاتورة"),
+
+        (Locale::Hi, "Generate invoices") => Some("चालान बनाएँ"),
+        (Locale::Ta, "Generate invoices") => Some("விலைப்பட்டியல்களை உருவாக்கு"),
+        (Locale::Ar, "Generate invoices") => Some("إنشاء الفواتير"),
+
+        (Locale::Hi, "All programmes") => Some("सभी कार्यक्रम"),
+        (Locale::Ta, "All programmes") => Some("அனைத்து திட்டங்கள்"),
+        (Locale::Ar, "All programmes") => Some("كل البرامج"),
+
         _ => None,
     };
     translated.unwrap_or(key)
