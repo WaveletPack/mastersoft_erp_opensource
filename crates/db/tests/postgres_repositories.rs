@@ -173,6 +173,64 @@ async fn core_repositories_work_against_postgres() {
         .await
         .unwrap();
 
+    // Refund the payment just collected; approving it restores the invoice.
+    let invoice_before = invoices
+        .iter()
+        .find(|i| i.id == open.id)
+        .unwrap()
+        .paid_minor;
+    let refund = campus_db::fees::request_refund(
+        &mut tx,
+        tenant,
+        receipt.payment_id,
+        100,
+        "Integration refund",
+        admin.id,
+    )
+    .await
+    .unwrap();
+    let refunds = campus_db::fees::list_refunds(&mut tx, tenant, 20)
+        .await
+        .unwrap();
+    assert!(
+        refunds
+            .iter()
+            .any(|r| r.id == refund && r.status == "pending")
+    );
+    // Over-refunding the same payment is rejected.
+    assert!(
+        campus_db::fees::request_refund(
+            &mut tx,
+            tenant,
+            receipt.payment_id,
+            100,
+            "Too much",
+            admin.id,
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        campus_db::fees::decide_refund(&mut tx, tenant, refund, true, admin.id)
+            .await
+            .unwrap()
+    );
+    let refunded = campus_db::fees::list_refunds(&mut tx, tenant, 20)
+        .await
+        .unwrap();
+    assert!(
+        refunded
+            .iter()
+            .any(|r| r.id == refund && r.status == "processed")
+    );
+    let after = campus_db::fees::list_invoices(&mut tx, tenant, None, None, 20, 0)
+        .await
+        .unwrap();
+    let invoice_after = after.iter().find(|i| i.id == open.id).unwrap();
+    assert!(invoice_after.paid_minor <= invoice_before);
+
+    // ---------------------------------------------------------- accounting
+
     // ---------------------------------------------------------- attendance
     let sessions = campus_db::attendance::list_sessions(&mut tx, tenant, None, None, 20)
         .await

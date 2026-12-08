@@ -914,3 +914,16 @@ pub struct TrialBalance {
     pub expense_minor: i64,
     pub net_minor: i64,
 }
+
+/// A fee refund request with its payment details.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeeRefundItem {
+    pub id: String,
+    pub payment_id: String,
+    pub receipt_number: String,
+    pub student_name: String,
+    pub amount_minor: i64,
+    pub reason: String,
+    pub status: String,
+    pub created_at: String,
+}

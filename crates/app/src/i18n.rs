@@ -1135,6 +1135,26 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Expense") => Some("செலவு"),
         (Locale::Ar, "Expense") => Some("المصروفات"),
 
+        (Locale::Hi, "Refunds") => Some("धनवापसी"),
+        (Locale::Ta, "Refunds") => Some("திருப்பிச் செலுத்தல்கள்"),
+        (Locale::Ar, "Refunds") => Some("المبالغ المستردة"),
+
+        (Locale::Hi, "Payment") => Some("भुगतान"),
+        (Locale::Ta, "Payment") => Some("பணம் செலுத்தல்"),
+        (Locale::Ar, "Payment") => Some("الدفعة"),
+
+        (Locale::Hi, "Reason") => Some("कारण"),
+        (Locale::Ta, "Reason") => Some("காரணம்"),
+        (Locale::Ar, "Reason") => Some("السبب"),
+
+        (Locale::Hi, "Request refund") => Some("धनवापसी अनुरोध"),
+        (Locale::Ta, "Request refund") => Some("திருப்பிச் செலுத்தலைக் கோரு"),
+        (Locale::Ar, "Request refund") => Some("طلب استرداد"),
+
+        (Locale::Hi, "Process") => Some("संसाधित करें"),
+        (Locale::Ta, "Process") => Some("செயலாக்கு"),
+        (Locale::Ar, "Process") => Some("معالجة"),
+
         _ => None,
     };
     translated.unwrap_or(key)

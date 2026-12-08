@@ -1560,6 +1560,7 @@ fn Fees() -> Element {
                             "Download receipt PDF"
                         }
                     }
+                    RefundsCard { payments: payments(), on_change: move |_| revision += 1 }
                 }
             } else {
                 LedgerTab {}
@@ -1573,6 +1574,148 @@ fn Fees() -> Element {
                         receipt.set(Some(value));
                         revision += 1;
                     },
+                }
+            }
+        }
+    }
+}
+
+/// Refund requests against collected payments, with approval.
+#[component]
+fn RefundsCard(payments: Vec<PaymentListItem>, on_change: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut refunds = use_signal(Vec::<api::FeeRefundItem>::new);
+    let mut payment = use_signal(String::new);
+    let mut amount = use_signal(String::new);
+    let mut reason = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::fee_refunds(Some(50)).await {
+                Ok(rows) => refunds.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let payment_options = payments
+        .iter()
+        .filter(|p| p.status == "success")
+        .map(|p| {
+            (
+                p.id.clone(),
+                format!(
+                    "{} · {} · {}",
+                    p.receipt_number,
+                    p.student_name,
+                    Money::from_minor(p.amount_minor).format_inr()
+                ),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    let request = move |_| {
+        let value: i64 = amount().trim().parse().unwrap_or(0);
+        if payment().is_empty() || value <= 0 || reason().trim().is_empty() {
+            error.set(Some("Choose a payment, an amount and a reason".into()));
+            return;
+        }
+        spawn(async move {
+            match api::fee_refund_request(payment(), value, reason()).await {
+                Ok(_) => {
+                    message.set(Some("Refund requested".into()));
+                    amount.set(String::new());
+                    reason.set(String::new());
+                    revision += 1;
+                    on_change.call(());
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let decide = move |id: String, approve: bool| {
+        spawn(async move {
+            match api::fee_refund_decide(id, approve).await {
+                Ok(_) => {
+                    message.set(Some(if approve {
+                        "Refund processed".into()
+                    } else {
+                        "Refund rejected".into()
+                    }));
+                    revision += 1;
+                    on_change.call(());
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        ui::Card { title: t(locale, "Refunds").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Payment").to_string(),
+                    ui::SelectInput { value: payment(), options: payment_options, onchange: move |value| payment.set(value) }
+                }
+                ui::Field { label: t(locale, "Amount (paise)").to_string(),
+                    ui::TextInput { value: "{amount}", kind: "number", oninput: move |v| amount.set(v) }
+                }
+                ui::Field { label: t(locale, "Reason").to_string(),
+                    ui::TextInput { value: "{reason}", oninput: move |v| reason.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: request, {t(locale, "Request refund")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Receipt")} }
+                        th { {t(locale, "Student")} }
+                        th { {t(locale, "Total")} }
+                        th { {t(locale, "Reason")} }
+                        th { {t(locale, "Status")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for refund in refunds() {
+                            tr { key: "{refund.id}",
+                                td { class: "mono small", "{refund.receipt_number}" }
+                                td { "{refund.student_name}" }
+                                td { class: "right num", {Money::from_minor(refund.amount_minor).format_inr()} }
+                                td { "{refund.reason}" }
+                                td { span { class: "badge", "{refund.status}" } }
+                                td { class: "right",
+                                    if refund.status == "pending" {
+                                        ui::Button {
+                                            small: true,
+                                            variant: ui::ButtonVariant::Primary,
+                                            onclick: {
+                                                let id = refund.id.clone();
+                                                move |_| decide(id.clone(), true)
+                                            },
+                                            {t(locale, "Process")}
+                                        }
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = refund.id.clone();
+                                                move |_| decide(id.clone(), false)
+                                            },
+                                            {t(locale, "Reject")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

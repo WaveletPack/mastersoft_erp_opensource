@@ -353,3 +353,172 @@ pub async fn day_book(conn: &mut PgConnection, tenant: Uuid, date: NaiveDate) ->
         total_refunded_minor: refunded,
     })
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct RefundRow {
+    pub id: Uuid,
+    pub payment_id: Uuid,
+    pub receipt_number: String,
+    pub student_name: String,
+    pub amount_minor: i64,
+    pub reason: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn list_refunds(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    limit: i64,
+) -> DbResult<Vec<RefundRow>> {
+    Ok(sqlx::query_as::<_, RefundRow>(
+        "SELECT r.id, r.payment_id, p.receipt_number, s.full_name AS student_name,
+                r.amount_minor, r.reason, r.status, r.created_at
+         FROM fee_refunds r
+         JOIN fee_payments p ON p.id = r.payment_id
+         JOIN students s ON s.id = p.student_id
+         WHERE r.institution_id = $1
+         ORDER BY r.created_at DESC
+         LIMIT $2",
+    )
+    .bind(tenant)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Requests a refund against a successful payment, capped at the unrefunded
+/// balance of that payment.
+pub async fn request_refund(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    payment_id: Uuid,
+    amount_minor: i64,
+    reason: &str,
+    requested_by: Uuid,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if amount_minor <= 0 {
+        return Err(DbError::Domain(DomainError::validation(
+            "refund amount must be positive",
+        )));
+    }
+    if reason.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a refund needs a reason",
+        )));
+    }
+    let remaining: Option<(i64,)> = sqlx::query_as(
+        "SELECT (p.amount_minor - coalesce((
+                    SELECT sum(r.amount_minor) FROM fee_refunds r
+                    WHERE r.payment_id = p.id
+                      AND r.status IN ('pending','approved','processed')
+                ), 0))::bigint
+         FROM fee_payments p
+         WHERE p.institution_id = $1 AND p.id = $2 AND p.status = 'success'",
+    )
+    .bind(tenant)
+    .bind(payment_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((remaining,)) = remaining else {
+        return Err(DbError::Domain(DomainError::not_found(
+            "refundable payment",
+        )));
+    };
+    if amount_minor > remaining {
+        return Err(DbError::Domain(DomainError::validation(format!(
+            "refund exceeds the remaining {remaining} paise of this payment"
+        ))));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO fee_refunds (institution_id, payment_id, amount_minor, reason, requested_by)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(payment_id)
+    .bind(amount_minor)
+    .bind(reason.trim())
+    .bind(requested_by)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+/// Approves (processing the refund) or rejects a pending refund.
+///
+/// Processing reduces the invoice's paid amount and recomputes its status;
+/// the payment flips to `refunded` once its processed refunds cover it.
+pub async fn decide_refund(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    refund_id: Uuid,
+    approve: bool,
+    processed_by: Uuid,
+) -> DbResult<bool> {
+    let row: Option<(Uuid, i64, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT r.payment_id, r.amount_minor, r.status, p.invoice_id
+         FROM fee_refunds r
+         JOIN fee_payments p ON p.id = r.payment_id
+         WHERE r.institution_id = $1 AND r.id = $2
+         FOR UPDATE OF r",
+    )
+    .bind(tenant)
+    .bind(refund_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((payment_id, amount_minor, status, invoice_id)) = row else {
+        return Err(DbError::NotFound);
+    };
+    if status != "pending" && status != "approved" {
+        return Err(DbError::Conflict(format!("refund is already {status}")));
+    }
+    let new_status = if approve { "processed" } else { "rejected" };
+    sqlx::query(
+        "UPDATE fee_refunds
+         SET status = $3, processed_by = $4, processed_at = now()
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(refund_id)
+    .bind(new_status)
+    .bind(processed_by)
+    .execute(&mut *conn)
+    .await?;
+    if !approve {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE fee_payments p
+         SET status = CASE WHEN (
+                SELECT coalesce(sum(r.amount_minor), 0) FROM fee_refunds r
+                WHERE r.payment_id = p.id AND r.status = 'processed'
+             ) >= p.amount_minor THEN 'refunded' ELSE p.status END
+         WHERE p.institution_id = $1 AND p.id = $2",
+    )
+    .bind(tenant)
+    .bind(payment_id)
+    .execute(&mut *conn)
+    .await?;
+    if let Some(invoice_id) = invoice_id {
+        sqlx::query(
+            "UPDATE fee_invoices
+             SET paid_minor = greatest(0, paid_minor - $3),
+                 status = CASE
+                    WHEN paid_minor - $3 <= 0 THEN
+                        CASE WHEN due_on < CURRENT_DATE THEN 'overdue' ELSE 'issued' END
+                    WHEN paid_minor - $3 >= total_minor THEN 'paid'
+                    ELSE 'partially_paid' END,
+                 version = version + 1,
+                 updated_at = now()
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(invoice_id)
+        .bind(amount_minor)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(true)
+}

@@ -3,8 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    CollectPaymentInput, DuesSummaryView, InvoiceListItem, ListResponse, PaymentListItem,
-    PaymentOrderView, Receipt,
+    CollectPaymentInput, DuesSummaryView, FeeRefundItem, InvoiceListItem, ListResponse,
+    PaymentListItem, PaymentOrderView, Receipt,
 };
 use crate::server_fns::api_err;
 
@@ -360,4 +360,104 @@ pub async fn payment_settle(
         paid_at: receipt.paid_at.to_rfc3339(),
         remaining_minor: receipt.remaining_minor,
     })
+}
+
+#[server]
+pub async fn fee_refunds(limit: Option<i64>) -> Result<Vec<FeeRefundItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let rows = campus_db::fees::list_refunds(&mut tx, context.institution.id, limit.unwrap_or(50))
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| FeeRefundItem {
+            id: r.id.to_string(),
+            payment_id: r.payment_id.to_string(),
+            receipt_number: r.receipt_number,
+            student_name: r.student_name,
+            amount_minor: r.amount_minor,
+            reason: r.reason,
+            status: r.status,
+            created_at: r.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn fee_refund_request(
+    payment_id: String,
+    amount_minor: i64,
+    reason: String,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Update)).await?;
+    let payment = parse_id(&payment_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let id = campus_db::fees::request_refund(
+        &mut tx,
+        context.institution.id,
+        payment,
+        amount_minor,
+        &reason,
+        context.user.id,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "request",
+        "fee_refund",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "payment_id": payment_id, "amount_minor": amount_minor, "reason": reason })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+#[server]
+pub async fn fee_refund_decide(refund_id: String, approve: bool) -> Result<bool, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::Approve)).await?;
+    let id = parse_id(&refund_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let processed = campus_db::fees::decide_refund(
+        &mut tx,
+        context.institution.id,
+        id,
+        approve,
+        context.user.id,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        if approve { "refund" } else { "reject_refund" },
+        "fee_refund",
+        Some(&refund_id),
+        None,
+        Some(&serde_json::json!({ "approve": approve })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(processed)
 }
