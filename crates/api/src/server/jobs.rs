@@ -143,6 +143,46 @@ async fn process(job: &campus_db::jobs::JobRow) -> Result<(), String> {
                 }
             }
         }
+        "push" => {
+            use crate::server::notifications::{LogOnlyPushProvider, PushMessage, PushProvider};
+            let token = job
+                .payload
+                .get("token")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "push job needs a token".to_string())?;
+            let message = PushMessage {
+                title: job
+                    .payload
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("CampusRS")
+                    .to_string(),
+                body: job
+                    .payload
+                    .get("body")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                url: job
+                    .payload
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string),
+            };
+            let reference = LogOnlyPushProvider.send(token, &message).await?;
+            sqlx::query(
+                "INSERT INTO notification_deliveries
+                   (institution_id, channel, recipient, payload, status, sent_at, provider_ref)
+                 VALUES ($1,'push',$2,$3,'sent',now(),$4)",
+            )
+            .bind(tenant)
+            .bind(token)
+            .bind(&job.payload)
+            .bind(reference)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
         other => return Err(format!("unknown job kind: {other}")),
     }
     tx.commit().await.map_err(|e| e.to_string())?;

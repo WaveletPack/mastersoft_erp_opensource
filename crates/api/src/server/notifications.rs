@@ -116,3 +116,60 @@ mod tests {
         assert!(registry.send(&message).await.is_ok());
     }
 }
+
+/// A push payload delivered to a device token.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PushMessage {
+    pub title: String,
+    pub body: String,
+    pub url: Option<String>,
+}
+
+/// Transport for push notifications. Web push needs VAPID keys; the
+/// development provider logs instead.
+#[async_trait]
+pub trait PushProvider: Send + Sync {
+    fn name(&self) -> &'static str;
+    async fn send(&self, token: &str, message: &PushMessage) -> Result<String, String>;
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct LogOnlyPushProvider;
+
+#[async_trait]
+impl PushProvider for LogOnlyPushProvider {
+    fn name(&self) -> &'static str {
+        "log"
+    }
+
+    async fn send(&self, token: &str, message: &PushMessage) -> Result<String, String> {
+        if token.trim().is_empty() {
+            return Err("push token is required".into());
+        }
+        let reference = format!("push-log-{}", Uuid::new_v4().simple());
+        tracing::info!(
+            provider_ref = %reference,
+            token_suffix = %&token[token.len().saturating_sub(6)..],
+            title = %message.title,
+            "push notification delivered by log-only provider"
+        );
+        Ok(reference)
+    }
+}
+
+#[cfg(test)]
+mod push_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn log_provider_requires_a_token() {
+        let provider = LogOnlyPushProvider;
+        let message = PushMessage {
+            title: "Hello".into(),
+            body: "Body".into(),
+            url: None,
+        };
+        assert!(provider.send("device-token-123", &message).await.is_ok());
+        assert!(provider.send("", &message).await.is_err());
+    }
+}

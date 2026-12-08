@@ -167,3 +167,57 @@ pub async fn sync_push(operations: Vec<SyncOperation>) -> Result<SyncPushResult,
         .await
         .map_err(Into::into)
 }
+
+/// Registers this device's push token for the signed-in user.
+#[server]
+pub async fn push_register_token(token: String, platform: String) -> Result<String, ServerFnError> {
+    use crate::server::{auth, request};
+    use campus_domain::rbac::Module;
+    let context = auth::require_user().await?;
+    let mut tx = request::scope(campus_domain::rbac::Permission::view(Module::Notifications))
+        .await?
+        .tx;
+    let id = campus_db::push::register(
+        &mut tx,
+        context.institution.id,
+        context.user.id,
+        &platform,
+        &token,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(id.to_string())
+}
+
+/// Queues a push notification for a user (defaults to the caller).
+#[server]
+pub async fn push_send(
+    title: String,
+    body: String,
+    user_id: Option<String>,
+) -> Result<i64, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Notifications, Action::Create)).await?;
+    let target = match user_id {
+        Some(value) => {
+            uuid::Uuid::parse_str(&value).map_err(|_| ServerFnError::new("invalid user id"))?
+        }
+        None => context.user.id,
+    };
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let tokens = campus_db::push::list_for_user(&mut tx, context.institution.id, target)
+        .await
+        .map_err(api_err)?;
+    let mut queued = 0i64;
+    for token in tokens {
+        let payload = serde_json::json!({ "token": token.token, "title": title, "body": body });
+        campus_db::jobs::enqueue(&mut tx, Some(context.institution.id), "push", &payload, 100)
+            .await
+            .map_err(api_err)?;
+        queued += 1;
+    }
+    tx.commit().await.map_err(api_err)?;
+    Ok(queued)
+}

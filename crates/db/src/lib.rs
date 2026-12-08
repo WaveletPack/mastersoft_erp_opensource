@@ -22,6 +22,7 @@ pub mod jobs;
 pub mod notifications;
 pub mod offline;
 pub mod pool;
+pub mod push;
 pub mod reports;
 pub mod seed;
 pub mod students;
