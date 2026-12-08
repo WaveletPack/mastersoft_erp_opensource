@@ -756,6 +756,7 @@ fn Students() -> Element {
     let mut offset = use_signal(|| 0i64);
     let mut revision = use_signal(|| 0u64);
     let mut data = use_signal(|| None::<ListResponse<StudentListItem>>);
+    let mut csv_data = use_signal(|| None::<String>);
     let mut error = use_signal(|| None::<String>);
     let mut show_new = use_signal(|| false);
 
@@ -860,6 +861,25 @@ fn Students() -> Element {
                         option { value: "suspended", "Suspended" }
                     }
                     ui::Button { small: true, onclick: move |_| { offset.set(0); revision += 1; }, "Search" }
+                    ui::Button {
+                        small: true,
+                        onclick: move |_| {
+                            spawn(async move {
+                                let q = query();
+                                let st = status();
+                                let filter = StudentQuery {
+                                    query: (!q.is_empty()).then_some(q),
+                                    status: (!st.is_empty()).then_some(st),
+                                    ..Default::default()
+                                };
+                                match api::students_export_csv(filter).await {
+                                    Ok(data) => csv_data.set(Some(data)),
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            });
+                        },
+                        "Export CSV"
+                    }
                 }),
                 footer: Some(rsx! {
                     div { class: "pagination",
@@ -877,6 +897,15 @@ fn Students() -> Element {
                     }
                 }),
                 {rows}
+            }
+            if let Some(csv) = csv_data() {
+                a {
+                    class: "btn btn-sm",
+                    style: "margin-top:8px",
+                    href: "data:text/csv;base64,{csv}",
+                    download: "students.csv",
+                    "Download CSV"
+                }
             }
             if show_new() {
                 NewStudentModal {
@@ -1108,6 +1137,7 @@ fn Fees() -> Element {
     let mut revision = use_signal(|| 0u64);
     let mut selected = use_signal(|| None::<InvoiceListItem>);
     let mut receipt = use_signal(|| None::<Receipt>);
+    let mut receipt_pdf = use_signal(|| None::<(String, String)>);
 
     use_effect(move || {
         let _ = revision();
@@ -1171,6 +1201,24 @@ fn Fees() -> Element {
                     td { class: "right num", {Money::from_minor(payment.amount_minor).format_inr()} }
                     td { span { class: "badge", "{payment.method}" } }
                     td { class: "xs muted", "{payment.paid_at}" }
+                    td { class: "right",
+                        ui::Button {
+                            small: true,
+                            onclick: {
+                                let payment_id = payment.id.clone();
+                                move |_| {
+                                    let payment_id = payment_id.clone();
+                                    spawn(async move {
+                                        match api::fee_receipt_pdf(payment_id.clone()).await {
+                                            Ok(data) => receipt_pdf.set(Some((payment_id, data))),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            "Receipt"
+                        }
+                    }
                 }
             }
         })
@@ -1229,9 +1277,19 @@ fn Fees() -> Element {
                     {invoice_rows.into_iter()}
                 }
             } else {
-                ui::Table {
-                    headers: vec!["Receipt".into(), "Student".into(), "Invoice".into(), "Amount".into(), "Method".into(), "Paid at".into()],
-                    {payment_rows.into_iter()}
+                div { class: "stack",
+                    ui::Table {
+                        headers: vec!["Receipt".into(), "Student".into(), "Invoice".into(), "Amount".into(), "Method".into(), "Paid at".into(), "".into()],
+                        {payment_rows.into_iter()}
+                    }
+                    if let Some((id, data)) = receipt_pdf() {
+                        a {
+                            class: "btn btn-sm",
+                            href: "data:application/pdf;base64,{data}",
+                            download: "receipt-{id}.pdf",
+                            "Download receipt PDF"
+                        }
+                    }
                 }
             }
             if let Some(invoice) = selected() {

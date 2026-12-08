@@ -357,3 +357,71 @@ pub async fn master_academic_years() -> Result<Vec<LookupOption>, ServerFnError>
         })
         .collect())
 }
+
+/// Exports students (up to 5,000) as base64-encoded CSV.
+#[server]
+pub async fn students_export_csv(query: StudentQuery) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use base64::Engine;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Export)).await?;
+    let filter = campus_db::students::StudentFilter {
+        query: query.query,
+        status: query.status,
+        program_id: parse_opt_id(query.program_id)?,
+        section_id: parse_opt_id(query.section_id)?,
+        batch_id: parse_opt_id(query.batch_id)?,
+    };
+    let mut tx = tenant_tx(&context).await?;
+    let mut rows = Vec::new();
+    let mut offset = 0i64;
+    loop {
+        let (page, _) = campus_db::students::list_students(
+            &mut tx,
+            context.institution.id,
+            &filter,
+            200,
+            offset,
+            false,
+        )
+        .await
+        .map_err(api_err)?;
+        let count = page.len() as i64;
+        rows.extend(page);
+        if count < 200 || rows.len() >= 5_000 {
+            break;
+        }
+        offset += 200;
+    }
+    tx.commit().await.map_err(api_err)?;
+    fn field(value: &str) -> String {
+        if value.contains([',', '"', '\n']) {
+            format!("\"{}\"", value.replace('"', "\"\""))
+        } else {
+            value.to_string()
+        }
+    }
+    let mut out = String::from(
+        "admission_number,roll_number,full_name,email,phone,status,program,section,batch,category,admitted_on\n",
+    );
+    for r in rows {
+        out.push_str(
+            &[
+                field(&r.admission_number),
+                field(r.roll_number.as_deref().unwrap_or("")),
+                field(&r.full_name),
+                field(r.email.as_deref().unwrap_or("")),
+                field(r.phone.as_deref().unwrap_or("")),
+                field(&r.status),
+                field(r.program_name.as_deref().unwrap_or("")),
+                field(r.section_name.as_deref().unwrap_or("")),
+                field(r.batch_name.as_deref().unwrap_or("")),
+                field(&r.category),
+                r.admitted_on.map(|d| d.to_string()).unwrap_or_default(),
+            ]
+            .join(","),
+        );
+        out.push('\n');
+    }
+    Ok(base64::engine::general_purpose::STANDARD.encode(out))
+}

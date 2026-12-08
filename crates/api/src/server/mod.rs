@@ -4,6 +4,7 @@ pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod crypto;
+pub mod documents;
 pub mod jobs;
 pub mod notifications;
 pub mod payments;

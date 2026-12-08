@@ -179,3 +179,58 @@ pub async fn fees_payments(
         None,
     ))
 }
+
+/// Renders a fee receipt as a base64-encoded PDF for download.
+#[server]
+pub async fn fee_receipt_pdf(payment_id: String) -> Result<String, ServerFnError> {
+    use crate::server::{auth, documents::ReceiptDocument};
+    use base64::Engine;
+    use campus_domain::Money;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Fees, Action::View)).await?;
+    let id = parse_id(&payment_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let row: Option<(
+        String,
+        String,
+        String,
+        String,
+        i64,
+        String,
+        chrono::DateTime<chrono::Utc>,
+        Option<String>,
+        i64,
+    )> = sqlx::query_as(
+        r#"SELECT p.receipt_number, s.full_name, s.admission_number,
+                      coalesce(i.invoice_number, ''), p.amount_minor, p.method, p.paid_at,
+                      u.display_name, coalesce(i.total_minor - i.paid_minor, 0)::bigint
+               FROM fee_payments p
+               JOIN students s ON s.id = p.student_id
+               LEFT JOIN fee_invoices i ON i.id = p.invoice_id
+               LEFT JOIN users u ON u.id = p.recorded_by
+               WHERE p.institution_id = $1 AND p.id = $2"#,
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(api_err)?;
+    let Some(row) = row else {
+        return Err(ServerFnError::new("payment not found"));
+    };
+    tx.commit().await.map_err(api_err)?;
+    let pdf = crate::server::documents::receipt_pdf(&ReceiptDocument {
+        institution: context.institution.name.clone(),
+        address: context.institution.short_name.clone().unwrap_or_default(),
+        receipt_number: row.0,
+        student_name: row.1,
+        admission_number: row.2,
+        invoice_number: row.3,
+        amount: Money::from_minor(row.4),
+        method: row.5,
+        paid_at: row.6,
+        recorded_by: row.7,
+        remaining: Money::from_minor(row.8),
+    });
+    Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
+}
