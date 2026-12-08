@@ -179,8 +179,10 @@ unless noted.
 - Exams & results: events, marks entry, result list and publish.
 - Fees: invoices, dues, offline collection, receipts (PDF), payment history,
   sandbox gateway order + signature-verified settlement, refund
-  request/approval that restores the invoice, chart of accounts, balanced
-  voucher posting and the trial balance with income/expense totals.
+  request/approval that restores the invoice, concessions that discount open
+  invoices on approval, fee structures with bulk invoice generation, chart of
+  accounts, balanced voucher posting, the trial balance with income/expense
+  totals and daily cash closing with variance reconciliation.
 - Reports: saved filters and CSV execution. Notifications inbox. Dashboard.
 
 ### Operations
@@ -200,12 +202,25 @@ unless noted.
   server-side auto-grading.
 - Accreditation: framework data collection, verification, delete.
 - LMS: assignments (create per course), student submissions and faculty
-  grading with marks validation; discussion threads with replies; quizzes
-  with a question builder, student attempts and server-side auto-grading.
+  grading with marks validation; course materials (links and notes);
+  discussion threads with replies; quizzes with a question builder, student
+  attempts and server-side auto-grading.
+- Events: registration/cancellation, my registrations and an attendance
+  roster.
+- Inventory: item catalogue, stock per location, receipt/issue/adjustment
+  movements that can never drive stock negative.
+- Exams: grading scales and exam schemes; revaluation requests that revise
+  the result course on approval.
 - Generic module pages with real data for the remaining directories.
 
 ### Platform and quality
-- 117-table schema, 109 tables under forced RLS; tenant-scoped transactions.
+- 116-table schema, 109 tables under forced RLS; tenant-scoped transactions.
+- Local object storage for generated documents: issued ID cards,
+  certificates and offer letters persist as student attachments / applicant
+  documents and can be downloaded and verified later.
+- Notification templates with rendering and in-app delivery, report-export
+  history, one-time password-reset links (admin issued) and generic
+  idempotency keys.
 - Payments gateway trait (manual, sandbox, Razorpay-style signature only),
   Postgres job worker + notification/push provider hooks, offline SQLite
   outbox + server sync endpoint, service worker, i18n catalogs (en/hi/ta/ar),
@@ -218,11 +233,14 @@ unless noted.
 - CSP and hardening headers (nosniff, frame denial, referrer and permissions
   policy, COOP) on every response; Origin validation for cookie sessions.
 - Domain tests: 76 unit/property tests. UI SSR tests: 5. App SSR tests: 5.
-  API tests: 31 (including the Postgres integration suite).
+  API tests: 34 (including the Postgres integration suite).
 - Postgres integration tests cover auth, academics, students, fees,
   attendance, exams, dashboard, notifications, audit, jobs, admissions,
-  operations, library, hostel, transport, payroll, helpdesk, placement, OBE
-  and online exams.
+  operations, library, hostel, transport, payroll, helpdesk, placement, OBE,
+  online exams, accounting, refunds, concessions, cash closing, fee
+  structures, student leaves, LMS, mess, fleet, HR, events, inventory,
+  templates, report runs, password resets, revaluations, documents and
+  idempotency.
 - 50k-student list benchmark: p95 65–92 ms (budget 100 ms).
 
 ### Cannot be completed in this environment

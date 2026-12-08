@@ -31,6 +31,8 @@ Codes: `unauthorized`, `forbidden`, `rate_limited`, `not_found`,
 | `revoke_session(id)` | signed in | Revokes one of the caller's sessions |
 | `revoke_other_sessions()` | signed in | Revokes all others |
 | `change_password(old, new)` | signed in | Rehashes and revokes other sessions |
+| `password_reset_link(user_id)` | `users:update` | One-time token for an administrator to share |
+| `password_reset_confirm(token, new_password)` | public | Sets the password and revokes all sessions |
 
 `SessionUser`: `user_id`, `institution_id`, `institution_name`, `email`,
 `display_name`, `roles`, `permissions` (`*` for super admins),
@@ -56,6 +58,19 @@ Codes: `unauthorized`, `forbidden`, `rate_limited`, `not_found`,
 
 `dashboard_summary()` requires `dashboard:view` and returns counters, a
 six-month fee trend, the admission funnel and a 14-day attendance heatmap.
+
+## Documents, attachments and applicant files
+
+Generated PDFs are also stored server-side under `CAMPUS_UPLOAD_DIR`
+(default `data/uploads`) so they can be retrieved later.
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `student_attachments(student_id)` | `students:view` | Issued documents |
+| `attachment_download(attachment_id)` | `students:view` | Base64 bytes |
+| `applicant_documents(applicant_id)` | `admissions:view` | Documents on file |
+| `applicant_document_download(document_id)` | `admissions:view` | Base64 bytes |
+| `applicant_document_verify(document_id, status, notes)` | `admissions:update` | `pending`, `verified`, `rejected` |
 
 ## Documents (PDF, returned as base64)
 

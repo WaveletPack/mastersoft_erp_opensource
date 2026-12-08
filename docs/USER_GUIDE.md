@@ -95,7 +95,14 @@ impersonated user and the administrator.
 - **Ledger** tab: maintain the chart of accounts, post balanced vouchers
   (debit account, credit account, amount) and read the trial balance with
   income, expense and net totals.
-- Saved filters in **Reports** export fee data to CSV/XLSX/PDF.
+- **Structures**: define a fee structure (components with amounts) and
+  generate one invoice per eligible student with a due date; generating twice
+  for the same structure creates nothing new.
+- **Ledger → Cash closing**: close a business day with an optional counted
+  amount; the closing reconciles opening + collections - refunds and shows
+  the variance.
+- Saved filters in **Reports** export fee data to CSV/XLSX/PDF; every export
+  is recorded under **Recent exports**.
 
 ## Exam Controller
 
@@ -108,6 +115,12 @@ impersonated user and the administrator.
   marks, correct options) and monitor timed attempts.
 - **Accreditation**: collect metric values per framework and year, verify
   them and delete mistakes.
+- **Exam configuration** (bottom of Exams): define grading scales with bands
+  and a default, and exam schemes with weighted components and a pass
+  percentage.
+- **Results → Revaluations**: file a revaluation for a subject (reason and
+  fee). An approver enters the revised percentage and revises, or rejects;
+  a revision updates the result course percentage and pass flag.
 
 ## Head of Department
 
@@ -172,6 +185,24 @@ impersonated user and the administrator.
 - **HR**: mark staff attendance for a day, maintain leave types with annual
   quotas, and file leave requests that an approver approves or rejects.
   Overlapping requests for the same staff member are refused.
+
+## Events and inventory
+
+- **Events**: register or cancel for an event, see your registrations, and
+  staff can open the attendee roster to mark attendance.
+- **Inventory**: create items (SKU, unit, reorder level, unit cost), record
+  receipts, issues and adjustments per location, and watch low stock. Stock
+  can never go negative.
+
+## Notifications and account recovery
+
+- **Notifications → Templates**: maintain message templates (code, channel,
+  locale, subject, body with `{{placeholders}}`), toggle them, and send an
+  in-app template to a recipient.
+- **Forgot password**: an administrator opens **Users**, issues a **Reset
+  link** for the account and shares it. The user opens `/reset/<token>`,
+  chooses a new password, and every old session is revoked. Links expire
+  after an hour and work once.
 
 ## Student
 
