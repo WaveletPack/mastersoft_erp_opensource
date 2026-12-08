@@ -1006,3 +1006,27 @@ pub struct HostelOutpassItem {
     pub status: String,
     pub decided_at: Option<String>,
 }
+
+/// A mess plan with its active subscriber count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessPlanItem {
+    pub id: String,
+    pub name: String,
+    pub monthly_minor: i64,
+    pub is_active: bool,
+    pub subscribers: i64,
+}
+
+/// A student's mess subscription.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessSubscriptionItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub plan_name: String,
+    pub monthly_minor: i64,
+    pub starts_on: String,
+    pub ends_on: Option<String>,
+    pub status: String,
+}

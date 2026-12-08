@@ -963,6 +963,66 @@ async fn core_repositories_work_against_postgres() {
         .is_err()
     );
 
+    // ------------------------------------------------------------------ mess
+    let mess_plan =
+        campus_db::hostel::create_mess_plan(&mut tx, tenant, "Integration mess", 250_000)
+            .await
+            .unwrap();
+    let plans = campus_db::hostel::list_mess_plans(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(plans.iter().any(|p| p.id == mess_plan));
+    let subscription = campus_db::hostel::subscribe_mess(
+        &mut tx,
+        tenant,
+        new_id,
+        mess_plan,
+        chrono::Utc::now().date_naive(),
+    )
+    .await
+    .unwrap();
+    // A second active subscription for the same student is a conflict.
+    assert!(
+        campus_db::hostel::subscribe_mess(
+            &mut tx,
+            tenant,
+            new_id,
+            mess_plan,
+            chrono::Utc::now().date_naive(),
+        )
+        .await
+        .is_err()
+    );
+    let subscriptions = campus_db::hostel::list_mess_subscriptions(&mut tx, tenant, 20)
+        .await
+        .unwrap();
+    assert!(
+        subscriptions
+            .iter()
+            .any(|s| s.id == subscription && s.status == "active")
+    );
+    assert!(
+        campus_db::hostel::cancel_mess_subscription(
+            &mut tx,
+            tenant,
+            subscription,
+            chrono::Utc::now().date_naive(),
+        )
+        .await
+        .unwrap()
+    );
+    // Cancelled subscriptions cannot be cancelled twice.
+    assert!(
+        !campus_db::hostel::cancel_mess_subscription(
+            &mut tx,
+            tenant,
+            subscription,
+            chrono::Utc::now().date_naive(),
+        )
+        .await
+        .unwrap()
+    );
+
     tx.rollback().await.unwrap();
 }
 

@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 
 use crate::dto::{
     HostelAllotmentItem, HostelBedItem, HostelOutpassItem, HostelRoomItem, HostelVisitorInput,
-    HostelVisitorItem, LookupOption,
+    HostelVisitorItem, LookupOption, MessPlanItem, MessSubscriptionItem,
 };
 
 #[server]
@@ -92,6 +92,50 @@ pub async fn hostel_outpass_request(
 #[server]
 pub async fn hostel_outpass_decide(id: String, approve: bool) -> Result<bool, ServerFnError> {
     crate::server::hostel::decide_outpass(&id, approve)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_mess_plans() -> Result<Vec<MessPlanItem>, ServerFnError> {
+    crate::server::hostel::mess_plans()
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_mess_plan_create(
+    name: String,
+    monthly_minor: i64,
+) -> Result<String, ServerFnError> {
+    crate::server::hostel::create_mess_plan(name, monthly_minor)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_mess_subscriptions(
+    limit: Option<i64>,
+) -> Result<Vec<MessSubscriptionItem>, ServerFnError> {
+    crate::server::hostel::mess_subscriptions(limit)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_mess_subscribe(
+    student_id: String,
+    mess_plan_id: String,
+    starts_on: String,
+) -> Result<String, ServerFnError> {
+    crate::server::hostel::subscribe_mess(student_id, mess_plan_id, starts_on)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_mess_cancel(subscription_id: String) -> Result<bool, ServerFnError> {
+    crate::server::hostel::cancel_mess_subscription(subscription_id)
         .await
         .map_err(Into::into)
 }

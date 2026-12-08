@@ -1326,6 +1326,30 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Request outpass") => Some("அனுமதியைக் கோரு"),
         (Locale::Ar, "Request outpass") => Some("طلب تصريح خروج"),
 
+        (Locale::Hi, "Mess") => Some("भोजन"),
+        (Locale::Ta, "Mess") => Some("உணவகம்"),
+        (Locale::Ar, "Mess") => Some("المقصف"),
+
+        (Locale::Hi, "Plan") => Some("योजना"),
+        (Locale::Ta, "Plan") => Some("திட்டம்"),
+        (Locale::Ar, "Plan") => Some("الخطة"),
+
+        (Locale::Hi, "Subscribe") => Some("सदस्यता लें"),
+        (Locale::Ta, "Subscribe") => Some("சந்தா"),
+        (Locale::Ar, "Subscribe") => Some("اشتراك"),
+
+        (Locale::Hi, "Plan name") => Some("योजना नाम"),
+        (Locale::Ta, "Plan name") => Some("திட்டப் பெயர்"),
+        (Locale::Ar, "Plan name") => Some("اسم الخطة"),
+
+        (Locale::Hi, "Monthly fee (paise)") => Some("मासिक शुल्क (पैसे)"),
+        (Locale::Ta, "Monthly fee (paise)") => Some("மாதக் கட்டணம் (பைசா)"),
+        (Locale::Ar, "Monthly fee (paise)") => Some("الرسم الشهري (بيسة)"),
+
+        (Locale::Hi, "Create plan") => Some("योजना बनाएँ"),
+        (Locale::Ta, "Create plan") => Some("திட்டத்தை உருவாக்கு"),
+        (Locale::Ar, "Create plan") => Some("إنشاء خطة"),
+
         _ => None,
     };
     translated.unwrap_or(key)

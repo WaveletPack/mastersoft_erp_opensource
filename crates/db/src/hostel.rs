@@ -351,3 +351,166 @@ pub async fn decide_outpass(
     .await?;
     Ok(result.rows_affected() > 0)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct MessPlanRow {
+    pub id: Uuid,
+    pub name: String,
+    pub monthly_minor: i64,
+    pub is_active: bool,
+    pub subscribers: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct MessSubscriptionRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub student_name: String,
+    pub admission_number: String,
+    pub plan_name: String,
+    pub monthly_minor: i64,
+    pub starts_on: NaiveDate,
+    pub ends_on: Option<NaiveDate>,
+    pub status: String,
+}
+
+pub async fn list_mess_plans(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<MessPlanRow>> {
+    Ok(sqlx::query_as::<_, MessPlanRow>(
+        "SELECT p.id, p.name, p.monthly_minor, p.is_active,
+                (SELECT count(*) FROM mess_subscriptions s
+                 WHERE s.mess_plan_id = p.id AND s.status = 'active')::bigint AS subscribers
+         FROM mess_plans p
+         WHERE p.institution_id = $1
+         ORDER BY p.is_active DESC, p.name",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_mess_plan(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    monthly_minor: i64,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a mess plan needs a name",
+        )));
+    }
+    if monthly_minor < 0 {
+        return Err(DbError::Domain(DomainError::validation(
+            "a mess plan fee cannot be negative",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO mess_plans (institution_id, name, monthly_minor)
+         VALUES ($1, $2, $3)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(name.trim())
+    .bind(monthly_minor)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn list_mess_subscriptions(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    limit: i64,
+) -> DbResult<Vec<MessSubscriptionRow>> {
+    Ok(sqlx::query_as::<_, MessSubscriptionRow>(
+        "SELECT s.id, s.student_id, st.full_name AS student_name, st.admission_number,
+                p.name AS plan_name, p.monthly_minor, s.starts_on, s.ends_on, s.status
+         FROM mess_subscriptions s
+         JOIN students st ON st.id = s.student_id
+         JOIN mess_plans p ON p.id = s.mess_plan_id
+         WHERE s.institution_id = $1
+         ORDER BY (s.status = 'active') DESC, s.starts_on DESC
+         LIMIT $2",
+    )
+    .bind(tenant)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Subscribes a student to a mess plan. A student has at most one active
+/// subscription, so an existing active one must be cancelled first.
+pub async fn subscribe_mess(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+    mess_plan_id: Uuid,
+    starts_on: NaiveDate,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    let student: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM students WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if student.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("student")));
+    }
+    let plan: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM mess_plans WHERE institution_id = $1 AND id = $2 AND is_active",
+    )
+    .bind(tenant)
+    .bind(mess_plan_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if plan.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("mess plan")));
+    }
+    let active: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM mess_subscriptions
+         WHERE institution_id = $1 AND student_id = $2 AND status = 'active'",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if active.is_some() {
+        return Err(DbError::Domain(DomainError::conflict(
+            "the student already has an active mess subscription",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO mess_subscriptions (institution_id, student_id, mess_plan_id, starts_on)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(mess_plan_id)
+    .bind(starts_on)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn cancel_mess_subscription(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    subscription_id: Uuid,
+    ends_on: NaiveDate,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE mess_subscriptions
+         SET status = 'cancelled', ends_on = $3
+         WHERE institution_id = $1 AND id = $2 AND status = 'active'",
+    )
+    .bind(tenant)
+    .bind(subscription_id)
+    .bind(ends_on)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}

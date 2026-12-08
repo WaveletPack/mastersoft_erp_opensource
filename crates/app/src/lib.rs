@@ -4805,6 +4805,7 @@ fn Hostel() -> Element {
                 }
             }
             OutpassCard {}
+            MessCard {}
         }
     }
 }
@@ -4951,6 +4952,178 @@ fn OutpassCard() -> Element {
                                                 }
                                             },
                                             {t(locale, "Reject")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Mess plans and student subscriptions.
+#[component]
+fn MessCard() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut plans = use_signal(Vec::<api::MessPlanItem>::new);
+    let mut subscriptions = use_signal(Vec::<api::MessSubscriptionItem>::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut student = use_signal(String::new);
+    let mut plan = use_signal(String::new);
+    let mut starts_on = use_signal(|| chrono::Utc::now().date_naive().to_string());
+    let mut plan_name = use_signal(String::new);
+    let mut plan_fee = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::hostel_mess_plans().await {
+                Ok(rows) => {
+                    if plan().is_empty()
+                        && let Some(first) = rows.first()
+                    {
+                        plan.set(first.id.clone());
+                    }
+                    plans.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(rows) = api::hostel_mess_subscriptions(Some(100)).await {
+                subscriptions.set(rows);
+            }
+            if let Ok(list) = api::hostel_student_options().await {
+                if student().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    student.set(first.id.clone());
+                }
+                students.set(list);
+            }
+        });
+    });
+
+    let student_options = students()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let plan_options = plans()
+        .into_iter()
+        .filter(|p| p.is_active)
+        .map(|p| {
+            (
+                p.id,
+                format!(
+                    "{} · {}",
+                    p.name,
+                    Money::from_minor(p.monthly_minor).format_inr()
+                ),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    let subscribe = move |_| {
+        spawn(async move {
+            match api::hostel_mess_subscribe(student(), plan(), starts_on()).await {
+                Ok(_) => {
+                    message.set(Some("Subscribed".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let create_plan = move |_| {
+        let fee: i64 = plan_fee().trim().parse().unwrap_or(-1);
+        spawn(async move {
+            match api::hostel_mess_plan_create(plan_name(), fee).await {
+                Ok(_) => {
+                    message.set(Some("Mess plan created".into()));
+                    plan_name.set(String::new());
+                    plan_fee.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Mess").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Student").to_string(),
+                    ui::SelectInput { value: student(), options: student_options.clone(), onchange: move |value| student.set(value) }
+                }
+                ui::Field { label: t(locale, "Plan").to_string(),
+                    ui::SelectInput { value: plan(), options: plan_options.clone(), onchange: move |value| plan.set(value) }
+                }
+                ui::Field { label: t(locale, "From").to_string(),
+                    input { class: "input", r#type: "date", value: "{starts_on}", oninput: move |e: FormEvent| starts_on.set(e.value()) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: subscribe, {t(locale, "Subscribe")} }
+            }
+            div { class: "form-row", style: "margin-top:16px",
+                ui::Field { label: t(locale, "Plan name").to_string(),
+                    ui::TextInput { value: "{plan_name}", oninput: move |v| plan_name.set(v) }
+                }
+                ui::Field { label: t(locale, "Monthly fee (paise)").to_string(),
+                    ui::TextInput { value: "{plan_fee}", kind: "number", oninput: move |v| plan_fee.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                ui::Button { onclick: create_plan, {t(locale, "Create plan")} }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Student")} }
+                        th { {t(locale, "Plan")} }
+                        th { {t(locale, "From")} }
+                        th { {t(locale, "Status")} }
+                        th { "" }
+                    } }
+                    tbody {
+                        for row in subscriptions() {
+                            tr { key: "{row.id}",
+                                td {
+                                    div { style: "font-weight:600", "{row.student_name}" }
+                                    div { class: "xs muted", "{row.admission_number}" }
+                                }
+                                td {
+                                    div { "{row.plan_name}" }
+                                    div { class: "xs muted", {Money::from_minor(row.monthly_minor).format_inr()} }
+                                }
+                                td { class: "xs muted", "{row.starts_on}" }
+                                td { span { class: if row.status == "active" { "badge badge-positive" } else { "badge" }, "{row.status}" } }
+                                td { class: "right",
+                                    if row.status == "active" {
+                                        ui::Button {
+                                            small: true,
+                                            onclick: {
+                                                let id = row.id.clone();
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    spawn(async move {
+                                                        match api::hostel_mess_cancel(id).await {
+                                                            Ok(_) => revision += 1,
+                                                            Err(err) => error.set(Some(err.to_string())),
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            {t(locale, "Cancel")}
                                         }
                                     }
                                 }
