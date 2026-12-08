@@ -6,8 +6,8 @@
 use api::{
     AttendanceSessionItem, AuditItem, CollectPaymentInput, DashboardSummary, DuesSummaryView,
     ExamEventItem, InvoiceListItem, ListResponse, LoginRequest, MarkRosterItem, NewStudentInput,
-    NotificationItem, PaymentListItem, Receipt, RosterItem, SessionListEntry, SessionUser,
-    StudentDetail as StudentDetailDto, StudentListItem, StudentQuery,
+    NotificationItem, PaymentListItem, Receipt, ResultListItem, RosterItem, SessionListEntry,
+    SessionUser, StudentDetail as StudentDetailDto, StudentListItem, StudentQuery,
 };
 use campus_domain::Money;
 use campus_ui as ui;
@@ -200,12 +200,16 @@ pub enum Route {
     Attendance {},
     #[route("/exams")]
     Exams {},
+    #[route("/results")]
+    Results {},
     #[route("/notifications")]
     Notifications {},
     #[route("/audit")]
     Audit {},
     #[route("/settings")]
     Settings {},
+    #[route("/m/:module")]
+    ModulePage { module: String },
     #[route("/:..segments")]
     NotFound { segments: Vec<String> },
 }
@@ -224,34 +228,205 @@ struct NavGroup {
     items: Vec<NavItem>,
 }
 
+fn module_route(module: &str) -> Route {
+    Route::ModulePage {
+        module: module.to_string(),
+    }
+}
+
 fn nav_groups() -> Vec<NavGroup> {
     vec![
         NavGroup {
             label: "Overview",
-            items: vec![NavItem {
-                label: "Dashboard",
-                route: Route::Dashboard {},
-                permission: "dashboard:view",
-                glyph: "▦",
-            }],
+            items: vec![
+                NavItem {
+                    label: "Dashboard",
+                    route: Route::Dashboard {},
+                    permission: "dashboard:view",
+                    glyph: "▦",
+                },
+                NavItem {
+                    label: "Notifications",
+                    route: Route::Notifications {},
+                    permission: "notifications:view",
+                    glyph: "✉",
+                },
+            ],
         },
         NavGroup {
             label: "Academics",
-            items: vec![NavItem {
-                label: "Students",
-                route: Route::Students {},
-                permission: "students:view",
-                glyph: "◉",
-            }],
+            items: vec![
+                NavItem {
+                    label: "Students",
+                    route: Route::Students {},
+                    permission: "students:view",
+                    glyph: "◉",
+                },
+                NavItem {
+                    label: "Admissions",
+                    route: module_route("admissions"),
+                    permission: "admissions:view",
+                    glyph: "✚",
+                },
+                NavItem {
+                    label: "Attendance",
+                    route: Route::Attendance {},
+                    permission: "attendance:view",
+                    glyph: "✓",
+                },
+                NavItem {
+                    label: "Timetable",
+                    route: module_route("timetable"),
+                    permission: "timetable:view",
+                    glyph: "▤",
+                },
+                NavItem {
+                    label: "Exams",
+                    route: Route::Exams {},
+                    permission: "exams:view",
+                    glyph: "✎",
+                },
+                NavItem {
+                    label: "Results",
+                    route: Route::Results {},
+                    permission: "results:view",
+                    glyph: "◈",
+                },
+            ],
         },
         NavGroup {
-            label: "Account",
-            items: vec![NavItem {
-                label: "Settings",
-                route: Route::Settings {},
-                permission: "settings:view",
-                glyph: "⚙",
-            }],
+            label: "Finance",
+            items: vec![
+                NavItem {
+                    label: "Fees",
+                    route: Route::Fees {},
+                    permission: "fees:view",
+                    glyph: "₹",
+                },
+                NavItem {
+                    label: "Payroll",
+                    route: module_route("payroll"),
+                    permission: "payroll:view",
+                    glyph: "≡",
+                },
+            ],
+        },
+        NavGroup {
+            label: "Campus",
+            items: vec![
+                NavItem {
+                    label: "Library",
+                    route: module_route("library"),
+                    permission: "library:view",
+                    glyph: "▤",
+                },
+                NavItem {
+                    label: "Hostel",
+                    route: module_route("hostel"),
+                    permission: "hostel:view",
+                    glyph: "⌂",
+                },
+                NavItem {
+                    label: "Transport",
+                    route: module_route("transport"),
+                    permission: "transport:view",
+                    glyph: "⇄",
+                },
+                NavItem {
+                    label: "Events",
+                    route: module_route("events"),
+                    permission: "events:view",
+                    glyph: "◷",
+                },
+                NavItem {
+                    label: "Helpdesk",
+                    route: module_route("helpdesk"),
+                    permission: "helpdesk:view",
+                    glyph: "?",
+                },
+                NavItem {
+                    label: "Inventory",
+                    route: module_route("inventory"),
+                    permission: "inventory:view",
+                    glyph: "▣",
+                },
+            ],
+        },
+        NavGroup {
+            label: "Learning",
+            items: vec![
+                NavItem {
+                    label: "LMS",
+                    route: module_route("lms"),
+                    permission: "lms:view",
+                    glyph: "◇",
+                },
+                NavItem {
+                    label: "Placement",
+                    route: module_route("placement"),
+                    permission: "placement:view",
+                    glyph: "▥",
+                },
+                NavItem {
+                    label: "OBE",
+                    route: module_route("obe"),
+                    permission: "obe:view",
+                    glyph: "◎",
+                },
+                NavItem {
+                    label: "Online exams",
+                    route: module_route("online_exams"),
+                    permission: "online_exams:view",
+                    glyph: "▭",
+                },
+                NavItem {
+                    label: "Accreditation",
+                    route: module_route("accreditation"),
+                    permission: "accreditation:view",
+                    glyph: "✪",
+                },
+            ],
+        },
+        NavGroup {
+            label: "People & system",
+            items: vec![
+                NavItem {
+                    label: "HR",
+                    route: module_route("hr"),
+                    permission: "hr:view",
+                    glyph: "♟",
+                },
+                NavItem {
+                    label: "Users",
+                    route: module_route("users"),
+                    permission: "users:view",
+                    glyph: "☺",
+                },
+                NavItem {
+                    label: "Roles",
+                    route: module_route("roles"),
+                    permission: "roles:view",
+                    glyph: "⚿",
+                },
+                NavItem {
+                    label: "Reports",
+                    route: module_route("reports"),
+                    permission: "reports:view",
+                    glyph: "▤",
+                },
+                NavItem {
+                    label: "Audit log",
+                    route: Route::Audit {},
+                    permission: "audit:view",
+                    glyph: "⌕",
+                },
+                NavItem {
+                    label: "Settings",
+                    route: Route::Settings {},
+                    permission: "settings:view",
+                    glyph: "⚙",
+                },
+            ],
         },
     ]
 }
@@ -1163,15 +1338,11 @@ fn CollectModal(
     }
 }
 
-
 // ---------------------------------------------------------------------------
 // Attendance
 // ---------------------------------------------------------------------------
 
-fn default_mark(
-    marks: &std::collections::BTreeMap<String, String>,
-    student_id: &str,
-) -> String {
+fn default_mark(marks: &std::collections::BTreeMap<String, String>, student_id: &str) -> String {
     marks
         .get(student_id)
         .cloned()
@@ -1555,6 +1726,156 @@ fn Audit() -> Element {
                         td { "{entry.entity}" }
                         td { class: "mono xs", "{entry.entity_id.clone().unwrap_or_default()}" }
                         td { class: "xs muted", "{entry.ip.clone().unwrap_or_default()}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Generic module page
+// ---------------------------------------------------------------------------
+
+#[component]
+fn ModulePage(module: String) -> Element {
+    let mut overview = use_signal(|| None::<api::ModuleOverview>);
+    let mut error = use_signal(|| None::<String>);
+    let key = module.clone();
+
+    use_effect(move || {
+        let key = key.clone();
+        spawn(async move {
+            match api::module_overview(key, Some(100)).await {
+                Ok(data) => overview.set(Some(data)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let body = match overview() {
+        None => rsx! { ui::Skeleton { height: 240 } },
+        Some(data) => rsx! {
+            ui::PageHeader {
+                eyebrow: "Module".to_string(),
+                title: data.title.clone(),
+                subtitle: Some(format!("{} records", data.count)),
+            }
+            ui::Table {
+                headers: vec!["Record".into(), "Detail".into(), "Status".into()],
+                for record in data.records {
+                    tr { key: "{record.id}",
+                        td { style: "font-weight:600", "{record.title}" }
+                        td { class: "muted small", "{record.subtitle}" }
+                        td { span { class: "badge", "{record.status}" } }
+                    }
+                }
+            }
+        },
+    };
+
+    rsx! {
+        div { class: "page",
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", "{message}" }
+            }
+            {body}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Results() -> Element {
+    let mut rows = use_signal(Vec::<ResultListItem>::new);
+    let mut terms = use_signal(Vec::<api::LookupOption>::new);
+    let mut term = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut message = use_signal(|| None::<String>);
+    let mut error = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::master_terms().await {
+                if term().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    term.set(first.id.clone());
+                }
+                terms.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let term_id = term();
+            match api::results_list(
+                (!term_id.is_empty()).then_some(term_id),
+                None,
+                Some(100),
+                Some(0),
+            )
+            .await
+            {
+                Ok(page) => rows.set(page.items),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let term_options = terms()
+        .into_iter()
+        .map(|t| (t.id, t.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Academics",
+                title: "Results",
+                subtitle: Some("Approved results can be published once any embargo has lifted.".into()),
+                actions: Some(rsx! {
+                    ui::Button {
+                        variant: ui::ButtonVariant::Primary,
+                        disabled: term().is_empty(),
+                        onclick: move |_| {
+                            let term_id = term();
+                            spawn(async move {
+                                match api::results_publish(term_id).await {
+                                    Ok(count) => { message.set(Some(format!("Published {count} results"))); revision += 1; }
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            });
+                        },
+                        "Publish approved"
+                    }
+                }),
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "table-toolbar", style: "border:1px solid var(--rule);border-radius:var(--radius-lg);margin-bottom:12px",
+                span { class: "xs muted", "Term" }
+                ui::SelectInput {
+                    value: term(),
+                    options: term_options,
+                    onchange: move |value| { term.set(value); revision += 1; },
+                }
+            }
+            ui::Table {
+                headers: vec!["Student".into(), "Admission no".into(), "Term".into(), "SGPA".into(), "CGPA".into(), "Status".into()],
+                for row in rows() {
+                    tr { key: "{row.id}",
+                        td { style: "font-weight:600", "{row.student_name}" }
+                        td { class: "mono small", "{row.admission_number}" }
+                        td { "{row.term_name}" }
+                        td { class: "num", {row.sgpa_hundredths.map(|v| format!("{:.2}", v as f64 / 100.0)).unwrap_or_default()} }
+                        td { class: "num", {row.cgpa_hundredths.map(|v| format!("{:.2}", v as f64 / 100.0)).unwrap_or_default()} }
+                        td { span { class: if row.status == "published" { "badge badge-positive" } else { "badge" }, "{row.status}" } }
                     }
                 }
             }

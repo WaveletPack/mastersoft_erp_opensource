@@ -41,23 +41,26 @@ Legend: ✅ complete · 🟡 partial · ⬜ not done
 | Module | State | Notes |
 | --- | --- | --- |
 | 1. Institution & academic setup | 🟡 | schema + lookups; master-data screens/import not built |
-| 2. Users, roles, permissions | 🟡 | schema, auth/RBAC services, seeds; RBAC editor UI absent |
-| 3. Admissions | 🟡 | schema + applicant/offer tables; workflow UI/API absent |
+| 2. Users, roles, permissions | 🟡 | schema, auth/RBAC services, seeds, read-only directory pages; RBAC editor absent |
+| 3. Admissions | 🟡 | schema + applicant/offer tables + read-only directory page; workflow absent |
 | 4. Student information | 🟡 | list/detail/create/status end-to-end; documents, ID card, certificates, import/export absent |
-| 5. Fees & accounts | 🟡 | schema + fee/accounting domain + repositories; collection UI absent |
-| 6. Attendance & timetable | 🟡 | schema + clash detection + repositories; marking UI absent |
-| 7. Examinations & results | 🟡 | schema + grading domain + repositories; marks UI absent |
-| 8. Notifications | 🟡 | schema + repository; provider traits/UI absent |
+| 5. Fees & accounts | 🟡 | invoice list, dues, payment collection and payment history work end to end; refunds, day-book and accounting screens absent |
+| 6. Attendance & timetable | 🟡 | session list, roster and marking/save work end to end; timetable builder, shortage alerts and leave UI absent |
+| 7. Examinations & results | 🟡 | exam events, marks entry, results list and publish now work end to end; hall tickets and revaluation UI absent |
+| 8. Notifications | 🟡 | in-app inbox and mark-read work; email/SMS/WhatsApp providers and templates absent |
 | 9. Dashboards & reports | 🟡 | role dashboard end-to-end; report builder absent |
 
 ### M2 – operations
 HR/payroll, library, hostel, transport, LMS, placement, alumni, inventory,
-events, helpdesk: 🟡 **schema only** (plus payroll domain logic). No screens.
+events, helpdesk: 🟡 **schema plus read-only module pages** backed by real
+queries. Write workflows (issue/return, allotment, payroll run, etc.) are not
+implemented.
 
 ### M3 – quality & mobile
 OBE, online proctored exams, accreditation pack, parent/student mobile
-experience: 🟡 **schema only** for the first three; ⬜ mobile experience not
-built. Push-token table exists.
+experience: 🟡 schema plus read-only module pages for OBE, online exams and
+accreditation; ⬜ proctored exam mode and the mobile experience. Push-token
+table exists.
 
 ### Cross-cutting
 | Item | State | Notes |
@@ -79,9 +82,10 @@ built. Push-token table exists.
    queries. Most repositories use runtime-checked `query_as` because a live
    database or prepared `.sqlx` cache was required at build time. All SQL is
    parameterized. Enabling `cargo sqlx prepare` is the next step.
-2. **UI coverage.** Only login, dashboard, students and settings are wired.
-   The other modules have schema and (for several) repositories, but no
-   screens or server functions in the shipped API surface.
+2. **UI coverage.** Login, dashboard, students, fees, attendance, exams,
+   notifications, audit, settings and 21 read-only module pages are wired.
+   Operations-module write workflows and several M1 screens (admissions,
+   timetable builder, results, reports) are still missing.
 3. **Single-institution users.** `users.institution_id` is one institution;
    platform super admin is a flag.
 4. **Platforms.** Web is built and checked (server + wasm). Desktop and mobile
@@ -94,8 +98,8 @@ built. Push-token table exists.
 
 ## Where to go next
 
-1. Wire fees, attendance and exams server functions and screens (repositories
-   already exist).
+1. Add the remaining write workflows (fee refunds/day book, timetable builder,
+   admissions, results publishing, report builder) and operations-module CRUD.
 2. Add the PDF/XLSX services and payment gateway trait.
 3. Implement the Postgres job worker (fee reminders, report generation,
    notification delivery).

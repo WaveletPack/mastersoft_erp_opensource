@@ -113,9 +113,10 @@ pub async fn exams_events(limit: Option<i64>) -> Result<Vec<ExamEventItem>, Serv
     use campus_domain::rbac::{Action, Module, Permission};
     let context = auth::require(Permission::new(Module::Exams, Action::View)).await?;
     let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
-    let rows = campus_db::exams::list_events(&mut tx, context.institution.id, None, limit.unwrap_or(50))
-        .await
-        .map_err(api_err)?;
+    let rows =
+        campus_db::exams::list_events(&mut tx, context.institution.id, None, limit.unwrap_or(50))
+            .await
+            .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(rows
         .into_iter()
@@ -231,9 +232,10 @@ pub async fn results_publish(term_id: String) -> Result<i64, ServerFnError> {
     let context = auth::require(Permission::new(Module::Results, Action::Approve)).await?;
     let term = parse_id(&term_id)?;
     let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
-    let published = campus_db::exams::publish_results(&mut tx, context.institution.id, term, context.user.id)
-        .await
-        .map_err(api_err)?;
+    let published =
+        campus_db::exams::publish_results(&mut tx, context.institution.id, term, context.user.id)
+            .await
+            .map_err(api_err)?;
     tx.commit().await.map_err(api_err)?;
     Ok(i64::try_from(published).unwrap_or(i64::MAX))
 }

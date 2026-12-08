@@ -12,6 +12,7 @@ pub mod attendance;
 pub mod audit;
 pub mod auth;
 pub mod dashboard;
+pub mod directory;
 pub mod error;
 pub mod exams;
 pub mod fees;

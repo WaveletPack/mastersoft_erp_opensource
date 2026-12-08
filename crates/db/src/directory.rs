@@ -107,7 +107,7 @@ fn spec(module: &str) -> Option<Spec> {
             status_expr: "status",
             order: "period_start",
         },
-        "obe": Spec {
+        "obe" => Spec {
             title: "Outcome-based Education",
             table: "obe_program_outcomes",
             title_expr: "code",
@@ -115,7 +115,7 @@ fn spec(module: &str) -> Option<Spec> {
             status_expr: "'active'",
             order: "code",
         },
-        "online_exams": Spec {
+        "online_exams" => Spec {
             title: "Online Exams",
             table: "online_exams",
             title_expr: "title",
@@ -139,7 +139,7 @@ fn spec(module: &str) -> Option<Spec> {
             status_expr: "status",
             order: "created_at",
         },
-        "events": Spec {
+        "events" => Spec {
             title: "Events",
             table: "events",
             title_expr: "title",
@@ -171,7 +171,7 @@ fn spec(module: &str) -> Option<Spec> {
             status_expr: "status",
             order: "created_at",
         },
-        "roles": Spec {
+        "roles" => Spec {
             title: "Roles",
             table: "roles",
             title_expr: "label",
@@ -230,7 +230,10 @@ pub async fn overview(
         .bind(limit.clamp(1, 200))
         .fetch_all(&mut *conn)
         .await?;
-    let count_sql = format!("SELECT count(*) FROM {} WHERE institution_id = $1", spec.table);
+    let count_sql = format!(
+        "SELECT count(*) FROM {} WHERE institution_id = $1",
+        spec.table
+    );
     let (count,): (i64,) = sqlx::query_as(&count_sql)
         .bind(tenant)
         .fetch_one(conn)
