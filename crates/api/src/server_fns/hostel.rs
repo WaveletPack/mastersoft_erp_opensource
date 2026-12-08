@@ -1,0 +1,69 @@
+//! Hostel server functions.
+
+use dioxus::prelude::*;
+
+use crate::dto::{
+    HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
+    LookupOption,
+};
+
+#[server]
+pub async fn hostel_rooms() -> Result<Vec<HostelRoomItem>, ServerFnError> {
+    crate::server::hostel::rooms().await.map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_beds(room_id: String) -> Result<Vec<HostelBedItem>, ServerFnError> {
+    crate::server::hostel::beds(&room_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_allot(bed_id: String, student_id: String) -> Result<String, ServerFnError> {
+    crate::server::hostel::allot(&bed_id, &student_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_vacate(allotment_id: String) -> Result<bool, ServerFnError> {
+    crate::server::hostel::vacate(&allotment_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_allotments(
+    active_only: bool,
+) -> Result<Vec<HostelAllotmentItem>, ServerFnError> {
+    crate::server::hostel::allotments(active_only)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_visitors() -> Result<Vec<HostelVisitorItem>, ServerFnError> {
+    crate::server::hostel::visitors().await.map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_log_visitor(input: HostelVisitorInput) -> Result<String, ServerFnError> {
+    crate::server::hostel::log_visitor(input)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_checkout_visitor(visitor_id: String) -> Result<bool, ServerFnError> {
+    crate::server::hostel::checkout_visitor(&visitor_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_student_options() -> Result<Vec<LookupOption>, ServerFnError> {
+    crate::server::hostel::student_options()
+        .await
+        .map_err(Into::into)
+}

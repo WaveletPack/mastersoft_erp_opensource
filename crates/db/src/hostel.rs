@@ -1,0 +1,251 @@
+//! Hostel occupancy, allotment, vacating and visitor log.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::error::{DbError, DbResult};
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct RoomRow {
+    pub id: Uuid,
+    pub building_name: String,
+    pub room_number: String,
+    pub room_type: String,
+    pub capacity: i16,
+    pub occupied: i64,
+    pub fee_minor: i64,
+}
+
+pub async fn list_rooms(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<RoomRow>> {
+    sqlx::query_as::<_, RoomRow>(
+        r#"SELECT r.id, b.name AS building_name, r.room_number, r.room_type, r.capacity,
+                  (SELECT count(*) FROM hostel_beds bed WHERE bed.room_id = r.id AND bed.status = 'occupied')::bigint AS occupied,
+                  r.fee_minor
+           FROM hostel_rooms r JOIN hostel_buildings b ON b.id = r.building_id
+           WHERE r.institution_id = $1
+           ORDER BY b.name, r.room_number"#,
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct BedRow {
+    pub id: Uuid,
+    pub bed_label: String,
+    pub status: String,
+    pub occupant_name: Option<String>,
+    pub admission_number: Option<String>,
+}
+
+pub async fn list_beds(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    room_id: Uuid,
+) -> DbResult<Vec<BedRow>> {
+    sqlx::query_as::<_, BedRow>(
+        r#"SELECT bed.id, bed.bed_label, bed.status,
+                  st.full_name AS occupant_name, st.admission_number
+           FROM hostel_beds bed
+           LEFT JOIN hostel_allotments a ON a.bed_id = bed.id AND a.status = 'active'
+           LEFT JOIN students st ON st.id = a.student_id
+           WHERE bed.institution_id = $1 AND bed.room_id = $2
+           ORDER BY bed.bed_label"#,
+    )
+    .bind(tenant)
+    .bind(room_id)
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Allots a vacant bed. Locks the bed so two wardens cannot allot it twice.
+pub async fn allot(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    bed_id: Uuid,
+    student_id: Uuid,
+    academic_year_id: Option<Uuid>,
+    actor: Option<Uuid>,
+) -> DbResult<Uuid> {
+    let bed: Option<(String,)> = sqlx::query_as(
+        "SELECT status FROM hostel_beds WHERE institution_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(tenant)
+    .bind(bed_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match bed {
+        Some((status,)) if status == "vacant" => {}
+        Some(_) => return Err(DbError::Conflict("bed is not vacant".into())),
+        None => return Err(DbError::NotFound),
+    }
+    let student: Option<(String,)> = sqlx::query_as(
+        "SELECT status FROM students WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match student {
+        Some((status,)) if status == "active" => {}
+        Some(_) => return Err(DbError::Conflict("student is not active".into())),
+        None => return Err(DbError::NotFound),
+    }
+    let (allotment,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO hostel_allotments (institution_id, student_id, bed_id, academic_year_id, allotted_on, status)
+         VALUES ($1,$2,$3,$4,CURRENT_DATE,'active') RETURNING id",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(bed_id)
+    .bind(academic_year_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE hostel_beds SET status = 'occupied' WHERE institution_id = $1 AND id = $2")
+        .bind(tenant)
+        .bind(bed_id)
+        .execute(&mut *conn)
+        .await?;
+    let _ = actor;
+    Ok(allotment)
+}
+
+/// Vacates an active allotment and frees its bed.
+pub async fn vacate(conn: &mut PgConnection, tenant: Uuid, allotment_id: Uuid) -> DbResult<bool> {
+    let bed: Option<(Uuid,)> = sqlx::query_as(
+        "UPDATE hostel_allotments
+         SET status = 'vacated', vacated_on = CURRENT_DATE, updated_at = now()
+         WHERE institution_id = $1 AND id = $2 AND status = 'active'
+         RETURNING bed_id",
+    )
+    .bind(tenant)
+    .bind(allotment_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((bed_id,)) = bed else {
+        return Ok(false);
+    };
+    sqlx::query("UPDATE hostel_beds SET status = 'vacant' WHERE institution_id = $1 AND id = $2")
+        .bind(tenant)
+        .bind(bed_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(true)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct AllotmentRow {
+    pub id: Uuid,
+    pub student_name: String,
+    pub admission_number: String,
+    pub room_number: String,
+    pub bed_label: String,
+    pub allotted_on: NaiveDate,
+    pub status: String,
+}
+
+pub async fn list_allotments(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    active_only: bool,
+    limit: i64,
+) -> DbResult<Vec<AllotmentRow>> {
+    sqlx::query_as::<_, AllotmentRow>(
+        r#"SELECT a.id, st.full_name AS student_name, st.admission_number,
+                  r.room_number, bed.bed_label, a.allotted_on, a.status
+           FROM hostel_allotments a
+           JOIN students st ON st.id = a.student_id
+           JOIN hostel_beds bed ON bed.id = a.bed_id
+           JOIN hostel_rooms r ON r.id = bed.room_id
+           WHERE a.institution_id = $1 AND (NOT $2 OR a.status = 'active')
+           ORDER BY a.allotted_on DESC LIMIT $3"#,
+    )
+    .bind(tenant)
+    .bind(active_only)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct VisitorRow {
+    pub id: Uuid,
+    pub student_name: String,
+    pub visitor_name: String,
+    pub relation: Option<String>,
+    pub purpose: Option<String>,
+    pub in_at: DateTime<Utc>,
+    pub out_at: Option<DateTime<Utc>>,
+}
+
+pub async fn list_visitors(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    limit: i64,
+) -> DbResult<Vec<VisitorRow>> {
+    sqlx::query_as::<_, VisitorRow>(
+        r#"SELECT v.id, st.full_name AS student_name, v.visitor_name, v.relation, v.purpose,
+                  v.in_at, v.out_at
+           FROM hostel_visitors v JOIN students st ON st.id = v.student_id
+           WHERE v.institution_id = $1
+           ORDER BY v.in_at DESC LIMIT $2"#,
+    )
+    .bind(tenant)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn log_visitor(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+    visitor_name: &str,
+    relation: Option<&str>,
+    phone: Option<&str>,
+    purpose: Option<&str>,
+    actor: Option<Uuid>,
+) -> DbResult<Uuid> {
+    if visitor_name.trim().is_empty() {
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation("visitor_name", "required"),
+        ));
+    }
+    let row: (Uuid,) = sqlx::query_as(
+        "INSERT INTO hostel_visitors (institution_id, student_id, visitor_name, relation, phone, purpose, recorded_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(visitor_name.trim())
+    .bind(relation)
+    .bind(phone)
+    .bind(purpose)
+    .bind(actor)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(row.0)
+}
+
+pub async fn checkout_visitor(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    visitor_id: Uuid,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE hostel_visitors SET out_at = now()
+         WHERE institution_id = $1 AND id = $2 AND out_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(visitor_id)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}

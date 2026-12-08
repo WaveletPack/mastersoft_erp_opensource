@@ -289,6 +289,60 @@ async fn core_repositories_work_against_postgres() {
         .unwrap();
     assert_eq!(barcode, copies[0].barcode);
 
+    // --------------------------------------------------------------- hostel
+    let hostel_rooms = campus_db::hostel::list_rooms(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!hostel_rooms.is_empty());
+    let hostel_beds = campus_db::hostel::list_beds(&mut tx, tenant, hostel_rooms[0].id)
+        .await
+        .unwrap();
+    assert!(!hostel_beds.is_empty());
+    let vacant = hostel_beds.iter().find(|b| b.status == "vacant");
+    if let Some(bed) = vacant {
+        let allotment = campus_db::hostel::allot(
+            &mut tx,
+            tenant,
+            bed.id,
+            students[0].id,
+            None,
+            Some(admin.id),
+        )
+        .await
+        .unwrap();
+        let active = campus_db::hostel::list_allotments(&mut tx, tenant, true, 50)
+            .await
+            .unwrap();
+        assert!(active.iter().any(|a| a.id == allotment));
+        assert!(
+            campus_db::hostel::vacate(&mut tx, tenant, allotment)
+                .await
+                .unwrap()
+        );
+    }
+    let visitor = campus_db::hostel::log_visitor(
+        &mut tx,
+        tenant,
+        students[0].id,
+        "Test Visitor",
+        Some("parent"),
+        None,
+        Some("Visit"),
+        Some(admin.id),
+    )
+    .await
+    .unwrap();
+    assert_ne!(visitor, Uuid::nil());
+    assert!(
+        campus_db::hostel::checkout_visitor(&mut tx, tenant, visitor)
+            .await
+            .unwrap()
+    );
+    let visitors = campus_db::hostel::list_visitors(&mut tx, tenant, 10)
+        .await
+        .unwrap();
+    assert!(!visitors.is_empty());
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,

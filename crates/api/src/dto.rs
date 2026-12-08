@@ -560,3 +560,54 @@ pub struct LibraryReturn {
     pub barcode: String,
     pub fine_minor: i64,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostelRoomItem {
+    pub id: String,
+    pub building_name: String,
+    pub room_number: String,
+    pub room_type: String,
+    pub capacity: i16,
+    pub occupied: i64,
+    pub fee_minor: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostelBedItem {
+    pub id: String,
+    pub bed_label: String,
+    pub status: String,
+    pub occupant_name: Option<String>,
+    pub admission_number: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostelAllotmentItem {
+    pub id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub room_number: String,
+    pub bed_label: String,
+    pub allotted_on: chrono::NaiveDate,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostelVisitorItem {
+    pub id: String,
+    pub student_name: String,
+    pub visitor_name: String,
+    pub relation: Option<String>,
+    pub purpose: Option<String>,
+    pub in_at: String,
+    pub out_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HostelVisitorInput {
+    pub student_id: String,
+    pub visitor_name: String,
+    pub relation: Option<String>,
+    pub phone: Option<String>,
+    pub purpose: Option<String>,
+}

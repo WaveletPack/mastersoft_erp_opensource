@@ -12,7 +12,10 @@ use api::{
     Receipt, ResultListItem, RoleListItem, RosterItem, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
-use api::{ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow};
+use api::{
+    HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
+    ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow,
+};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -237,6 +240,8 @@ pub enum Route {
     Setup {},
     #[route("/library")]
     Library {},
+    #[route("/hostel")]
+    Hostel {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -3487,6 +3492,228 @@ fn Library() -> Element {
                                         small: true,
                                         onclick: { let id = loan.id.clone(); move |_| return_book(id.clone(), error, message, revision) },
                                         "Return"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hostel
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Hostel() -> Element {
+    let mut rooms = use_signal(Vec::<HostelRoomItem>::new);
+    let mut room = use_signal(String::new);
+    let mut beds = use_signal(Vec::<HostelBedItem>::new);
+    let mut students = use_signal(Vec::<api::LookupOption>::new);
+    let mut student = use_signal(String::new);
+    let mut allotments = use_signal(Vec::<HostelAllotmentItem>::new);
+    let mut visitors = use_signal(Vec::<HostelVisitorItem>::new);
+    let mut visitor_name = use_signal(String::new);
+    let mut relation = use_signal(String::new);
+    let mut purpose = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(rows) = api::hostel_rooms().await {
+                if room().is_empty()
+                    && let Some(first) = rows.first()
+                {
+                    room.set(first.id.clone());
+                }
+                rooms.set(rows);
+            }
+            if let Ok(list) = api::hostel_student_options().await {
+                if student().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    student.set(first.id.clone());
+                }
+                students.set(list);
+            }
+            if let Ok(rows) = api::hostel_allotments(true).await {
+                allotments.set(rows);
+            }
+            if let Ok(rows) = api::hostel_visitors().await {
+                visitors.set(rows);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        let room_id = room();
+        spawn(async move {
+            if room_id.is_empty() {
+                return;
+            }
+            match api::hostel_beds(room_id).await {
+                Ok(rows) => beds.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let student_options = students()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Campus", title: "Hostel", subtitle: Some("Occupancy, allotment and visitor log.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "card", style: "margin-bottom:12px",
+                div { class: "row",
+                    span { class: "small muted", "Allot to" }
+                    div { style: "min-width:300px",
+                        ui::SelectInput { value: student(), options: student_options, onchange: move |value| student.set(value) }
+                    }
+                }
+            }
+            div { class: "split",
+                div { class: "master-list",
+                    for item in rooms() {
+                        div {
+                            key: "{item.id}",
+                            class: if room() == item.id { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let id = item.id.clone();
+                                move |_| { room.set(id.clone()); revision += 1; }
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small", style: "font-weight:600", "{item.building_name} · {item.room_number}" }
+                                div { class: "xs muted", "{item.room_type} · {item.occupied}/{item.capacity} beds" }
+                            }
+                            span { class: "badge", {Money::from_minor(item.fee_minor).format_inr()} }
+                        }
+                    }
+                }
+                div { class: "stack",
+                    ui::Card { title: "Beds",
+                        div { class: "table-wrap",
+                            table { class: "table",
+                                thead { tr { th { "Bed" } th { "Status" } th { "Occupant" } th { "" } } }
+                                tbody {
+                                    for bed in beds() {
+                                        tr { key: "{bed.id}",
+                                            td { "{bed.bed_label}" }
+                                            td { span { class: if bed.status == "vacant" { "badge badge-positive" } else { "badge badge-warning" }, "{bed.status}" } }
+                                            td { {bed.occupant_name.clone().unwrap_or_default()} }
+                                            td { class: "right",
+                                                if bed.status == "vacant" {
+                                                    ui::Button { small: true,
+                                                        onclick: {
+                                                            let bed_id = bed.id.clone();
+                                                            move |_| {
+                                                                let bed_id = bed_id.clone();
+                                                                let student_id = student();
+                                                                spawn(async move {
+                                                                    match api::hostel_allot(bed_id, student_id).await {
+                                                                        Ok(_) => { message.set(Some("Bed allotted".into())); revision += 1; }
+                                                                        Err(err) => error.set(Some(err.to_string())),
+                                                                    }
+                                                                });
+                                                            }
+                                                        },
+                                                        "Allot"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ui::Card { title: "Active allotments",
+                        div { class: "table-wrap",
+                            table { class: "table",
+                                thead { tr { th { "Student" } th { "Room" } th { "Bed" } th { "Since" } th { "" } } }
+                                tbody {
+                                    for allotment in allotments() {
+                                        tr { key: "{allotment.id}",
+                                            td { "{allotment.student_name}" }
+                                            td { "{allotment.room_number}" }
+                                            td { "{allotment.bed_label}" }
+                                            td { "{allotment.allotted_on}" }
+                                            td { class: "right",
+                                                ui::Button { small: true,
+                                                    onclick: {
+                                                        let id = allotment.id.clone();
+                                                        move |_| {
+                                                            let id = id.clone();
+                                                            spawn(async move {
+                                                                let _ = api::hostel_vacate(id).await;
+                                                                revision += 1;
+                                                            });
+                                                        }
+                                                    },
+                                                    "Vacate"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ui::Card { title: "Visitor log",
+                        div { class: "form-row",
+                            ui::Field { label: "Visitor",
+                                ui::TextInput { value: "{visitor_name}", oninput: move |v| visitor_name.set(v) }
+                            }
+                            ui::Field { label: "Relation",
+                                ui::TextInput { value: "{relation}", oninput: move |v| relation.set(v) }
+                            }
+                            ui::Field { label: "Purpose",
+                                ui::TextInput { value: "{purpose}", oninput: move |v| purpose.set(v) }
+                            }
+                        }
+                        div { class: "row", style: "margin-top:8px;justify-content:flex-end",
+                            ui::Button { small: true,
+                                onclick: move |_| {
+                                    let input = HostelVisitorInput {
+                                        student_id: student(),
+                                        visitor_name: visitor_name(),
+                                        relation: { let v = relation(); (!v.is_empty()).then_some(v) },
+                                        phone: None,
+                                        purpose: { let v = purpose(); (!v.is_empty()).then_some(v) },
+                                    };
+                                    spawn(async move {
+                                        match api::hostel_log_visitor(input).await {
+                                            Ok(_) => { message.set(Some("Visitor logged".into())); visitor_name.set(String::new()); revision += 1; }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Log visitor"
+                            }
+                        }
+                        div { class: "table-wrap", style: "margin-top:8px",
+                            table { class: "table",
+                                thead { tr { th { "Visitor" } th { "Student" } th { "Purpose" } th { "In" } th { "Out" } } }
+                                tbody {
+                                    for visit in visitors() {
+                                        tr { key: "{visit.id}",
+                                            td { "{visit.visitor_name}" }
+                                            td { "{visit.student_name}" }
+                                            td { {visit.purpose.clone().unwrap_or_default()} }
+                                            td { class: "xs muted", "{visit.in_at}" }
+                                            td { class: "xs muted", {visit.out_at.clone().unwrap_or_else(|| "still in".into())} }
+                                        }
                                     }
                                 }
                             }
