@@ -28,7 +28,8 @@ fn server_main() {
             .route("/health", dioxus::server::axum::routing::get(health))
             .route("/metrics", dioxus::server::axum::routing::get(metrics))
             .route("/sw.js", dioxus::server::axum::routing::get(service_worker))
-            .serve_dioxus_application(dioxus::server::ServeConfig::new(), app::App);
+            .serve_dioxus_application(dioxus::server::ServeConfig::new(), app::App)
+            .layer(dioxus::server::axum::middleware::from_fn(security_headers));
         Ok(router)
     });
 }
@@ -69,4 +70,40 @@ async fn service_worker() -> impl dioxus::server::axum::response::IntoResponse {
         )],
         include_str!("../../../public/sw.js"),
     )
+}
+
+/// Baseline browser hardening on every response.
+///
+/// The CSP still allows inline script/style because the SSR document ships
+/// Dioxus' hydration bootstrap inline and `document::eval` injects snippets at
+/// runtime; everything else is locked to the app origin.
+#[cfg(feature = "server")]
+async fn security_headers(
+    request: dioxus::server::axum::extract::Request,
+    next: dioxus::server::axum::middleware::Next,
+) -> dioxus::server::axum::response::Response {
+    use dioxus::server::axum::http::HeaderValue;
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    let static_values: [(&str, &'static str); 6] = [
+        (
+            "content-security-policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+             style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+             connect-src 'self' ws: wss:; font-src 'self' data:; \
+             object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        ),
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "DENY"),
+        ("referrer-policy", "same-origin"),
+        (
+            "permissions-policy",
+            "camera=(), microphone=(), geolocation=()",
+        ),
+        ("cross-origin-opener-policy", "same-origin"),
+    ];
+    for (name, value) in static_values {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
