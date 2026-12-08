@@ -113,3 +113,12 @@ The SSR document ships Dioxus' hydration bootstrap inline, and
 `'unsafe-inline'` (plus `'wasm-unsafe-eval'` for the wasm client). Everything
 else is locked to the app origin, with `object-src 'none'`,
 `frame-ancestors 'none'` and `base-uri 'self'`.
+
+## D18. Integration tests use a real Postgres via DATABASE_URL
+
+The suite is written against a live Postgres (Docker Compose in development,
+the CI service container in CI) rather than `testcontainers`. This keeps the
+tests runnable where Docker is not available to the test process, and every
+test still executes real SQL against a migrated database inside a transaction
+that is rolled back. The trade-off is that the caller must provide the
+database; CI does.
