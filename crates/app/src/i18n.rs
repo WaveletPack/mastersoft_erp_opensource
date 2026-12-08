@@ -196,6 +196,36 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ar, "Update password") => Some("تحديث كلمة المرور"),
         (Locale::Ar, "Active sessions") => Some("الجلسات النشطة"),
 
+        (Locale::Hi, "Admission no") => Some("प्रवेश संख्या"),
+        (Locale::Hi, "Student") => Some("छात्र"),
+        (Locale::Hi, "Program") => Some("कार्यक्रम"),
+        (Locale::Hi, "Section") => Some("अनुभाग"),
+        (Locale::Hi, "Status") => Some("स्थिति"),
+        (Locale::Hi, "New student") => Some("नया छात्र"),
+        (Locale::Hi, "Previous") => Some("पिछला"),
+        (Locale::Hi, "Next") => Some("अगला"),
+        (Locale::Hi, "Search students…") => Some("छात्र खोजें…"),
+
+        (Locale::Ta, "Admission no") => Some("சேர்க்கை எண்"),
+        (Locale::Ta, "Student") => Some("மாணவர்"),
+        (Locale::Ta, "Program") => Some("திட்டம்"),
+        (Locale::Ta, "Section") => Some("பிரிவு"),
+        (Locale::Ta, "Status") => Some("நிலை"),
+        (Locale::Ta, "New student") => Some("புதிய மாணவர்"),
+        (Locale::Ta, "Previous") => Some("முந்தைய"),
+        (Locale::Ta, "Next") => Some("அடுத்து"),
+        (Locale::Ta, "Search students…") => Some("மாணவர்களைத் தேடு…"),
+
+        (Locale::Ar, "Admission no") => Some("رقم القبول"),
+        (Locale::Ar, "Student") => Some("الطالب"),
+        (Locale::Ar, "Program") => Some("البرنامج"),
+        (Locale::Ar, "Section") => Some("القسم"),
+        (Locale::Ar, "Status") => Some("الحالة"),
+        (Locale::Ar, "New student") => Some("طالب جديد"),
+        (Locale::Ar, "Previous") => Some("السابق"),
+        (Locale::Ar, "Next") => Some("التالي"),
+        (Locale::Ar, "Search students…") => Some("ابحث عن الطلاب…"),
+
         _ => None,
     };
     translated.unwrap_or(key)

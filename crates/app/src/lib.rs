@@ -818,6 +818,8 @@ fn Dashboard() -> Element {
 
 #[component]
 fn Students() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut query = use_signal(String::new);
     let mut status = use_signal(String::new);
     let mut offset = use_signal(|| 0i64);
@@ -886,14 +888,14 @@ fn Students() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Academics",
-                title: "Students",
+                title: t(locale, "Students").to_string(),
                 subtitle: Some("Directory of enrolled students.".into()),
                 actions: Some(rsx! {
                     ui::Button { onclick: move |_| show_import.set(true), "Import CSV" }
                     ui::Button {
                         variant: ui::ButtonVariant::Primary,
                         onclick: move |_| show_new.set(true),
-                        "New student"
+                        {t(locale, "New student")}
                     }
                 }),
             }
@@ -901,11 +903,18 @@ fn Students() -> Element {
                 div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
             }
             ui::Table {
-                headers: vec!["Admission no".into(), "Student".into(), "Program".into(), "Section".into(), "Status".into(), "".into()],
+                headers: vec![
+                    t(locale, "Admission no").to_string(),
+                    t(locale, "Student").to_string(),
+                    t(locale, "Program").to_string(),
+                    t(locale, "Section").to_string(),
+                    t(locale, "Status").to_string(),
+                    String::new(),
+                ],
                 toolbar: Some(rsx! {
                     input {
                         class: "input",
-                        placeholder: "Search name, admission no, email…",
+                        placeholder: t(locale, "Search students…"),
                         value: "{query}",
                         oninput: move |event| query.set(event.value()),
                         onkeydown: move |event: KeyboardEvent| {
@@ -977,11 +986,11 @@ fn Students() -> Element {
                         span { class: "spacer" }
                         ui::Button { small: true, disabled: offset() == 0,
                             onclick: move |_| { offset.set((offset() - 25).max(0)); revision += 1; },
-                            "Previous"
+                            {t(locale, "Previous")}
                         }
                         ui::Button { small: true, disabled: !has_next,
                             onclick: move |_| { offset.set(offset() + 25); revision += 1; },
-                            "Next"
+                            {t(locale, "Next")}
                         }
                     }
                 }),
