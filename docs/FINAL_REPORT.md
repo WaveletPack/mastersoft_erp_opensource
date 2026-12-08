@@ -151,3 +151,66 @@ Additional working features since the first report (all committed and compiling)
   screens (schema exists).
 - Full browser push subscription (needs VAPID keys), real payment settlement.
 - Accessibility audit and full UI test automation.
+
+---
+
+## Current state (latest build)
+
+Every item below is implemented, compiled for the native server **and** the
+wasm client, and the SQL paths are covered by the Postgres integration test
+unless noted.
+
+### Core
+- Auth: login, cookie/bearer sessions, session list/revoke, password change,
+  TOTP 2FA setup/enable/disable, login rate limiting, RBAC permission checks.
+- Administration: RBAC permission-matrix editor, user directory/creation/
+  role assignment/status, audit log viewer.
+- Academic setup: departments, programs, subjects, sections, holidays.
+- Students: list/search/pagination, detail, create, status changes, CSV
+  import, CSV/XLSX export.
+- Admissions: merit ranking, offers, admission confirmation into a student.
+- Timetable: weekly builder with faculty/room/section clash rejection.
+- Attendance: session list, roster, marking and save.
+- Exams & results: events, marks entry, result list and publish.
+- Fees: invoices, dues, offline collection, receipts (PDF), payment history,
+  sandbox gateway order + signature-verified settlement.
+- Reports: saved filters and CSV execution. Notifications inbox. Dashboard.
+
+### Operations
+- Library: catalog, circulation (issue/return with capped fines and
+  reservation promotion).
+- Hostel: occupancy, bed allotment/vacating, visitor log.
+- Transport: routes/stops, student allocation/cancellation.
+- HR/payroll: staff, salary structures, statutory rules, payroll runs with
+  domain-computed payslips (PF/ESI/PT/TDS).
+- Helpdesk: tickets, threads, assignment, SLA flags, resolution.
+- Placement: drives and application pipeline/offers.
+- OBE: CO-PO mapping matrix and weighted PO attainment.
+- Online exams: question bank, sessions, resumable attempts with autosave and
+  server-side auto-grading.
+- Accreditation: framework data collection, verification, delete.
+- Generic module pages with real data for the remaining directories.
+
+### Platform and quality
+- 117-table schema, 109 tables under forced RLS; tenant-scoped transactions.
+- Payments gateway trait (manual, sandbox, Razorpay-style signature only),
+  Postgres job worker + notification/push provider hooks, offline SQLite
+  outbox + server sync endpoint, service worker, i18n catalogs (en/hi/ta/ar),
+  virtualized table.
+- Domain tests: 80+ unit/property tests. UI SSR tests: 7. API tests: 20+.
+  Postgres integration tests cover auth, academics, students, fees,
+  attendance, exams, dashboard, notifications, audit, jobs, admissions,
+  operations, library, hostel, transport, payroll, helpdesk, placement, OBE
+  and online exams.
+- 50k-student list benchmark: p95 65–92 ms (budget 100 ms).
+
+### Cannot be completed in this environment
+- **Desktop and mobile builds**: no WebKitGTK desktop toolchain, Android NDK
+  or Xcode in this Linux container. The launcher crates and `dx` commands are
+  provided.
+- **Real browser push delivery**: the token/provider/job hooks exist, but a
+  live VAPID subscription needs a browser push service and keys that cannot be
+  exercised here.
+- **Full `dx` wasm bundle and hydration timing**: the wasm client compiles,
+  but the `dx` CLI is not installed here, so bundle size and interactive
+  timing were not measured.
