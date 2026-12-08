@@ -2993,6 +2993,8 @@ fn CreateUserModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
 #[component]
 fn Admissions() -> Element {
     let mut cycles = use_signal(Vec::<AdmissionCycleItem>::new);
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut selected = use_signal(|| None::<AdmissionCycleItem>);
     let mut applicants = use_signal(|| None::<ListResponse<ApplicantItem>>);
     let mut sections = use_signal(Vec::<api::LookupOption>::new);
@@ -3078,7 +3080,7 @@ fn Admissions() -> Element {
                                         });
                                     }
                                 },
-                                "Admit"
+                                {t(locale, "Admit")}
                             }
                         } else if matches!(applicant.status.as_str(), "submitted" | "verified" | "merit_listed") {
                             ui::Button {
@@ -3095,7 +3097,7 @@ fn Admissions() -> Element {
                                         });
                                     }
                                 },
-                                "Offer"
+                                {t(locale, "Offer")}
                             }
                         }
                     }
@@ -3108,7 +3110,7 @@ fn Admissions() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Academics",
-                title: "Admissions",
+                title: t(locale, "Admissions").to_string(),
                 subtitle: Some("Application cycles, merit ranking, offers and admission conversion.".into()),
                 actions: Some(rsx! {
                     ui::Button {
@@ -3123,7 +3125,7 @@ fn Admissions() -> Element {
                                 }
                             });
                         },
-                        "Generate merit list"
+                        {t(locale, "Generate merit list")}
                     }
                 }),
             }
@@ -3168,7 +3170,15 @@ fn Admissions() -> Element {
                         }
                     }
                     ui::Table {
-                        headers: vec!["Application".into(), "Applicant".into(), "Category".into(), "Merit".into(), "Rank".into(), "Status".into(), "".into()],
+                        headers: vec![
+                            t(locale, "Application").to_string(),
+                            t(locale, "Applicant").to_string(),
+                            t(locale, "Category").to_string(),
+                            t(locale, "Merit").to_string(),
+                            t(locale, "Rank").to_string(),
+                            t(locale, "Status").to_string(),
+                            String::new(),
+                        ],
                         {rows}
                     }
                 }
@@ -3204,6 +3214,8 @@ fn report_module_options() -> Vec<(String, String)> {
 #[component]
 fn Reports() -> Element {
     let mut module = use_signal(|| "students".to_string());
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut query = use_signal(String::new);
     let mut csv = use_signal(|| None::<String>);
     let mut xlsx = use_signal(|| None::<String>);
@@ -3263,29 +3275,29 @@ fn Reports() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Insights",
-                title: "Reports",
+                title: t(locale, "Reports").to_string(),
                 subtitle: Some("Build a filtered view once, save it, and export CSV.".into()),
             }
             if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
             if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
-            ui::Card { title: "Report builder",
+            ui::Card { title: t(locale, "Report builder").to_string(),
                 div { class: "form-row",
-                    ui::Field { label: "Module",
+                    ui::Field { label: t(locale, "Module").to_string(),
                         ui::SelectInput {
                             value: module(),
                             options: report_module_options(),
                             onchange: move |value| module.set(value),
                         }
                     }
-                    ui::Field { label: "Filter text", hint: Some("Matched against title, subtitle and status".into()),
+                    ui::Field { label: t(locale, "Filter text").to_string(), hint: Some("Matched against title, subtitle and status".into()),
                         ui::TextInput { value: "{query}", oninput: move |value| query.set(value) }
                     }
-                    ui::Field { label: "Save as",
+                    ui::Field { label: t(locale, "Save as").to_string(),
                         ui::TextInput { value: "{name}", placeholder: "e.g. Active CSE students", oninput: move |value| name.set(value) }
                     }
                 }
                 div { class: "row", style: "margin-top:12px",
-                    ui::Button { onclick: { let module_key = module(); let search = query(); move |_| run(module_key.clone(), search.clone()) }, "Run CSV" }
+                    ui::Button { onclick: { let module_key = module(); let search = query(); move |_| run(module_key.clone(), search.clone()) }, {t(locale, "Run CSV")} }
                     ui::Button {
                         onclick: move |_| {
                             let module_key = module();
@@ -3297,7 +3309,7 @@ fn Reports() -> Element {
                                 }
                             });
                         },
-                        "Run XLSX"
+                        {t(locale, "Run XLSX")}
                     }
                     ui::Button {
                         onclick: move |_| {
@@ -3310,9 +3322,9 @@ fn Reports() -> Element {
                                 }
                             });
                         },
-                        "Run PDF"
+                        {t(locale, "Run PDF")}
                     }
-                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: save, "Save report" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: save, {t(locale, "Save report")} }
                     if let Some(data) = csv() {
                         a {
                             class: "btn btn-sm",
@@ -3341,7 +3353,13 @@ fn Reports() -> Element {
             }
             div { style: "height:16px" }
             ui::Table {
-                headers: vec!["Report".into(), "Module".into(), "Filters".into(), "".into(), "".into()],
+                headers: vec![
+                    t(locale, "Report").to_string(),
+                    t(locale, "Module").to_string(),
+                    t(locale, "Filters").to_string(),
+                    String::new(),
+                    String::new(),
+                ],
                 for report in saved() {
                     tr { key: "{report.id}",
                         td { style: "font-weight:600", "{report.name}" }
@@ -3359,7 +3377,7 @@ fn Reports() -> Element {
                                         run(module_key.clone(), search.clone());
                                     }
                                 },
-                                "Run"
+                                {t(locale, "Run")}
                             }
                         }
                         td { class: "right",

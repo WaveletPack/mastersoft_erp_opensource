@@ -402,6 +402,82 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Remove") => Some("நீக்கு"),
         (Locale::Ar, "Remove") => Some("إزالة"),
 
+        (Locale::Hi, "Application") => Some("आवेदन"),
+        (Locale::Ta, "Application") => Some("விண்ணப்பம்"),
+        (Locale::Ar, "Application") => Some("الطلب"),
+
+        (Locale::Hi, "Applicant") => Some("आवेदक"),
+        (Locale::Ta, "Applicant") => Some("விண்ணப்பதாரர்"),
+        (Locale::Ar, "Applicant") => Some("المتقدم"),
+
+        (Locale::Hi, "Category") => Some("श्रेणी"),
+        (Locale::Ta, "Category") => Some("வகை"),
+        (Locale::Ar, "Category") => Some("الفئة"),
+
+        (Locale::Hi, "Merit") => Some("मेरिट"),
+        (Locale::Ta, "Merit") => Some("தகுதி"),
+        (Locale::Ar, "Merit") => Some("الجدارة"),
+
+        (Locale::Hi, "Rank") => Some("रैंक"),
+        (Locale::Ta, "Rank") => Some("தரவரிசை"),
+        (Locale::Ar, "Rank") => Some("الترتيب"),
+
+        (Locale::Hi, "Generate merit list") => Some("मेरिट सूची बनाएँ"),
+        (Locale::Ta, "Generate merit list") => Some("தகுதிப் பட்டியலை உருவாக்கு"),
+        (Locale::Ar, "Generate merit list") => Some("إنشاء قائمة الجدارة"),
+
+        (Locale::Hi, "Admit") => Some("प्रवेश दें"),
+        (Locale::Ta, "Admit") => Some("சேர்"),
+        (Locale::Ar, "Admit") => Some("قبول"),
+
+        (Locale::Hi, "Offer") => Some("प्रस्ताव"),
+        (Locale::Ta, "Offer") => Some("சலுகை"),
+        (Locale::Ar, "Offer") => Some("عرض"),
+
+        (Locale::Hi, "Report builder") => Some("रिपोर्ट बिल्डर"),
+        (Locale::Ta, "Report builder") => Some("அறிக்கை உருவாக்கி"),
+        (Locale::Ar, "Report builder") => Some("منشئ التقارير"),
+
+        (Locale::Hi, "Module") => Some("मॉड्यूल"),
+        (Locale::Ta, "Module") => Some("தொகுதி"),
+        (Locale::Ar, "Module") => Some("الوحدة"),
+
+        (Locale::Hi, "Filter text") => Some("फ़िल्टर पाठ"),
+        (Locale::Ta, "Filter text") => Some("வடிகட்டி உரை"),
+        (Locale::Ar, "Filter text") => Some("نص التصفية"),
+
+        (Locale::Hi, "Save as") => Some("इस रूप में सहेजें"),
+        (Locale::Ta, "Save as") => Some("இவ்வாறு சேமி"),
+        (Locale::Ar, "Save as") => Some("حفظ باسم"),
+
+        (Locale::Hi, "Run CSV") => Some("CSV चलाएँ"),
+        (Locale::Ta, "Run CSV") => Some("CSV இயக்கு"),
+        (Locale::Ar, "Run CSV") => Some("تشغيل CSV"),
+
+        (Locale::Hi, "Run XLSX") => Some("XLSX चलाएँ"),
+        (Locale::Ta, "Run XLSX") => Some("XLSX இயக்கு"),
+        (Locale::Ar, "Run XLSX") => Some("تشغيل XLSX"),
+
+        (Locale::Hi, "Run PDF") => Some("PDF चलाएँ"),
+        (Locale::Ta, "Run PDF") => Some("PDF இயக்கு"),
+        (Locale::Ar, "Run PDF") => Some("تشغيل PDF"),
+
+        (Locale::Hi, "Run") => Some("चलाएँ"),
+        (Locale::Ta, "Run") => Some("இயக்கு"),
+        (Locale::Ar, "Run") => Some("تشغيل"),
+
+        (Locale::Hi, "Save report") => Some("रिपोर्ट सहेजें"),
+        (Locale::Ta, "Save report") => Some("அறிக்கையைச் சேமி"),
+        (Locale::Ar, "Save report") => Some("حفظ التقرير"),
+
+        (Locale::Hi, "Report") => Some("रिपोर्ट"),
+        (Locale::Ta, "Report") => Some("அறிக்கை"),
+        (Locale::Ar, "Report") => Some("تقرير"),
+
+        (Locale::Hi, "Filters") => Some("फ़िल्टर"),
+        (Locale::Ta, "Filters") => Some("வடிகட்டிகள்"),
+        (Locale::Ar, "Filters") => Some("عوامل التصفية"),
+
         _ => None,
     };
     translated.unwrap_or(key)
