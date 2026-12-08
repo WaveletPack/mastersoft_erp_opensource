@@ -22,6 +22,10 @@ pub struct StudentListRow {
     pub batch_name: Option<String>,
     pub category: String,
     pub admitted_on: Option<NaiveDate>,
+    /// Populated only by list queries that request a total.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_count: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -33,8 +37,8 @@ pub struct StudentFilter {
     pub batch_id: Option<Uuid>,
 }
 
-/// Page of students plus total count (count is cheap with the directory
-/// indexes; callers may skip it by passing `with_total = false`).
+/// Page of students plus total count. The total is computed in the same
+/// statement with a window function when requested, avoiding a second scan.
 pub async fn list_students(
     conn: &mut PgConnection,
     tenant: Uuid,
@@ -43,60 +47,43 @@ pub async fn list_students(
     offset: i64,
     with_total: bool,
 ) -> DbResult<(Vec<StudentListRow>, Option<i64>)> {
-    let search = filter.query.as_ref().map(|q| crate::like_pattern(q));
-    let rows = sqlx::query_as::<_, StudentListRow>(
-        r#"SELECT s.id, s.admission_number, s.roll_number, s.full_name, s.email, s.phone,
-                  s.status, p.name AS program_name, sec.name AS section_name,
-                  b.name AS batch_name, s.category, s.admitted_on
-           FROM students s
+    const COLUMNS: &str = "s.id, s.admission_number, s.roll_number, s.full_name, s.email, s.phone,
+              s.status, p.name AS program_name, sec.name AS section_name,
+              b.name AS batch_name, s.category, s.admitted_on";
+    const REST: &str = "FROM students s
            LEFT JOIN programs p ON p.id = s.program_id
            LEFT JOIN sections sec ON sec.id = s.section_id
            LEFT JOIN batches b ON b.id = s.batch_id
            WHERE s.institution_id = $1 AND s.deleted_at IS NULL
-             AND ($2::text IS NULL OR s.full_name ILIKE $2 ESCAPE '\'
-                  OR s.admission_number ILIKE $2 ESCAPE '\'
-                  OR coalesce(s.roll_number, '') ILIKE $2 ESCAPE '\'
-                  OR coalesce(s.email, '') ILIKE $2 ESCAPE '\')
+             AND ($2::text IS NULL OR s.full_name ILIKE $2
+                  OR s.admission_number ILIKE $2
+                  OR coalesce(s.roll_number, '') ILIKE $2
+                  OR coalesce(s.email, '') ILIKE $2)
              AND ($3::text IS NULL OR s.status = $3)
              AND ($4::uuid IS NULL OR s.program_id = $4)
              AND ($5::uuid IS NULL OR s.section_id = $5)
              AND ($6::uuid IS NULL OR s.batch_id = $6)
            ORDER BY s.full_name, s.id
-           LIMIT $7 OFFSET $8"#,
-    )
-    .bind(tenant)
-    .bind(search.as_deref())
-    .bind(filter.status.as_deref())
-    .bind(filter.program_id)
-    .bind(filter.section_id)
-    .bind(filter.batch_id)
-    .bind(limit.clamp(1, 200))
-    .bind(offset.max(0))
-    .fetch_all(&mut *conn)
-    .await?;
-
-    let total = if with_total {
-        let row: (i64,) = sqlx::query_as(
-            r#"SELECT count(*)::bigint FROM students s
-               WHERE s.institution_id = $1 AND s.deleted_at IS NULL
-                 AND ($2::text IS NULL OR s.full_name ILIKE $2 ESCAPE '\'
-                      OR s.admission_number ILIKE $2 ESCAPE '\'
-                      OR coalesce(s.roll_number, '') ILIKE $2 ESCAPE '\'
-                      OR coalesce(s.email, '') ILIKE $2 ESCAPE '\')
-                 AND ($3::text IS NULL OR s.status = $3)
-                 AND ($4::uuid IS NULL OR s.program_id = $4)
-                 AND ($5::uuid IS NULL OR s.section_id = $5)
-                 AND ($6::uuid IS NULL OR s.batch_id = $6)"#,
-        )
+           LIMIT $7 OFFSET $8";
+    let search = filter.query.as_ref().map(|q| crate::like_pattern(q));
+    let sql = if with_total {
+        format!("SELECT {COLUMNS}, count(*) OVER () AS total_count {REST}")
+    } else {
+        format!("SELECT {COLUMNS} {REST}")
+    };
+    let rows = sqlx::query_as::<_, StudentListRow>(&sql)
         .bind(tenant)
-        .bind(&search)
+        .bind(search.as_deref())
         .bind(filter.status.as_deref())
         .bind(filter.program_id)
         .bind(filter.section_id)
         .bind(filter.batch_id)
-        .fetch_one(&mut *conn)
+        .bind(limit.clamp(1, 200))
+        .bind(offset.max(0))
+        .fetch_all(&mut *conn)
         .await?;
-        Some(row.0)
+    let total = if with_total {
+        Some(rows.first().and_then(|row| row.total_count).unwrap_or(0))
     } else {
         None
     };
@@ -380,7 +367,7 @@ pub async fn student_lookup(
         r#"SELECT id, full_name || ' · ' || admission_number AS label
            FROM students
            WHERE institution_id = $1 AND deleted_at IS NULL
-             AND ($2::text IS NULL OR full_name ILIKE $2 ESCAPE '\' OR admission_number ILIKE $2 ESCAPE '\')
+             AND ($2::text IS NULL OR full_name ILIKE $2 OR admission_number ILIKE $2)
            ORDER BY full_name LIMIT $3"#,
     )
     .bind(tenant)
