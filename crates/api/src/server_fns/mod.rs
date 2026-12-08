@@ -6,6 +6,7 @@ pub mod data;
 pub mod fees;
 pub mod platform;
 pub mod teaching;
+pub mod timetable;
 
 use dioxus::prelude::ServerFnError;
 

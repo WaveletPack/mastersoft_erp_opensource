@@ -199,6 +199,8 @@ pub enum Route {
     Fees {},
     #[route("/attendance")]
     Attendance {},
+    #[route("/timetable")]
+    Timetable {},
     #[route("/exams")]
     Exams {},
     #[route("/results")]
@@ -2114,6 +2116,194 @@ fn Roles() -> Element {
                     }
                 }
                 {editor}
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Timetable
+// ---------------------------------------------------------------------------
+
+fn weekday_name(day: i16) -> &'static str {
+    match day {
+        1 => "Monday",
+        2 => "Tuesday",
+        3 => "Wednesday",
+        4 => "Thursday",
+        5 => "Friday",
+        6 => "Saturday",
+        _ => "Sunday",
+    }
+}
+
+fn parse_time(value: &str) -> i16 {
+    let mut parts = value.split(':');
+    let hours: i16 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let minutes: i16 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    hours * 60 + minutes
+}
+
+fn format_time(minutes: i16) -> String {
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+#[component]
+fn Timetable() -> Element {
+    let mut sections = use_signal(Vec::<api::LookupOption>::new);
+    let mut subjects = use_signal(Vec::<api::LookupOption>::new);
+    let mut faculty = use_signal(Vec::<api::LookupOption>::new);
+    let mut entries = use_signal(Vec::<api::TimetableItem>::new);
+    let mut section_id = use_signal(String::new);
+    let mut subject_id = use_signal(String::new);
+    let mut faculty_id = use_signal(String::new);
+    let mut weekday = use_signal(|| 1i16);
+    let mut start = use_signal(|| "09:00".to_string());
+    let mut end = use_signal(|| "10:00".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(list) = api::master_sections().await {
+                sections.set(list);
+            }
+            if let Ok(list) = api::master_subjects().await {
+                subjects.set(list);
+            }
+            if let Ok(list) = api::timetable_faculty().await {
+                faculty.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let section = section_id();
+            if section.is_empty() {
+                entries.set(Vec::new());
+                return;
+            }
+            match api::timetable_list(Some(section), None).await {
+                Ok(rows) => entries.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let section_options = sections()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let subject_options = subjects()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let faculty_options = faculty()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        error.set(None);
+        message.set(None);
+        spawn(async move {
+            let input = api::TimetableInput {
+                section_id: section_id(),
+                subject_id: subject_id(),
+                faculty_user_id: faculty_id(),
+                room_id: None,
+                term_id: None,
+                weekday: weekday(),
+                start_minute: parse_time(&start()),
+                end_minute: parse_time(&end()),
+                subject_name: None,
+            };
+            match api::timetable_save(input).await {
+                Ok(_) => {
+                    message.set(Some("Class added to the timetable".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Academics",
+                title: "Timetable",
+                subtitle: Some("Weekly grid with automatic faculty, room and section clash detection.".into()),
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            ui::Card { title: "Add class",
+                form { onsubmit: submit,
+                    div { class: "form-row",
+                        ui::Field { label: "Section", required: true,
+                            ui::SelectInput {
+                                value: section_id(),
+                                options: section_options,
+                                onchange: move |value| { section_id.set(value); revision += 1; },
+                            }
+                        }
+                        ui::Field { label: "Subject", required: true,
+                            ui::SelectInput { value: subject_id(), options: subject_options, onchange: move |value| subject_id.set(value) }
+                        }
+                        ui::Field { label: "Faculty", required: true,
+                            ui::SelectInput { value: faculty_id(), options: faculty_options, onchange: move |value| faculty_id.set(value) }
+                        }
+                        ui::Field { label: "Weekday",
+                            ui::SelectInput {
+                                value: weekday().to_string(),
+                                options: (1..=5).map(|d| (d.to_string(), weekday_name(d).to_string())).collect(),
+                                onchange: move |value: String| weekday.set(value.parse().unwrap_or(1)),
+                            }
+                        }
+                        ui::Field { label: "Start",
+                            input { class: "input", r#type: "time", value: "{start}", oninput: move |e: FormEvent| start.set(e.value()) }
+                        }
+                        ui::Field { label: "End",
+                            input { class: "input", r#type: "time", value: "{end}", oninput: move |e: FormEvent| end.set(e.value()) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { variant: ui::ButtonVariant::Primary, "Add to timetable" }
+                    }
+                }
+            }
+            div { style: "height:16px" }
+            ui::Table {
+                headers: vec!["Day".into(), "Time".into(), "Subject".into(), "Faculty".into(), "Room".into(), "".into()],
+                for entry in entries() {
+                    tr { key: "{entry.id}",
+                        td { "{weekday_name(entry.weekday)}" }
+                        td { class: "num", "{format_time(entry.start_minute)}–{format_time(entry.end_minute)}" }
+                        td { style: "font-weight:600", "{entry.subject_name}" }
+                        td { "{entry.faculty_name}" }
+                        td { "{entry.room_name.clone().unwrap_or_default()}" }
+                        td { class: "right",
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = entry.id.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        spawn(async move {
+                                            let _ = api::timetable_delete(id).await;
+                                            revision += 1;
+                                        });
+                                    }
+                                },
+                                "Remove"
+                            }
+                        }
+                    }
+                }
             }
         }
     }

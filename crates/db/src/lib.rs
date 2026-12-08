@@ -23,6 +23,7 @@ pub mod pool;
 pub mod seed;
 pub mod students;
 pub mod tenant;
+pub mod timetable;
 
 pub use error::{DbError, DbResult};
 pub use pool::Db;

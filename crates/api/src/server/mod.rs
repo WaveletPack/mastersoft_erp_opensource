@@ -10,6 +10,7 @@ pub mod notifications;
 pub mod payments;
 pub mod request;
 pub mod state;
+pub mod timetable;
 pub mod totp;
 
 pub use bootstrap::bootstrap;

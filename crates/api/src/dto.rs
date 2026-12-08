@@ -420,3 +420,33 @@ pub struct RoleListItem {
     pub is_system: bool,
     pub permission_count: i64,
 }
+
+/// One timetable slot rendered in the weekly grid.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TimetableItem {
+    pub id: String,
+    pub section_id: String,
+    pub section_name: String,
+    pub subject_id: String,
+    pub subject_name: String,
+    pub faculty_user_id: String,
+    pub faculty_name: String,
+    pub room_name: Option<String>,
+    pub weekday: i16,
+    pub start_minute: i16,
+    pub end_minute: i16,
+}
+
+/// New timetable slot. The server rejects faculty/room/section clashes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TimetableInput {
+    pub section_id: String,
+    pub subject_id: String,
+    pub faculty_user_id: String,
+    pub room_id: Option<String>,
+    pub term_id: Option<String>,
+    pub weekday: i16,
+    pub start_minute: i16,
+    pub end_minute: i16,
+    pub subject_name: Option<String>,
+}
