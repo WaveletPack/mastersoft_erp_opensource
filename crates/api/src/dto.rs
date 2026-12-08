@@ -992,3 +992,17 @@ pub struct LmsSubmissionItem {
     pub feedback: Option<String>,
     pub graded_at: Option<String>,
 }
+
+/// A hostel outpass request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostelOutpassItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub reason: String,
+    pub from_at: String,
+    pub to_at: String,
+    pub status: String,
+    pub decided_at: Option<String>,
+}

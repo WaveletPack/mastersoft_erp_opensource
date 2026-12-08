@@ -929,6 +929,40 @@ async fn core_repositories_work_against_postgres() {
         .unwrap();
     assert_eq!(graded[0].marks, Some(40));
 
+    // ------------------------------------------------------ hostel outpasses
+    let outpass = campus_db::hostel::request_outpass(
+        &mut tx,
+        tenant,
+        new_id,
+        "Family function",
+        chrono::Utc::now(),
+        chrono::Utc::now() + chrono::Duration::hours(6),
+    )
+    .await
+    .unwrap();
+    let pending = campus_db::hostel::list_outpasses(&mut tx, tenant, Some("pending"), 20)
+        .await
+        .unwrap();
+    assert!(pending.iter().any(|o| o.id == outpass));
+    assert!(
+        campus_db::hostel::decide_outpass(&mut tx, tenant, outpass, true, admin.id)
+            .await
+            .unwrap()
+    );
+    // A backwards range is rejected.
+    assert!(
+        campus_db::hostel::request_outpass(
+            &mut tx,
+            tenant,
+            new_id,
+            "Backwards",
+            chrono::Utc::now(),
+            chrono::Utc::now() - chrono::Duration::hours(1),
+        )
+        .await
+        .is_err()
+    );
+
     tx.rollback().await.unwrap();
 }
 

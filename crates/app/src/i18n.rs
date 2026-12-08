@@ -1318,6 +1318,14 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Save grade") => Some("தரத்தைச் சேமி"),
         (Locale::Ar, "Save grade") => Some("حفظ التقييم"),
 
+        (Locale::Hi, "Outpasses") => Some("पास अनुरोध"),
+        (Locale::Ta, "Outpasses") => Some("வெளியேறும் அனுமதிகள்"),
+        (Locale::Ar, "Outpasses") => Some("تصاريح الخروج"),
+
+        (Locale::Hi, "Request outpass") => Some("पास अनुरोध करें"),
+        (Locale::Ta, "Request outpass") => Some("அனுமதியைக் கோரு"),
+        (Locale::Ar, "Request outpass") => Some("طلب تصريح خروج"),
+
         _ => None,
     };
     translated.unwrap_or(key)

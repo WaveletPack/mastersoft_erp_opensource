@@ -249,3 +249,105 @@ pub async fn checkout_visitor(
     .await?;
     Ok(result.rows_affected() > 0)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct OutpassRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub student_name: String,
+    pub admission_number: String,
+    pub reason: String,
+    pub from_at: DateTime<Utc>,
+    pub to_at: DateTime<Utc>,
+    pub status: String,
+    pub decided_at: Option<DateTime<Utc>>,
+}
+
+pub async fn list_outpasses(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    status: Option<&str>,
+    limit: i64,
+) -> DbResult<Vec<OutpassRow>> {
+    Ok(sqlx::query_as::<_, OutpassRow>(
+        "SELECT o.id, o.student_id, s.full_name AS student_name, s.admission_number,
+                o.reason, o.from_at, o.to_at, o.status, o.decided_at
+         FROM hostel_outpasses o
+         JOIN students s ON s.id = o.student_id
+         WHERE o.institution_id = $1 AND ($2::text IS NULL OR o.status = $2)
+         ORDER BY o.from_at DESC
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(status)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn request_outpass(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    student_id: Uuid,
+    reason: &str,
+    from_at: DateTime<Utc>,
+    to_at: DateTime<Utc>,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if to_at <= from_at {
+        return Err(DbError::Domain(DomainError::validation(
+            "the outpass ends before it starts",
+        )));
+    }
+    if reason.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "an outpass needs a reason",
+        )));
+    }
+    let exists: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM students WHERE institution_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if exists.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("student")));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO hostel_outpasses (institution_id, student_id, reason, from_at, to_at)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(student_id)
+    .bind(reason.trim())
+    .bind(from_at)
+    .bind(to_at)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn decide_outpass(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    id: Uuid,
+    approve: bool,
+    approved_by: Uuid,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE hostel_outpasses
+         SET status = CASE WHEN $3 THEN 'approved' ELSE 'rejected' END,
+             approved_by = $4,
+             decided_at = now()
+         WHERE institution_id = $1 AND id = $2 AND status = 'pending'",
+    )
+    .bind(tenant)
+    .bind(id)
+    .bind(approve)
+    .bind(approved_by)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}

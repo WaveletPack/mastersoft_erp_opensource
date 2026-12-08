@@ -6,8 +6,8 @@ use campus_db::hostel as repo;
 use campus_domain::rbac::{Action, Module, Permission};
 
 use crate::dto::{
-    HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
-    LookupOption,
+    HostelAllotmentItem, HostelBedItem, HostelOutpassItem, HostelRoomItem, HostelVisitorInput,
+    HostelVisitorItem, LookupOption,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::server::request;
@@ -159,4 +159,109 @@ pub async fn student_options() -> ApiResult<Vec<LookupOption>> {
             label: s.label,
         })
         .collect())
+}
+
+pub async fn outpasses(status: Option<String>) -> ApiResult<Vec<HostelOutpassItem>> {
+    let mut scope = request::scope(Permission::view(Module::Hostel)).await?;
+    let rows = repo::list_outpasses(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        status.as_deref(),
+        100,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| HostelOutpassItem {
+            id: row.id.to_string(),
+            student_id: row.student_id.to_string(),
+            student_name: row.student_name,
+            admission_number: row.admission_number,
+            reason: row.reason,
+            from_at: row.from_at.to_rfc3339(),
+            to_at: row.to_at.to_rfc3339(),
+            status: row.status,
+            decided_at: row.decided_at.map(|d| d.to_rfc3339()),
+        })
+        .collect())
+}
+
+/// Files an outpass. Without a student id it applies to the caller's own
+/// student record; other students need the approve permission.
+pub async fn request_outpass(
+    student_id: Option<String>,
+    reason: String,
+    from_at: String,
+    to_at: String,
+) -> ApiResult<String> {
+    let mut scope = request::scope(Permission::new(Module::Hostel, Action::Create)).await?;
+    let from = chrono::DateTime::parse_from_rfc3339(&from_at)
+        .map_err(|_| ApiError::validation("from_at", "invalid date"))?
+        .with_timezone(&chrono::Utc);
+    let to = chrono::DateTime::parse_from_rfc3339(&to_at)
+        .map_err(|_| ApiError::validation("to_at", "invalid date"))?
+        .with_timezone(&chrono::Utc);
+    let requested = student_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(|v| parse_id(v, "student_id"))
+        .transpose()?;
+    let own = campus_db::leaves::own_student_id(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        scope.ctx.user.id,
+    )
+    .await?;
+    let target = requested
+        .or(own)
+        .ok_or_else(|| ApiError::validation("student_id", "choose a student"))?;
+    if Some(target) != own
+        && !scope
+            .ctx
+            .permissions
+            .contains(Permission::new(Module::Hostel, Action::Approve))
+    {
+        return Err(ApiError::Forbidden);
+    }
+    let id = repo::request_outpass(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        target,
+        &reason,
+        from,
+        to,
+    )
+    .await?;
+    campus_db::auth::write_audit(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        Some(scope.ctx.user.id),
+        scope.ctx.impersonated_by,
+        "create",
+        "hostel_outpass",
+        Some(&id.to_string()),
+        None,
+        Some(&serde_json::json!({ "student_id": target })),
+        None,
+        None,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(id.to_string())
+}
+
+pub async fn decide_outpass(id: &str, approve: bool) -> ApiResult<bool> {
+    let mut scope = request::scope(Permission::new(Module::Hostel, Action::Approve)).await?;
+    let outpass = parse_id(id, "outpass_id")?;
+    let decided = repo::decide_outpass(
+        &mut scope.tx,
+        scope.ctx.institution.id,
+        outpass,
+        approve,
+        scope.ctx.user.id,
+    )
+    .await?;
+    scope.commit().await?;
+    Ok(decided)
 }

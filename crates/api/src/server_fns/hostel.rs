@@ -3,8 +3,8 @@
 use dioxus::prelude::*;
 
 use crate::dto::{
-    HostelAllotmentItem, HostelBedItem, HostelRoomItem, HostelVisitorInput, HostelVisitorItem,
-    LookupOption,
+    HostelAllotmentItem, HostelBedItem, HostelOutpassItem, HostelRoomItem, HostelVisitorInput,
+    HostelVisitorItem, LookupOption,
 };
 
 #[server]
@@ -64,6 +64,34 @@ pub async fn hostel_checkout_visitor(visitor_id: String) -> Result<bool, ServerF
 #[server]
 pub async fn hostel_student_options() -> Result<Vec<LookupOption>, ServerFnError> {
     crate::server::hostel::student_options()
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_outpasses(
+    status: Option<String>,
+) -> Result<Vec<HostelOutpassItem>, ServerFnError> {
+    crate::server::hostel::outpasses(status)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_outpass_request(
+    student_id: Option<String>,
+    reason: String,
+    from_at: String,
+    to_at: String,
+) -> Result<String, ServerFnError> {
+    crate::server::hostel::request_outpass(student_id, reason, from_at, to_at)
+        .await
+        .map_err(Into::into)
+}
+
+#[server]
+pub async fn hostel_outpass_decide(id: String, approve: bool) -> Result<bool, ServerFnError> {
+    crate::server::hostel::decide_outpass(&id, approve)
         .await
         .map_err(Into::into)
 }
