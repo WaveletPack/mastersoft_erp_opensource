@@ -1,0 +1,226 @@
+# CampusRS user guide
+
+CampusRS is a multi-tenant campus ERP. This guide walks each role through the
+screens it uses day to day. The demo institution is seeded with data for every
+module, so everything described here can be tried immediately.
+
+## Getting started
+
+1. Start the app (see [RUNBOOK.md](RUNBOOK.md)) and open
+   `http://127.0.0.1:8080`.
+2. Sign in with a demo account. The password for every demo user is
+   `Campus@123`:
+
+   | Email | Role |
+   | --- | --- |
+   | `admin@demo.campusrs.test` | Super Admin |
+   | `registrar@demo.campusrs.test` | Registrar / Admissions Officer |
+   | `accountant@demo.campusrs.test` | Accountant |
+   | `exam@demo.campusrs.test` | Exam Controller |
+   | `hod@demo.campusrs.test` | Head of Department |
+   | `faculty@demo.campusrs.test` | Faculty |
+   | `librarian@demo.campusrs.test` | Librarian |
+   | `warden@demo.campusrs.test` | Hostel Warden |
+   | `transport@demo.campusrs.test` | Transport Manager |
+   | `hr@demo.campusrs.test` | HR Manager |
+   | `student@demo.campusrs.test` | Student |
+   | `parent@demo.campusrs.test` | Parent |
+   | `applicant@demo.campusrs.test` | Applicant |
+
+### Navigation
+
+- The left rail lists every module; the same list becomes a bottom tab bar on
+  phones.
+- **Ctrl/Cmd+K** opens the command palette: jump to any screen or run an
+  action by typing.
+- The top bar has the search, the notification bell and the account menu.
+- **Settings** holds theme (Ink & Paper light / Graphite dark), density
+  (Comfortable / Compact), language (English, हिन्दी, தமிழ், العربية) and
+  security options. Arabic switches the whole layout to right-to-left.
+
+### Roles and permissions
+
+Every action is checked against a permission of the form `module:action`
+(`view`, `create`, `update`, `delete`, `approve`, `export`, `import`,
+`manage`, `execute`). Built-in roles are templates; an administrator can edit
+their grants in **Roles & permissions**. Users can hold several roles at
+once.
+
+---
+
+## Super Admin / Institution Admin
+
+Administrators can do everything within the institution, plus platform
+administration.
+
+- **Academic setup**: departments, programs, subjects, sections, holidays.
+- **Users**: invite a user (temporary password, role), enable/disable,
+  reset a password.
+- **Roles & permissions**: tick permissions per module for each role, then
+  save. Changes apply to the next request.
+- **Audit log**: every create, update and delete with actor, entity and IP.
+- **Settings**: change your password, set up TOTP two-factor
+  authentication, review and revoke active sessions.
+- **Reports** and **Notifications** are available for institution-wide
+  communication.
+
+Impersonation is audited: actions taken while impersonating record both the
+impersonated user and the administrator.
+
+## Registrar / Admissions Officer
+
+- **Admissions**: pick a cycle on the left. *Generate merit list* ranks
+  applicants with the configured rules. Each applicant row offers
+  *Offer* (issue an offer letter) or *Admit* (create the student record and
+  fee liability).
+- **Students**: search, filter and open a record. Create students manually or
+  import a CSV (`full_name, admission_number, email, phone, category`).
+  Export CSV/XLSX from the toolbar.
+- **Student record**: identity, program, guardian and documents. Actions:
+  suspend/reactivate, download the ID card, download a bonafide certificate.
+- **Setup**: keep programs and sections current so admissions can place
+  students.
+
+## Accountant
+
+- **Fees**: invoices with due dates and balances. *Collect* records an
+  offline payment (cash, cheque, DD, UPI reference); *Pay online* creates a
+  gateway order and settles it through the sandbox provider.
+- Every receipt can be downloaded as a PDF.
+- The dues tiles show billed, collected, outstanding and students with dues.
+- Refunds and the day book are managed from the fees service; saved filters in
+  **Reports** export the ledger to CSV/XLSX/PDF.
+
+## Exam Controller
+
+- **Exams**: choose an exam event, then enter marks in the roster grid and
+  save. Marks are validated against the maximum.
+- **Results**: filter by term. *Publish approved* releases every approved
+  result once an embargo has lifted. Each row can download the student's PDF
+  marksheet.
+- **Online exams**: maintain the question bank (single or multiple choice,
+  marks, correct options) and monitor timed attempts.
+- **Accreditation**: collect metric values per framework and year, verify
+  them and delete mistakes.
+
+## Head of Department
+
+- **Academic setup** to maintain subjects, programs and sections.
+- **Timetable**: build the weekly grid per section. Clashes on faculty, room
+  or section are rejected with a clear message.
+- **Results** and **Reports** for departmental review.
+- **OBE**: map course outcomes to program outcomes and read attainment.
+
+## Faculty
+
+- **Attendance**: pick a session, mark each student present/absent/late/
+  excused (the default is present) and save. Marking works offline on native
+  apps and syncs automatically.
+- **Exams**: enter marks for the subjects assigned to you.
+- **Timetable**: read your weekly schedule.
+- **Online exams**: attempt and grade as configured.
+
+## Librarian
+
+- **Library**: the catalog tab lists copies with available/total counts.
+  Choose a member and *Issue* a book. The loans tab shows issued and overdue
+  loans; *Return* computes and records any capped fine and promotes the next
+  reservation.
+
+## Hostel Warden
+
+- **Hostel**: rooms on the left with occupancy and fees. For a selected room,
+  allot a vacant bed to a student, vacate an allotment, and log visitors
+  (name, relation, purpose) with in/out times.
+
+## Transport Manager
+
+- **Transport**: routes on the left with stops and fees. Allocate a student to
+  a route and stop, or cancel an allocation. Allocations appear in the active
+  table.
+
+## HR Manager
+
+- **Payroll**: create a run for a period (start, end, pay date) with *Process
+  payroll*. Payslips show gross, statutory deductions (PF/ESI/PT/TDS) and net.
+  Approve a run and mark it paid when disbursed.
+- Staff records, leave and salary structures are managed from the HR service;
+  the HR module page lists and edits staff.
+
+## Student
+
+- **Dashboard**: attendance, dues and notices at a glance.
+- **Attendance**, **Timetable**, **Results** and **Fees**: your own data.
+  Pay fees online or download receipts.
+- **Online exams**: start a timed attempt; answers autosave. Switching browser
+  tabs is counted and reported. Submit to see the auto-graded score.
+- **Notifications**: announcements and personal notices.
+
+## Parent
+
+- Same read-only views as the student for your children: attendance,
+  timetable, results, fees and notices. Fee payment is available when the
+  student role grants it.
+
+## Applicant
+
+- The public application form captures an enquiry or application with
+  configurable fields and document upload. Track the status (submitted,
+  verified, merit-listed, offered, admitted) from the admissions screen. Once
+  admitted, the applicant becomes a student.
+
+---
+
+## Key workflows
+
+### Admit a student
+1. Registrar opens **Admissions** and selects a cycle.
+2. *Generate merit list* ranks applicants.
+3. Issue an *Offer*, then *Admit* with a section.
+4. The student record appears under **Students** with an ID card and
+   certificates available.
+
+### Collect a fee
+1. Accountant opens **Fees** and finds the invoice.
+2. *Collect* records an offline payment, or *Pay online* runs the sandbox
+   gateway.
+3. Download the PDF receipt.
+
+### Mark attendance
+1. Faculty opens **Attendance** and selects a session.
+2. Mark students (default present) and save. Offline saves queue in the
+   outbox and sync when the connection returns.
+
+### Publish results
+1. Exam Controller enters marks in **Exams**.
+2. Results are approved, then published from **Results** after any embargo.
+3. Students see them and can download marksheets.
+
+## Offline and sync
+
+Native apps keep a SQLite cache and an outbox for attendance, marks, library
+circulation and visitor logs. When offline, writes queue and replay
+automatically. Conflicts are never silently overwritten for marks or fees: a
+conflict screen asks you to choose. The sync-status indicator in the shell
+shows offline, pending and synced states.
+
+## Keyboard and accessibility
+
+- **Ctrl/Cmd+K**: command palette.
+- Forms: Tab/Shift+Tab move between fields; Enter submits.
+- Marks and attendance grids are keyboard-first: type a value,
+  Tab to the next cell.
+- The interface targets WCAG 2.2 AA: visible focus rings, 44 px touch
+  targets, status is never conveyed by colour alone, and reduced-motion and
+  print stylesheets are respected.
+
+## Troubleshooting
+
+- **Nothing loads after sign-in**: check the server log; the database may be
+  down (`/health` reports `ok` or `unavailable`).
+- **A menu item is missing**: your role lacks `view` for that module; ask an
+  administrator to adjust it in **Roles & permissions**.
+- **A save failed with "conflict"**: someone changed the same record. Open the
+  conflict screen, compare both values and choose.
+- **PDF/XLSX download does nothing**: the browser may block `data:` URLs for
+  downloads; use a current Chrome, Firefox or Edge.

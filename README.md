@@ -28,7 +28,7 @@ apps/desktop    desktop launcher (Dioxus desktop)
 apps/mobile     mobile launcher (Dioxus mobile)
 migrations/     PostgreSQL schema (117 tables, 8 migrations)
 seed/           demo dataset (one institution)
-docs/           architecture, decisions, API, runbook, performance
+docs/           architecture, decisions, API, runbook, performance, user guide
 ```
 
 Dependency direction: `domain <- db <- api <- app <- apps/*`, and
@@ -98,4 +98,5 @@ This repository is a working foundation, not a finished ERP. The domain rules,
 database schema with RLS, auth/session/RBAC services, design system, and the
 core web screens (login, dashboard, students, settings) build and run. Many
 module screens and integrations are still to be completed; see
-[docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) for an honest checklist.
+[docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) for an honest checklist and
+[docs/USER_GUIDE.md](docs/USER_GUIDE.md) for role-by-role usage.
