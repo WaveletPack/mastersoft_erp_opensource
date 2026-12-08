@@ -425,3 +425,95 @@ pub async fn students_export_csv(query: StudentQuery) -> Result<String, ServerFn
     }
     Ok(base64::engine::general_purpose::STANDARD.encode(out))
 }
+
+/// Exports students (up to 5,000) as base64-encoded XLSX.
+#[server]
+pub async fn students_export_xlsx(query: StudentQuery) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use base64::Engine;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Export)).await?;
+    let filter = campus_db::students::StudentFilter {
+        query: query.query,
+        status: query.status,
+        program_id: parse_opt_id(query.program_id)?,
+        section_id: parse_opt_id(query.section_id)?,
+        batch_id: parse_opt_id(query.batch_id)?,
+    };
+    let mut tx = tenant_tx(&context).await?;
+    let mut rows = Vec::new();
+    let mut offset = 0i64;
+    loop {
+        let (page, _) = campus_db::students::list_students(
+            &mut tx,
+            context.institution.id,
+            &filter,
+            200,
+            offset,
+            false,
+        )
+        .await
+        .map_err(api_err)?;
+        let count = page.len() as i64;
+        rows.extend(page);
+        if count < 200 || rows.len() >= 5_000 {
+            break;
+        }
+        offset += 200;
+    }
+    tx.commit().await.map_err(api_err)?;
+
+    let headers = [
+        "Admission no",
+        "Roll no",
+        "Name",
+        "Email",
+        "Phone",
+        "Status",
+        "Program",
+        "Section",
+        "Batch",
+        "Category",
+        "Admitted on",
+    ];
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    let worksheet = workbook.add_worksheet();
+    worksheet.set_name("Students").map_err(api_err)?;
+    let header_format = rust_xlsxwriter::Format::new().set_bold();
+    for (col, header) in headers.iter().enumerate() {
+        worksheet
+            .write_string_with_format(0, col as u16, *header, &header_format)
+            .map_err(api_err)?;
+    }
+    for (row_index, r) in rows.iter().enumerate() {
+        let row = row_index as u32 + 1;
+        let values = [
+            r.admission_number.clone(),
+            r.roll_number.clone().unwrap_or_default(),
+            r.full_name.clone(),
+            r.email.clone().unwrap_or_default(),
+            r.phone.clone().unwrap_or_default(),
+            r.status.clone(),
+            r.program_name.clone().unwrap_or_default(),
+            r.section_name.clone().unwrap_or_default(),
+            r.batch_name.clone().unwrap_or_default(),
+            r.category.clone(),
+            r.admitted_on.map(|d| d.to_string()).unwrap_or_default(),
+        ];
+        for (col, value) in values.iter().enumerate() {
+            worksheet
+                .write_string(row, col as u16, value)
+                .map_err(api_err)?;
+        }
+    }
+    worksheet.set_column_width(2, 28).map_err(api_err)?;
+    worksheet.set_column_width(3, 32).map_err(api_err)?;
+    let path = std::env::temp_dir().join(format!(
+        "campusrs-export-{}.xlsx",
+        uuid::Uuid::new_v4().simple()
+    ));
+    workbook.save(&path).map_err(api_err)?;
+    let bytes = tokio::fs::read(&path).await.map_err(api_err)?;
+    let _ = tokio::fs::remove_file(&path).await;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}

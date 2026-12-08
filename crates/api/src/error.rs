@@ -129,6 +129,19 @@ impl From<serde_json::Error> for ApiError {
     }
 }
 
+impl From<std::io::Error> for ApiError {
+    fn from(value: std::io::Error) -> Self {
+        Self::Internal(value.to_string())
+    }
+}
+
+#[cfg(feature = "server")]
+impl From<rust_xlsxwriter::XlsxError> for ApiError {
+    fn from(value: rust_xlsxwriter::XlsxError) -> Self {
+        Self::Internal(value.to_string())
+    }
+}
+
 pub type ApiResult<T> = Result<T, ApiError>;
 
 /// Parses the structured body from a server function error string.

@@ -757,6 +757,7 @@ fn Students() -> Element {
     let mut revision = use_signal(|| 0u64);
     let mut data = use_signal(|| None::<ListResponse<StudentListItem>>);
     let mut csv_data = use_signal(|| None::<String>);
+    let mut xlsx_data = use_signal(|| None::<String>);
     let mut error = use_signal(|| None::<String>);
     let mut show_new = use_signal(|| false);
 
@@ -880,6 +881,25 @@ fn Students() -> Element {
                         },
                         "Export CSV"
                     }
+                    ui::Button {
+                        small: true,
+                        onclick: move |_| {
+                            spawn(async move {
+                                let q = query();
+                                let st = status();
+                                let filter = StudentQuery {
+                                    query: (!q.is_empty()).then_some(q),
+                                    status: (!st.is_empty()).then_some(st),
+                                    ..Default::default()
+                                };
+                                match api::students_export_xlsx(filter).await {
+                                    Ok(data) => xlsx_data.set(Some(data)),
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            });
+                        },
+                        "Export XLSX"
+                    }
                 }),
                 footer: Some(rsx! {
                     div { class: "pagination",
@@ -905,6 +925,15 @@ fn Students() -> Element {
                     href: "data:text/csv;base64,{csv}",
                     download: "students.csv",
                     "Download CSV"
+                }
+            }
+            if let Some(xlsx) = xlsx_data() {
+                a {
+                    class: "btn btn-sm",
+                    style: "margin-top:8px",
+                    href: "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{xlsx}",
+                    download: "students.xlsx",
+                    "Download XLSX"
                 }
             }
             if show_new() {
