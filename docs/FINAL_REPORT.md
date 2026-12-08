@@ -237,14 +237,16 @@ unless noted.
 - CSP and hardening headers (nosniff, frame denial, referrer and permissions
   policy, COOP) on every response; Origin validation for cookie sessions.
 - Domain tests: 76 unit/property tests. UI SSR tests: 5. App SSR tests: 5.
-  API tests: 34 (including the Postgres integration suite).
+  API tests: 36 (including the Postgres integration suite).
 - Postgres integration tests cover auth, academics, students, fees,
   attendance, exams, dashboard, notifications, audit, jobs, admissions,
   operations, library, hostel, transport, payroll, helpdesk, placement, OBE,
   online exams, accounting, refunds, concessions, cash closing, fee
   structures, student leaves, LMS, mess, fleet, HR, events, inventory,
-  templates, report runs, password resets, revaluations, documents and
-  idempotency.
+  templates, report runs, password resets, revaluations, documents,
+  idempotency, seat matrices, leave balances and privacy/retention, plus a
+  cross-tenant isolation test that proves RLS hides another institution's data
+  even when a query names it explicitly.
 - 50k-student list benchmark: p95 65–92 ms (budget 100 ms).
 
 ### Cannot be completed in this environment

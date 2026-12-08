@@ -1439,3 +1439,13 @@ pub struct StaffLeaveBalanceItem {
     /// -1 means unlimited (quota 0).
     pub remaining: i64,
 }
+
+/// The latest consent state for one purpose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsentItem {
+    pub id: String,
+    pub purpose: String,
+    pub granted: bool,
+    pub notes: Option<String>,
+    pub recorded_at: String,
+}

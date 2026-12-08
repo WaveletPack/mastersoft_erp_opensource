@@ -37,6 +37,7 @@ pub mod online_exams;
 pub mod operations;
 pub mod placement;
 pub mod pool;
+pub mod privacy;
 pub mod push;
 pub mod reports;
 pub mod seed;

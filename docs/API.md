@@ -112,6 +112,13 @@ Generated PDFs are also stored server-side under `CAMPUS_UPLOAD_DIR`
 | `accounting_post_voucher(date, narration, lines)` | `accounting:create` | Lines must balance and reference active heads |
 | `accounting_trial_balance()` | `accounting:view` | Debits/credits per head plus income/expense/net |
 
+## Admissions seats
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `admission_seat_matrix(cycle_id)` | `admissions:view` | Total, per-category seats and offers |
+| `admission_seat_matrix_save(cycle_id, total, reserved)` | `admissions:update` | Validated; offers enforce it |
+
 ## HR
 
 | Function | Permission | Notes |
@@ -123,6 +130,7 @@ Generated PDFs are also stored server-side under `CAMPUS_UPLOAD_DIR`
 | `hr_staff_leave_decide(id, approve)` | `hr:approve` | Pending only |
 | `hr_staff_attendance(date)` | `hr:view` | One day |
 | `hr_staff_attendance_mark(staff, date, status)` | `hr:update` | Upsert per staff/day |
+| `hr_leave_balances(staff)` | `hr:view` | Quota, approved, pending and remaining (quota 0 = unlimited) |
 
 ## LMS
 
@@ -136,6 +144,15 @@ Generated PDFs are also stored server-side under `CAMPUS_UPLOAD_DIR`
 | `lms_quizzes(course, limit)` / `lms_quiz_create(...)` | `lms:view` / `lms:create` | Question builder |
 | `lms_quiz_start(quiz)` | `lms:create` | Student attempt; answer key stripped |
 | `lms_quiz_submit(attempt, answers)` | `lms:create` | Server-side auto-grading |
+
+## Privacy
+
+| Function | Permission | Notes |
+| --- | --- | --- |
+| `student_consents(student_id)` | `students:view` | Latest consent per purpose |
+| `student_consent_record(student_id, purpose, granted, notes)` | `students:update` | Audited |
+| `student_data_export(student_id)` | `students:view` | JSON of profile, guardians, fees, results, leaves, consents |
+| `retention_purge(older_than_days)` | `institution:manage` | Hard-deletes long-soft-deleted students (min 30 days), audited |
 
 ## Push and sync
 

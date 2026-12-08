@@ -73,11 +73,18 @@ impersonated user and the administrator.
   applicants with the configured rules. Each applicant row offers
   *Offer* (issue an offer letter) or *Admit* (create the student record and
   fee liability).
+- **Seat matrix**: set the total seats and each reserved category for the
+  cycle; offers are refused once a category is full. The matrix table shows
+  seats, offers already issued and what remains.
 - **Students**: search, filter and open a record. Create students manually or
   import a CSV (`full_name, admission_number, email, phone, category`).
   Export CSV/XLSX from the toolbar.
 - **Student record**: identity, program, guardian and documents. Actions:
-  suspend/reactivate, download the ID card, download a bonafide certificate.
+  suspend/reactivate, download the ID card, library card, bonafide
+  certificate or full transcript.
+- **Privacy and consent** (on the student record): record consent per
+  purpose, export the student's personal data as JSON, and purge students
+  deleted more than the retention window ago (administrators).
 - **Setup**: keep programs and sections current so admissions can place
   students.
 
@@ -184,7 +191,9 @@ impersonated user and the administrator.
   Approve a run and mark it paid when disbursed.
 - **HR**: mark staff attendance for a day, maintain leave types with annual
   quotas, and file leave requests that an approver approves or rejects.
-  Overlapping requests for the same staff member are refused.
+  Overlapping requests for the same staff member are refused, and a request
+  that would exceed the annual quota is refused (quota 0 means unlimited).
+  The leave-balances table shows quota, approved, pending and remaining days.
 
 ## Events and inventory
 

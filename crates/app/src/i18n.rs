@@ -2030,6 +2030,54 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Library card") => Some("நூலக அட்டை"),
         (Locale::Ar, "Library card") => Some("بطاقة المكتبة"),
 
+        (Locale::Hi, "Privacy and consent") => Some("गोपनीयता और सहमति"),
+        (Locale::Ta, "Privacy and consent") => Some("தனியுரிமை மற்றும் ஒப்புதல்"),
+        (Locale::Ar, "Privacy and consent") => Some("الخصوصية والموافقة"),
+
+        (Locale::Hi, "Data processing") => Some("डेटा प्रसंस्करण"),
+        (Locale::Ta, "Data processing") => Some("தரவு செயலாக்கம்"),
+        (Locale::Ar, "Data processing") => Some("معالجة البيانات"),
+
+        (Locale::Hi, "Photo use") => Some("फ़ोटो उपयोग"),
+        (Locale::Ta, "Photo use") => Some("புகைப்பட பயன்பாடு"),
+        (Locale::Ar, "Photo use") => Some("استخدام الصورة"),
+
+        (Locale::Hi, "Communication") => Some("संचार"),
+        (Locale::Ta, "Communication") => Some("தொடர்பு"),
+        (Locale::Ar, "Communication") => Some("التواصل"),
+
+        (Locale::Hi, "Third-party sharing") => Some("तृतीय-पक्ष साझा करना"),
+        (Locale::Ta, "Third-party sharing") => Some("மூன்றாம் தரப்பு பகிர்வு"),
+        (Locale::Ar, "Third-party sharing") => Some("مشاركة مع أطراف ثالثة"),
+
+        (Locale::Hi, "Granted") => Some("स्वीकृत"),
+        (Locale::Ta, "Granted") => Some("வழங்கப்பட்டது"),
+        (Locale::Ar, "Granted") => Some("ممنوح"),
+
+        (Locale::Hi, "Withheld") => Some("अस्वीकृत"),
+        (Locale::Ta, "Withheld") => Some("மறுக்கப்பட்டது"),
+        (Locale::Ar, "Withheld") => Some("محجوب"),
+
+        (Locale::Hi, "Record consent") => Some("सहमति दर्ज करें"),
+        (Locale::Ta, "Record consent") => Some("ஒப்புதலைப் பதிவு"),
+        (Locale::Ar, "Record consent") => Some("تسجيل الموافقة"),
+
+        (Locale::Hi, "Export personal data") => Some("व्यक्तिगत डेटा निर्यात करें"),
+        (Locale::Ta, "Export personal data") => Some("தனிப்பட்ட தரவை ஏற்றுமதி"),
+        (Locale::Ar, "Export personal data") => Some("تصدير البيانات الشخصية"),
+
+        (Locale::Hi, "Download JSON") => Some("JSON डाउनलोड करें"),
+        (Locale::Ta, "Download JSON") => Some("JSON பதிவிறக்கு"),
+        (Locale::Ar, "Download JSON") => Some("تنزيل JSON"),
+
+        (Locale::Hi, "Retention days") => Some("प्रतिधारण दिन"),
+        (Locale::Ta, "Retention days") => Some("தக்கவைப்பு நாட்கள்"),
+        (Locale::Ar, "Retention days") => Some("أيام الاحتفاظ"),
+
+        (Locale::Hi, "Purge deleted records") => Some("हटाए गए रिकॉर्ड साफ़ करें"),
+        (Locale::Ta, "Purge deleted records") => Some("நீக்கப்பட்ட பதிவுகளை அழி"),
+        (Locale::Ar, "Purge deleted records") => Some("محو السجلات المحذوفة"),
+
         _ => None,
     };
     translated.unwrap_or(key)

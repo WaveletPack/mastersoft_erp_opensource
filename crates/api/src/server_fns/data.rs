@@ -598,3 +598,116 @@ pub async fn students_import_csv(text: String) -> Result<ImportReport, ServerFnE
     tx.commit().await.map_err(api_err)?;
     Ok(report)
 }
+
+#[server]
+pub async fn student_consents(student_id: String) -> Result<Vec<ConsentItem>, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let id = parse_id(&student_id)?;
+    let mut tx = tenant_tx(&context).await?;
+    let rows = campus_db::privacy::list_consents(&mut tx, context.institution.id, id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ConsentItem {
+            id: row.id.to_string(),
+            purpose: row.purpose,
+            granted: row.granted,
+            notes: row.notes,
+            recorded_at: row.recorded_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+#[server]
+pub async fn student_consent_record(
+    student_id: String,
+    purpose: String,
+    granted: bool,
+    notes: Option<String>,
+) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::Update)).await?;
+    let id = parse_id(&student_id)?;
+    let mut tx = tenant_tx(&context).await?;
+    let consent = campus_db::privacy::record_consent(
+        &mut tx,
+        context.institution.id,
+        id,
+        &purpose,
+        granted,
+        notes.as_deref(),
+        context.user.id,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "record",
+        "consent",
+        Some(&consent.to_string()),
+        None,
+        Some(&serde_json::json!({ "purpose": purpose, "granted": granted })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(consent.to_string())
+}
+
+/// The student's personal data as a JSON document.
+#[server]
+pub async fn student_data_export(student_id: String) -> Result<String, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Students, Action::View)).await?;
+    let id = parse_id(&student_id)?;
+    let mut tx = tenant_tx(&context).await?;
+    let export = campus_db::privacy::export_student_data(&mut tx, context.institution.id, id)
+        .await
+        .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    serde_json::to_string_pretty(&export).map_err(|_| ServerFnError::new("export failed"))
+}
+
+/// Hard-deletes long-soft-deleted students (administrators only).
+#[server]
+pub async fn retention_purge(older_than_days: i32) -> Result<i64, ServerFnError> {
+    use crate::server::auth;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Institution, Action::Manage)).await?;
+    let mut tx = tenant_tx(&context).await?;
+    let purged = campus_db::privacy::purge_soft_deleted_students(
+        &mut tx,
+        context.institution.id,
+        older_than_days,
+    )
+    .await
+    .map_err(api_err)?;
+    campus_db::auth::write_audit(
+        &mut tx,
+        context.institution.id,
+        Some(context.user.id),
+        context.impersonated_by,
+        "purge",
+        "student",
+        None,
+        None,
+        Some(&serde_json::json!({ "older_than_days": older_than_days, "purged": purged })),
+        None,
+        None,
+    )
+    .await
+    .map_err(api_err)?;
+    tx.commit().await.map_err(api_err)?;
+    Ok(purged as i64)
+}

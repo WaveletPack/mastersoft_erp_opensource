@@ -2068,6 +2068,92 @@ async fn core_repositories_work_against_postgres() {
     );
     other_tx.rollback().await.unwrap();
 
+    // -------------------------------------------------------------- privacy
+    let consent_a = campus_db::privacy::record_consent(
+        &mut tx,
+        tenant,
+        new_id,
+        "communication",
+        true,
+        Some("opt in"),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    let consent_b = campus_db::privacy::record_consent(
+        &mut tx,
+        tenant,
+        new_id,
+        "communication",
+        false,
+        Some("opt out"),
+        admin.id,
+    )
+    .await
+    .unwrap();
+    assert_ne!(consent_a, consent_b);
+    // Only the latest consent per purpose is effective.
+    let consents = campus_db::privacy::list_consents(&mut tx, tenant, new_id)
+        .await
+        .unwrap();
+    let communication = consents
+        .iter()
+        .find(|c| c.purpose == "communication")
+        .unwrap();
+    assert_eq!(communication.id, consent_b);
+    assert!(!communication.granted);
+    // The personal-data export includes the profile and consents.
+    let export = campus_db::privacy::export_student_data(&mut tx, tenant, new_id)
+        .await
+        .unwrap();
+    assert!(export.get("student").is_some());
+    assert!(export.get("consents").is_some());
+    assert!(export.get("fee_invoices").is_some());
+    // Retention: a short window is refused; a long one purges old soft deletes.
+    let disposable = campus_db::students::create_student(
+        &mut tx,
+        tenant,
+        &campus_db::students::NewStudent {
+            full_name: "Disposable Student",
+            admission_number: "DISP-0001",
+            roll_number: None,
+            email: None,
+            phone: None,
+            date_of_birth: None,
+            gender: None,
+            category: "general",
+            program_id: None,
+            batch_id: None,
+            section_id: None,
+            admitted_on: chrono::Utc::now().date_naive(),
+            guardian_name: "Guardian",
+            guardian_phone: "9999999999",
+        },
+    )
+    .await
+    .unwrap();
+    campus_db::students::soft_delete_student(&mut tx, tenant, disposable)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE students SET deleted_at = now() - interval '400 days'
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(disposable)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert!(
+        campus_db::privacy::purge_soft_deleted_students(&mut tx, tenant, 10)
+            .await
+            .is_err()
+    );
+    let purged = campus_db::privacy::purge_soft_deleted_students(&mut tx, tenant, 365)
+        .await
+        .unwrap();
+    assert!(purged >= 1);
+
     tx.rollback().await.unwrap();
 }
 

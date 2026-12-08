@@ -1632,8 +1632,181 @@ fn StudentDetail(id: String) -> Element {
             if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
             {body}
             AttachmentsCard { student_id: id.clone() }
+            PrivacyCard { student_id: id.clone() }
         }
     }
+}
+
+/// Consent records, personal-data export and retention purging.
+#[component]
+fn PrivacyCard(student_id: String) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut consents = use_signal(Vec::<api::ConsentItem>::new);
+    let mut purpose = use_signal(|| "data_processing".to_string());
+    let mut granted = use_signal(|| true);
+    let mut notes = use_signal(String::new);
+    let mut export = use_signal(|| None::<String>);
+    let mut retention_days = use_signal(|| "365".to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect({
+        let student_id = student_id.clone();
+        move || {
+            let _ = revision();
+            let id = student_id.clone();
+            spawn(async move {
+                match api::student_consents(id).await {
+                    Ok(list) => consents.set(list),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            });
+        }
+    });
+
+    let record_id = student_id.clone();
+    let record = move |_| {
+        let id = record_id.clone();
+        let note = notes();
+        spawn(async move {
+            match api::student_consent_record(
+                id,
+                purpose(),
+                granted(),
+                (!note.is_empty()).then_some(note),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Consent recorded".into()));
+                    notes.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let export_id = student_id.clone();
+    let do_export = move |_| {
+        let id = export_id.clone();
+        spawn(async move {
+            match api::student_data_export(id).await {
+                Ok(json) => export.set(Some(json)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let purge = move |_| {
+        let days: i32 = retention_days().trim().parse().unwrap_or(365);
+        spawn(async move {
+            match api::retention_purge(days).await {
+                Ok(count) => message.set(Some(format!("{count} record(s) purged"))),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { style: "height:16px" }
+        ui::Card { title: t(locale, "Privacy and consent").to_string(),
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "form-row",
+                ui::Field { label: t(locale, "Purpose").to_string(),
+                    ui::SelectInput {
+                        value: purpose(),
+                        options: vec![
+                            ("data_processing".into(), t(locale, "Data processing").to_string()),
+                            ("photo_use".into(), t(locale, "Photo use").to_string()),
+                            ("communication".into(), t(locale, "Communication").to_string()),
+                            ("third_party_sharing".into(), t(locale, "Third-party sharing").to_string()),
+                        ],
+                        onchange: move |value| purpose.set(value),
+                    }
+                }
+                label { class: "row", style: "gap:6px;align-items:center",
+                    input { r#type: "checkbox", checked: granted(), onchange: move |_| granted.toggle() }
+                    span { class: "small", {t(locale, "Granted")} }
+                }
+                ui::Field { label: t(locale, "Notes").to_string(),
+                    ui::TextInput { value: "{notes}", oninput: move |v| notes.set(v) }
+                }
+            }
+            div { class: "row", style: "margin-top:12px;justify-content:flex-end;gap:8px",
+                ui::Button { onclick: record, {t(locale, "Record consent")} }
+                ui::Button { onclick: do_export, {t(locale, "Export personal data")} }
+            }
+            if let Some(json) = export() {
+                a {
+                    class: "btn btn-sm",
+                    style: "margin-top:8px",
+                    href: "data:application/json;base64,{base64_json(json.clone())}",
+                    download: "student-data.json",
+                    {t(locale, "Download JSON")}
+                }
+            }
+            div { class: "table-wrap", style: "margin-top:12px",
+                table { class: "table",
+                    thead { tr {
+                        th { {t(locale, "Purpose")} }
+                        th { {t(locale, "Granted")} }
+                        th { {t(locale, "Notes")} }
+                        th { {t(locale, "When")} }
+                    } }
+                    tbody {
+                        for row in consents() {
+                            tr { key: "{row.id}",
+                                td { class: "small", "{row.purpose}" }
+                                td { span { class: if row.granted { "badge badge-positive" } else { "badge badge-danger" },
+                                    if row.granted { {t(locale, "Granted")} } else { {t(locale, "Withheld")} }
+                                } }
+                                td { class: "xs muted", {row.notes.clone().unwrap_or_default()} }
+                                td { class: "xs muted", "{row.recorded_at}" }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "row", style: "margin-top:16px;gap:8px;align-items:flex-end",
+                ui::Field { label: t(locale, "Retention days").to_string(),
+                    ui::TextInput { value: "{retention_days}", kind: "number", oninput: move |v| retention_days.set(v) }
+                }
+                ui::Button { onclick: purge, {t(locale, "Purge deleted records")} }
+            }
+        }
+    }
+}
+
+/// Base64 for a data-URL download (the JSON is already UTF-8 text).
+fn base64_json(value: String) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes = value.as_bytes();
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
 }
 
 /// Documents issued for a student (ID cards, certificates) that were stored
