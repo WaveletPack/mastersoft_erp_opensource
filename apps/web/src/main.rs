@@ -27,6 +27,7 @@ fn server_main() {
         let router = dioxus::server::axum::Router::new()
             .route("/health", dioxus::server::axum::routing::get(health))
             .route("/metrics", dioxus::server::axum::routing::get(metrics))
+            .route("/sw.js", dioxus::server::axum::routing::get(service_worker))
             .serve_dioxus_application(dioxus::server::ServeConfig::new(), app::App);
         Ok(router)
     });
