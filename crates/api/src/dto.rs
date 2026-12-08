@@ -1174,3 +1174,16 @@ pub struct FeeConcessionItem {
     pub valid_to: Option<String>,
     pub created_at: String,
 }
+
+/// An event registration with its event and attendee.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventRegistrationItem {
+    pub id: String,
+    pub event_id: String,
+    pub event_title: String,
+    pub starts_at: String,
+    pub venue: Option<String>,
+    pub user_name: String,
+    pub registered_at: String,
+    pub attended: bool,
+}

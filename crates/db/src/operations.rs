@@ -258,3 +258,109 @@ pub async fn update(
         .await?;
     Ok(result.rows_affected() > 0)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct EventRegistrationRow {
+    pub id: Uuid,
+    pub event_id: Uuid,
+    pub event_title: String,
+    pub starts_at: DateTime<Utc>,
+    pub venue: Option<String>,
+    pub user_name: String,
+    pub registered_at: DateTime<Utc>,
+    pub attended: bool,
+}
+
+/// Registers a user for an event. Idempotent: a repeat returns the existing
+/// registration.
+pub async fn register_event(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    event_id: Uuid,
+    user_id: Uuid,
+) -> DbResult<Uuid> {
+    let event: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM events WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(event_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if event.is_none() {
+        return Err(DbError::NotFound);
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO event_registrations (institution_id, event_id, user_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (event_id, user_id) DO UPDATE SET registered_at = event_registrations.registered_at
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(event_id)
+    .bind(user_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn unregister_event(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    event_id: Uuid,
+    user_id: Uuid,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "DELETE FROM event_registrations
+         WHERE institution_id = $1 AND event_id = $2 AND user_id = $3 AND NOT attended",
+    )
+    .bind(tenant)
+    .bind(event_id)
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn list_event_registrations(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    event_id: Option<Uuid>,
+    user_id: Option<Uuid>,
+    limit: i64,
+) -> DbResult<Vec<EventRegistrationRow>> {
+    Ok(sqlx::query_as::<_, EventRegistrationRow>(
+        "SELECT r.id, r.event_id, e.title AS event_title, e.starts_at, e.venue,
+                u.display_name AS user_name, r.registered_at, r.attended
+         FROM event_registrations r
+         JOIN events e ON e.id = r.event_id
+         JOIN users u ON u.id = r.user_id
+         WHERE r.institution_id = $1
+           AND ($2::uuid IS NULL OR r.event_id = $2)
+           AND ($3::uuid IS NULL OR r.user_id = $3)
+         ORDER BY e.starts_at DESC, r.registered_at
+         LIMIT $4",
+    )
+    .bind(tenant)
+    .bind(event_id)
+    .bind(user_id)
+    .bind(limit.clamp(1, 500))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn mark_event_attended(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    registration_id: Uuid,
+    attended: bool,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE event_registrations SET attended = $3
+         WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(registration_id)
+    .bind(attended)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}

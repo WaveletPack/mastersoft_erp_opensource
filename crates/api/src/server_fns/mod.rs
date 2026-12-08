@@ -7,6 +7,7 @@ pub mod admissions;
 pub mod auth;
 pub mod data;
 pub mod documents;
+pub mod events;
 pub mod fees;
 pub mod helpdesk;
 pub mod hostel;

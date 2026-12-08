@@ -1542,6 +1542,42 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Request concession") => Some("சலுகையைக் கோரு"),
         (Locale::Ar, "Request concession") => Some("طلب تنازل"),
 
+        (Locale::Hi, "Event") => Some("कार्यक्रम"),
+        (Locale::Ta, "Event") => Some("நிகழ்வு"),
+        (Locale::Ar, "Event") => Some("الفعالية"),
+
+        (Locale::Hi, "Attended") => Some("उपस्थित"),
+        (Locale::Ta, "Attended") => Some("கலந்துகொண்டது"),
+        (Locale::Ar, "Attended") => Some("حضر"),
+
+        (Locale::Hi, "Registered") => Some("पंजीकृत"),
+        (Locale::Ta, "Registered") => Some("பதிவு செய்யப்பட்டது"),
+        (Locale::Ar, "Registered") => Some("مسجل"),
+
+        (Locale::Hi, "Register") => Some("पंजीकरण"),
+        (Locale::Ta, "Register") => Some("பதிவு செய்"),
+        (Locale::Ar, "Register") => Some("تسجيل"),
+
+        (Locale::Hi, "My registrations") => Some("मेरे पंजीकरण"),
+        (Locale::Ta, "My registrations") => Some("எனது பதிவுகள்"),
+        (Locale::Ar, "My registrations") => Some("تسجيلاتي"),
+
+        (Locale::Hi, "Attendees") => Some("उपस्थित लोग"),
+        (Locale::Ta, "Attendees") => Some("பங்கேற்பாளர்கள்"),
+        (Locale::Ar, "Attendees") => Some("الحاضرون"),
+
+        (Locale::Hi, "Attendee") => Some("प्रतिभागी"),
+        (Locale::Ta, "Attendee") => Some("பங்கேற்பாளர்"),
+        (Locale::Ar, "Attendee") => Some("الحاضر"),
+
+        (Locale::Hi, "Mark absent") => Some("अनुपस्थित चिह्नित करें"),
+        (Locale::Ta, "Mark absent") => Some("வராததாகக் குறி"),
+        (Locale::Ar, "Mark absent") => Some("تحديد كغائب"),
+
+        (Locale::Hi, "Mark attended") => Some("उपस्थित चिह्नित करें"),
+        (Locale::Ta, "Mark attended") => Some("வந்ததாகக் குறி"),
+        (Locale::Ar, "Mark attended") => Some("تحديد كحاضر"),
+
         _ => None,
     };
     translated.unwrap_or(key)

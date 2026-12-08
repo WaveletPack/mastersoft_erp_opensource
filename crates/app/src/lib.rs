@@ -259,6 +259,8 @@ pub enum Route {
     Library {},
     #[route("/lms")]
     Lms {},
+    #[route("/events")]
+    Events {},
     #[route("/hostel")]
     Hostel {},
     #[route("/transport")]
@@ -411,7 +413,7 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Events",
-                    route: module_route("events"),
+                    route: Route::Events {},
                     permission: "events:view",
                     glyph: "◷",
                 },
@@ -7218,6 +7220,203 @@ fn QuizzesCard(courses: Vec<(String, String)>) -> Element {
                                             move |_| start(id.clone())
                                         },
                                         {t(locale, "Start")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Events with self-registration and an attendance roster.
+#[component]
+fn Events() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut events = use_signal(Vec::<api::ModuleRecord>::new);
+    let mut mine = use_signal(Vec::<api::EventRegistrationItem>::new);
+    let mut attendees = use_signal(Vec::<api::EventRegistrationItem>::new);
+    let mut selected_event = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::module_overview("events".to_string(), Some(100)).await {
+                Ok(overview) => {
+                    if selected_event().is_empty()
+                        && let Some(first) = overview.records.first()
+                    {
+                        selected_event.set(first.id.clone());
+                    }
+                    events.set(overview.records);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            match api::event_my_registrations().await {
+                Ok(rows) => mine.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    use_effect(move || {
+        let event = selected_event();
+        if event.is_empty() {
+            attendees.set(Vec::new());
+            return;
+        }
+        spawn(async move {
+            match api::event_registrations(event).await {
+                Ok(rows) => attendees.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let registered_for = |event_id: &str| {
+        mine()
+            .iter()
+            .any(|r| r.event_id == event_id)
+            .then(|| mine().into_iter().find(|r| r.event_id == event_id))
+            .flatten()
+    };
+
+    let toggle = move |event_id: String, is_registered: bool| {
+        spawn(async move {
+            let result = if is_registered {
+                api::event_unregister(event_id).await.map(|_| ())
+            } else {
+                api::event_register(event_id).await.map(|_| ())
+            };
+            match result {
+                Ok(()) => {
+                    message.set(Some("Registration updated".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Campus", title: t(locale, "Events").to_string(), subtitle: Some("Registrations and attendance.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "stack",
+                ui::Card { title: t(locale, "Events").to_string(),
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Event")} }
+                                th { {t(locale, "When")} }
+                                th { {t(locale, "Status")} }
+                                th { "" }
+                            } }
+                            tbody {
+                                for event in events() {
+                                    tr { key: "{event.id}",
+                                        td { style: "font-weight:600", "{event.title}" }
+                                        td { class: "xs muted", "{event.subtitle}" }
+                                        td { span { class: "badge", "{event.status}" } }
+                                        td { class: "right",
+                                            if let Some(registration) = registered_for(&event.id) {
+                                                span { class: if registration.attended { "badge badge-positive" } else { "badge" }, style: "margin-right:8px",
+                                                    if registration.attended { {t(locale, "Attended")} } else { {t(locale, "Registered")} }
+                                                }
+                                                ui::Button { small: true, disabled: registration.attended,
+                                                    onclick: {
+                                                        let id = event.id.clone();
+                                                        move |_| toggle(id.clone(), true)
+                                                    },
+                                                    {t(locale, "Cancel")}
+                                                }
+                                            } else {
+                                                ui::Button { small: true,
+                                                    onclick: {
+                                                        let id = event.id.clone();
+                                                        move |_| toggle(id.clone(), false)
+                                                    },
+                                                    {t(locale, "Register")}
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "My registrations").to_string(),
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Event")} }
+                                th { {t(locale, "When")} }
+                                th { {t(locale, "Status")} }
+                            } }
+                            tbody {
+                                for row in mine() {
+                                    tr { key: "{row.id}",
+                                        td { "{row.event_title}" }
+                                        td { class: "xs muted", "{row.starts_at}" }
+                                        td { span { class: if row.attended { "badge badge-positive" } else { "badge" },
+                                            if row.attended { {t(locale, "Attended")} } else { {t(locale, "Registered")} }
+                                        } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "Attendees").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Event").to_string(),
+                            ui::SelectInput {
+                                value: selected_event(),
+                                options: events().into_iter().map(|e| (e.id, e.title)).collect::<Vec<_>>(),
+                                onchange: move |value| selected_event.set(value),
+                            }
+                        }
+                    }
+                    div { class: "table-wrap", style: "margin-top:12px",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Attendee")} }
+                                th { {t(locale, "Registered")} }
+                                th { {t(locale, "Status")} }
+                                th { "" }
+                            } }
+                            tbody {
+                                for row in attendees() {
+                                    tr { key: "{row.id}",
+                                        td { "{row.user_name}" }
+                                        td { class: "xs muted", "{row.registered_at}" }
+                                        td { span { class: if row.attended { "badge badge-positive" } else { "badge" }, "{row.attended}" } }
+                                        td { class: "right",
+                                            ui::Button { small: true,
+                                                onclick: {
+                                                    let id = row.id.clone();
+                                                    let attended = row.attended;
+                                                    move |_| {
+                                                        let id = id.clone();
+                                                        spawn(async move {
+                                                            match api::event_mark_attended(id, !attended).await {
+                                                                Ok(_) => revision += 1,
+                                                                Err(err) => error.set(Some(err.to_string())),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                if row.attended { {t(locale, "Mark absent")} } else { {t(locale, "Mark attended")} }
+                                            }
+                                        }
                                     }
                                 }
                             }

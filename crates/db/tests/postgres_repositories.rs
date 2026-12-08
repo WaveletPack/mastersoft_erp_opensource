@@ -1268,6 +1268,51 @@ async fn core_repositories_work_against_postgres() {
             .any(|a| a.id == marked && a.status == "half_day")
     );
 
+    // ------------------------------------------------------ event registrations
+    let (event_id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO events (institution_id, title, starts_at, ends_at, venue)
+         VALUES ($1, 'Integration event', now() + interval '1 day', now() + interval '1 day 2 hours', 'Hall')
+         RETURNING id",
+    )
+    .bind(tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let registration = campus_db::operations::register_event(&mut tx, tenant, event_id, admin.id)
+        .await
+        .unwrap();
+    // Registering twice is idempotent.
+    let again = campus_db::operations::register_event(&mut tx, tenant, event_id, admin.id)
+        .await
+        .unwrap();
+    assert_eq!(registration, again);
+    let roster =
+        campus_db::operations::list_event_registrations(&mut tx, tenant, Some(event_id), None, 50)
+            .await
+            .unwrap();
+    assert_eq!(roster.len(), 1);
+    assert!(
+        campus_db::operations::mark_event_attended(&mut tx, tenant, registration, true)
+            .await
+            .unwrap()
+    );
+    // An attended registration cannot be cancelled.
+    assert!(
+        !campus_db::operations::unregister_event(&mut tx, tenant, event_id, admin.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        campus_db::operations::mark_event_attended(&mut tx, tenant, registration, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        campus_db::operations::unregister_event(&mut tx, tenant, event_id, admin.id)
+            .await
+            .unwrap()
+    );
+
     tx.rollback().await.unwrap();
 }
 
