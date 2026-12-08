@@ -2316,6 +2316,21 @@ fn Timetable() -> Element {
 #[component]
 fn Settings() -> Element {
     let prefs = use_prefs();
+    let session = use_session();
+    let current_user = match session() {
+        SessionState::SignedIn(user) => Some(user),
+        _ => None,
+    };
+    let mut totp_setup_data = use_signal(|| None::<(String, String)>);
+    let mut totp_code = use_signal(String::new);
+    let mut totp_password = use_signal(String::new);
+    let mut totp_active = use_signal(|| {
+        current_user
+            .as_ref()
+            .map(|u| u.totp_enabled)
+            .unwrap_or(false)
+    });
+    let mut totp_message = use_signal(|| None::<String>);
     let mut sessions = use_signal(Vec::<SessionListEntry>::new);
     let mut error = use_signal(|| None::<String>);
     let mut message = use_signal(|| None::<String>);
@@ -2390,6 +2405,67 @@ fn Settings() -> Element {
                             ui::TextInput { value: "{new_password}", kind: "password", oninput: move |v| new_password.set(v) }
                         }
                         div { ui::Button { variant: ui::ButtonVariant::Primary, onclick: change, "Update password" } }
+                    }
+                }
+                div { class: "card span-6",
+                    div { class: "card-header", h3 { class: "card-title", "Two-factor authentication" } }
+                    if totp_active() {
+                        div { class: "stack",
+                            ui::Badge { tone: "badge-positive", "Enabled" }
+                            ui::Field { label: "Password to disable",
+                                ui::TextInput { value: "{totp_password}", kind: "password", oninput: move |v| totp_password.set(v) }
+                            }
+                            ui::Button {
+                                onclick: move |_| {
+                                    spawn(async move {
+                                        match api::totp_disable(totp_password()).await {
+                                            Ok(()) => { totp_active.set(false); totp_message.set(Some("Two-factor authentication disabled".into())); }
+                                            Err(err) => totp_message.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Disable 2FA"
+                            }
+                        }
+                    } else if let Some((secret, uri)) = totp_setup_data() {
+                        div { class: "stack",
+                            div { class: "small", "Add this account to your authenticator app, then enter the 6-digit code." }
+                            code { class: "mono small", style: "word-break:break-all;background:var(--paper-sunken);padding:8px;border-radius:4px", "{secret}" }
+                            div { class: "xs muted", style: "word-break:break-all", "{uri}" }
+                            ui::Field { label: "6-digit code",
+                                ui::TextInput { value: "{totp_code}", oninput: move |v| totp_code.set(v) }
+                            }
+                            ui::Button {
+                                variant: ui::ButtonVariant::Primary,
+                                onclick: move |_| {
+                                    spawn(async move {
+                                        match api::totp_enable(totp_code()).await {
+                                            Ok(_) => { totp_active.set(true); totp_setup_data.set(None); totp_message.set(Some("Two-factor authentication enabled".into())); }
+                                            Err(err) => totp_message.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Enable 2FA"
+                            }
+                        }
+                    } else {
+                        div { class: "stack",
+                            div { class: "small muted", "Protect your account with an authenticator app." }
+                            ui::Button {
+                                onclick: move |_| {
+                                    spawn(async move {
+                                        match api::totp_setup().await {
+                                            Ok(data) => totp_setup_data.set(Some(data)),
+                                            Err(err) => totp_message.set(Some(err.to_string())),
+                                        }
+                                    });
+                                },
+                                "Set up 2FA"
+                            }
+                        }
+                    }
+                    if let Some(message) = totp_message() {
+                        div { class: "xs", style: "margin-top:8px", "{message}" }
                     }
                 }
                 div { class: "card span-12",

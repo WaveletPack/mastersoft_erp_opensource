@@ -495,3 +495,48 @@ pub async fn change_password(old_password: &str, new_password: &str) -> Result<(
     auth_db::revoke_all_sessions(&mut conn, current.user.id, Some(current.session_id)).await?;
     Ok(())
 }
+
+/// Generates a TOTP secret for the current user, stores it encrypted but not
+/// yet enabled, and returns (secret, otpauth URI) for the authenticator app.
+pub async fn totp_setup() -> Result<(String, String), ApiError> {
+    let app = state().await?;
+    let current = require_user().await?;
+    let secret = totp::generate_secret();
+    let encrypted = crypto::encrypt(&app.config.encryption_key, secret.as_bytes())?;
+    let mut conn = app.db.pool().acquire().await?;
+    auth_db::set_totp_secret(&mut conn, current.user.id, Some(&encrypted), false).await?;
+    let uri = totp::provisioning_uri(&secret, "CampusRS", &current.user.email);
+    Ok((secret, uri))
+}
+
+/// Enables TOTP after verifying a code from the authenticator app.
+pub async fn totp_enable(code: &str) -> Result<bool, ApiError> {
+    let app = state().await?;
+    let current = require_user().await?;
+    let encrypted = current
+        .user
+        .totp_secret_encrypted
+        .as_deref()
+        .ok_or_else(|| ApiError::validation("totp", "start setup first"))?;
+    let secret = crypto::decrypt(&app.config.encryption_key, encrypted)?;
+    let secret =
+        String::from_utf8(secret).map_err(|_| ApiError::Internal("invalid TOTP secret".into()))?;
+    if !totp::verify(&secret, code, chrono::Utc::now().timestamp() as u64) {
+        return Err(ApiError::validation("code", "invalid code"));
+    }
+    let mut conn = app.db.pool().acquire().await?;
+    auth_db::set_totp_secret(&mut conn, current.user.id, Some(encrypted), true).await?;
+    Ok(true)
+}
+
+/// Disables TOTP after re-verifying the account password.
+pub async fn totp_disable(password: &str) -> Result<(), ApiError> {
+    let app = state().await?;
+    let current = require_user().await?;
+    if !verify_password(&current.user.password_hash, password) {
+        return Err(ApiError::validation("password", "incorrect password"));
+    }
+    let mut conn = app.db.pool().acquire().await?;
+    auth_db::set_totp_secret(&mut conn, current.user.id, None, false).await?;
+    Ok(())
+}

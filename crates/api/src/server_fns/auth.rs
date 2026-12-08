@@ -69,3 +69,25 @@ pub async fn change_password(
         .await
         .map_err(Into::into)
 }
+
+/// Starts TOTP setup for the current user. Returns (secret, otpauth URI).
+#[server]
+pub async fn totp_setup() -> Result<(String, String), ServerFnError> {
+    crate::server::auth::totp_setup().await.map_err(Into::into)
+}
+
+/// Enables TOTP after the user enters a valid code.
+#[server]
+pub async fn totp_enable(code: String) -> Result<bool, ServerFnError> {
+    crate::server::auth::totp_enable(&code)
+        .await
+        .map_err(Into::into)
+}
+
+/// Disables TOTP after the user confirms their password.
+#[server]
+pub async fn totp_disable(password: String) -> Result<(), ServerFnError> {
+    crate::server::auth::totp_disable(&password)
+        .await
+        .map_err(Into::into)
+}
