@@ -3041,6 +3041,7 @@ fn Admissions() -> Element {
     let mut revision = use_signal(|| 0u64);
     let mut error = use_signal(|| None::<String>);
     let mut message = use_signal(|| None::<String>);
+    let mut offer_pdf = use_signal(|| None::<(String, String)>);
 
     use_effect(move || {
         let _ = revision();
@@ -3139,6 +3140,26 @@ fn Admissions() -> Element {
                                 {t(locale, "Offer")}
                             }
                         }
+                        if matches!(applicant.status.as_str(), "offered" | "admitted") {
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = applicant.id.clone();
+                                    let application_no = applicant.application_no.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let application_no = application_no.clone();
+                                        spawn(async move {
+                                            match api::admission_offer_letter_pdf(id).await {
+                                                Ok(data) => offer_pdf.set(Some((format!("offer-{application_no}.pdf"), data))),
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                {t(locale, "Offer letter")}
+                            }
+                        }
                     }
                 }
             }
@@ -3220,6 +3241,14 @@ fn Admissions() -> Element {
                             String::new(),
                         ],
                         {rows}
+                    }
+                    if let Some((file_name, data)) = offer_pdf() {
+                        a {
+                            class: "btn btn-sm",
+                            href: "data:application/pdf;base64,{data}",
+                            download: "{file_name}",
+                            {t(locale, "Download PDF")}
+                        }
                     }
                 }
             }

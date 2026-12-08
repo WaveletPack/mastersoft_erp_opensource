@@ -1068,6 +1068,9 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Enable push notifications") => Some("புஷ் அறிவிப்புகளை இயக்கு"),
         (Locale::Ar, "Enable push notifications") => Some("تفعيل الإشعارات الفورية"),
 
+        (Locale::Hi, "Offer letter") => Some("प्रस्ताव पत्र"),
+        (Locale::Ta, "Offer letter") => Some("சலுகைக் கடிதம்"),
+        (Locale::Ar, "Offer letter") => Some("خطاب العرض"),
         _ => None,
     };
     translated.unwrap_or(key)

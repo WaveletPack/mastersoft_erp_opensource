@@ -560,6 +560,120 @@ pub fn certificate_pdf(document: &CertificateDocument) -> Vec<u8> {
     pdf.build()
 }
 
+/// Offer of admission letter for an applicant.
+#[derive(Debug, Clone)]
+pub struct OfferLetterDocument {
+    pub institution: String,
+    pub cycle_name: String,
+    pub applicant_name: String,
+    pub application_no: String,
+    pub program: String,
+    pub seat_category: String,
+    pub seat_kind: String,
+    pub offered_on: DateTime<Utc>,
+    pub expires_on: DateTime<Utc>,
+}
+
+pub fn offer_letter_pdf(document: &OfferLetterDocument) -> Vec<u8> {
+    let mut pdf = PdfBuilder::new();
+    pdf.text(50.0, 800.0, 18.0, true, &document.institution);
+    pdf.text_right(545.0, 800.0, 10.0, false, "OFFER OF ADMISSION");
+    pdf.rule(50.0, 790.0, 545.0, 1.0);
+    pdf.text(
+        50.0,
+        765.0,
+        10.0,
+        false,
+        &format!("Application no: {}", document.application_no),
+    );
+    pdf.text_right(
+        545.0,
+        765.0,
+        10.0,
+        false,
+        &format!("Date: {}", document.offered_on.format("%d %b %Y")),
+    );
+    pdf.text(
+        50.0,
+        740.0,
+        11.0,
+        true,
+        &format!("Dear {},", document.applicant_name),
+    );
+
+    let mut y = 716.0;
+    for line in wrap(
+        &format!(
+            "We are pleased to offer you admission to {} for the {} admission cycle. \
+             Your application has been evaluated on merit and you have been selected in \
+             the {} category ({} seats).",
+            document.program, document.cycle_name, document.seat_category, document.seat_kind
+        ),
+        90,
+    ) {
+        pdf.text(50.0, y, 10.0, false, &line);
+        y -= 17.0;
+    }
+
+    y -= 6.0;
+    pdf.text(50.0, y, 10.0, true, "Programme");
+    pdf.text(180.0, y, 10.0, false, &document.program);
+    y -= 16.0;
+    pdf.text(50.0, y, 10.0, true, "Seat category");
+    pdf.text(
+        180.0,
+        y,
+        10.0,
+        false,
+        &format!("{} ({})", document.seat_category, document.seat_kind),
+    );
+    y -= 16.0;
+    pdf.text(50.0, y, 10.0, true, "Offer valid until");
+    pdf.text(
+        180.0,
+        y,
+        10.0,
+        false,
+        &document
+            .expires_on
+            .format("%d %b %Y, %H:%M UTC")
+            .to_string(),
+    );
+
+    y -= 30.0;
+    pdf.text(50.0, y, 10.0, true, "Next steps");
+    y -= 16.0;
+    for (index, step) in [
+        "Accept the offer from your applicant dashboard before the validity date.",
+        "Pay the admission fee to confirm your seat.",
+        "Upload any pending documents for verification.",
+        "Report to the campus for enrolment and ID card issuance.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        y = pdf.paragraph(50.0, y, 9.0, 92, &format!("{}. {step}", index + 1));
+        y -= 2.0;
+    }
+
+    y -= 10.0;
+    for line in wrap(
+        "This offer is subject to verification of the documents submitted with your \
+         application. The institution reserves the right to withdraw the offer if any \
+         information is found to be incorrect.",
+        92,
+    ) {
+        pdf.text(50.0, y, 8.0, false, &line);
+        y -= 13.0;
+    }
+
+    pdf.text(50.0, 120.0, 9.0, false, "Applicant signature");
+    pdf.rule(50.0, 115.0, 220.0, 0.5);
+    pdf.text(350.0, 120.0, 9.0, false, "Registrar / Admissions Officer");
+    pdf.rule(350.0, 115.0, 545.0, 0.5);
+    pdf.build()
+}
+
 fn wrap_public(value: &str, max_chars: usize) -> Vec<String> {
     wrap(value, max_chars)
 }
@@ -695,6 +809,29 @@ mod tests {
         let text = String::from_utf8_lossy(&certificate);
         assert!(text.contains("BONAFIDE CERTIFICATE"));
         assert!(text.contains("CERT-2026-0001"));
+    }
+
+    #[test]
+    fn offer_letter_renders() {
+        let offered =
+            chrono::DateTime::from_timestamp(1_767_225_600, 0).unwrap_or_else(chrono::Utc::now);
+        let bytes = offer_letter_pdf(&OfferLetterDocument {
+            institution: "Nalanda Institute of Technology".into(),
+            cycle_name: "2026 intake".into(),
+            applicant_name: "Aarav Singh".into(),
+            application_no: "APP-2026-0042".into(),
+            program: "B.Tech Computer Science".into(),
+            seat_category: "general".into(),
+            seat_kind: "open".into(),
+            offered_on: offered,
+            expires_on: offered + chrono::Duration::days(14),
+        });
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.starts_with("%PDF-1.4"));
+        assert!(text.contains("OFFER OF ADMISSION"));
+        assert!(text.contains("Aarav Singh"));
+        assert!(text.contains("APP-2026-0042"));
+        assert!(text.ends_with("%%EOF\n"));
     }
 
     #[test]

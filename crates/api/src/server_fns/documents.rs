@@ -294,3 +294,66 @@ pub async fn result_marksheet_pdf(result_id: String) -> Result<String, ServerFnE
     });
     Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
 }
+
+#[server]
+#[allow(clippy::type_complexity)]
+pub async fn admission_offer_letter_pdf(applicant_id: String) -> Result<String, ServerFnError> {
+    use crate::server::{
+        auth,
+        documents::{OfferLetterDocument, offer_letter_pdf},
+    };
+    use base64::Engine;
+    use campus_domain::rbac::{Action, Module, Permission};
+    let context = auth::require(Permission::new(Module::Admissions, Action::View)).await?;
+    let id = parse_id(&applicant_id)?;
+    let mut tx = crate::server_fns::data::tenant_tx(&context).await?;
+    let row: Option<(
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        chrono::DateTime<chrono::Utc>,
+        chrono::DateTime<chrono::Utc>,
+    )> = sqlx::query_as(
+        r#"SELECT a.full_name, a.application_no, c.name, p.name,
+                  o.seat_category, o.seat_kind, o.offered_at, o.expires_at
+           FROM applicants a
+           JOIN admission_cycles c ON c.id = a.cycle_id
+           JOIN admission_offers o ON o.applicant_id = a.id AND o.institution_id = a.institution_id
+           JOIN programs p ON p.id = o.program_id
+           WHERE a.institution_id = $1 AND a.id = $2"#,
+    )
+    .bind(context.institution.id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(crate::server_fns::api_err)?;
+    let Some((
+        name,
+        application_no,
+        cycle,
+        program,
+        seat_category,
+        seat_kind,
+        offered_on,
+        expires_on,
+    )) = row
+    else {
+        return Err(ServerFnError::new("no offer exists for this applicant"));
+    };
+    tx.commit().await.map_err(crate::server_fns::api_err)?;
+    let pdf = offer_letter_pdf(&OfferLetterDocument {
+        institution: context.institution.name.clone(),
+        cycle_name: cycle,
+        applicant_name: name,
+        application_no,
+        program,
+        seat_category,
+        seat_kind,
+        offered_on,
+        expires_on,
+    });
+    Ok(base64::engine::general_purpose::STANDARD.encode(pdf))
+}
