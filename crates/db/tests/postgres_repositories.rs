@@ -889,6 +889,46 @@ async fn core_repositories_work_against_postgres() {
         .is_err()
     );
 
+    // ------------------------------------------------------------------- lms
+    let (course_id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO lms_courses (institution_id, title)
+         VALUES ($1, 'Integration course') RETURNING id",
+    )
+    .bind(tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let assignment = campus_db::lms::create_assignment(
+        &mut tx,
+        tenant,
+        course_id,
+        "Integration assignment",
+        "Do the work",
+        None,
+        50,
+    )
+    .await
+    .unwrap();
+    let submission =
+        campus_db::lms::submit_assignment(&mut tx, tenant, assignment, new_id, "My answer")
+            .await
+            .unwrap();
+    assert!(
+        campus_db::lms::grade_submission(&mut tx, tenant, submission, 40, "Good", admin.id)
+            .await
+            .unwrap()
+    );
+    // Marks above the assignment maximum are rejected.
+    assert!(
+        campus_db::lms::grade_submission(&mut tx, tenant, submission, 60, "Too high", admin.id)
+            .await
+            .is_err()
+    );
+    let graded = campus_db::lms::list_submissions(&mut tx, tenant, assignment)
+        .await
+        .unwrap();
+    assert_eq!(graded[0].marks, Some(40));
+
     tx.rollback().await.unwrap();
 }
 

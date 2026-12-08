@@ -12,6 +12,7 @@ pub mod helpdesk;
 pub mod hostel;
 pub mod leaves;
 pub mod library;
+pub mod lms;
 pub mod obe;
 pub mod online_exams;
 pub mod payroll;

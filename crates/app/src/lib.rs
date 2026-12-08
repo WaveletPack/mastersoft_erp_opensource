@@ -257,6 +257,8 @@ pub enum Route {
     Setup {},
     #[route("/library")]
     Library {},
+    #[route("/lms")]
+    Lms {},
     #[route("/hostel")]
     Hostel {},
     #[route("/transport")]
@@ -337,7 +339,7 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Admissions",
-                    route: module_route("admissions"),
+                    route: Route::Admissions {},
                     permission: "admissions:view",
                     glyph: "✚",
                 },
@@ -349,7 +351,7 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Timetable",
-                    route: module_route("timetable"),
+                    route: Route::Timetable {},
                     permission: "timetable:view",
                     glyph: "▤",
                 },
@@ -378,7 +380,7 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Payroll",
-                    route: module_route("payroll"),
+                    route: Route::Payroll {},
                     permission: "payroll:view",
                     glyph: "≡",
                 },
@@ -389,19 +391,19 @@ fn nav_groups() -> Vec<NavGroup> {
             items: vec![
                 NavItem {
                     label: "Library",
-                    route: module_route("library"),
+                    route: Route::Library {},
                     permission: "library:view",
                     glyph: "▤",
                 },
                 NavItem {
                     label: "Hostel",
-                    route: module_route("hostel"),
+                    route: Route::Hostel {},
                     permission: "hostel:view",
                     glyph: "⌂",
                 },
                 NavItem {
                     label: "Transport",
-                    route: module_route("transport"),
+                    route: Route::Transport {},
                     permission: "transport:view",
                     glyph: "⇄",
                 },
@@ -413,7 +415,7 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Helpdesk",
-                    route: module_route("helpdesk"),
+                    route: Route::Helpdesk {},
                     permission: "helpdesk:view",
                     glyph: "?",
                 },
@@ -430,31 +432,31 @@ fn nav_groups() -> Vec<NavGroup> {
             items: vec![
                 NavItem {
                     label: "LMS",
-                    route: module_route("lms"),
+                    route: Route::Lms {},
                     permission: "lms:view",
                     glyph: "◇",
                 },
                 NavItem {
                     label: "Placement",
-                    route: module_route("placement"),
+                    route: Route::Placement {},
                     permission: "placement:view",
                     glyph: "▥",
                 },
                 NavItem {
                     label: "OBE",
-                    route: module_route("obe"),
+                    route: Route::Obe {},
                     permission: "obe:view",
                     glyph: "◎",
                 },
                 NavItem {
                     label: "Online exams",
-                    route: module_route("online_exams"),
+                    route: Route::OnlineExams {},
                     permission: "online_exams:view",
                     glyph: "▭",
                 },
                 NavItem {
                     label: "Accreditation",
-                    route: module_route("accreditation"),
+                    route: Route::Accreditation {},
                     permission: "accreditation:view",
                     glyph: "✪",
                 },
@@ -471,19 +473,19 @@ fn nav_groups() -> Vec<NavGroup> {
                 },
                 NavItem {
                     label: "Users",
-                    route: module_route("users"),
+                    route: Route::Users {},
                     permission: "users:view",
                     glyph: "☺",
                 },
                 NavItem {
                     label: "Roles",
-                    route: module_route("roles"),
+                    route: Route::Roles {},
                     permission: "roles:view",
                     glyph: "⚿",
                 },
                 NavItem {
                     label: "Reports",
-                    route: module_route("reports"),
+                    route: Route::Reports {},
                     permission: "reports:view",
                     glyph: "▤",
                 },
@@ -5594,6 +5596,265 @@ fn Accreditation() -> Element {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// LMS: assignments, submissions and grading.
+#[component]
+fn Lms() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut courses = use_signal(Vec::<api::LookupOption>::new);
+    let mut assignments = use_signal(Vec::<api::LmsAssignmentItem>::new);
+    let mut selected = use_signal(|| None::<api::LmsAssignmentItem>);
+    let mut submissions = use_signal(Vec::<api::LmsSubmissionItem>::new);
+    let mut grading = use_signal(|| None::<api::LmsSubmissionItem>);
+    let mut course = use_signal(String::new);
+    let mut title = use_signal(String::new);
+    let mut instructions = use_signal(String::new);
+    let mut due_at = use_signal(String::new);
+    let mut max_marks = use_signal(|| "100".to_string());
+    let mut submit_assignment = use_signal(String::new);
+    let mut content = use_signal(String::new);
+    let mut marks = use_signal(String::new);
+    let mut feedback = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(list) = api::lms_course_options().await {
+                if course().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    course.set(first.id.clone());
+                }
+                courses.set(list);
+            }
+            match api::lms_assignments(None, Some(100)).await {
+                Ok(rows) => {
+                    if submit_assignment().is_empty()
+                        && let Some(first) = rows.first()
+                    {
+                        submit_assignment.set(first.id.clone());
+                    }
+                    assignments.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    use_effect(move || {
+        let Some(assignment) = selected() else {
+            submissions.set(Vec::new());
+            return;
+        };
+        spawn(async move {
+            match api::lms_submissions(assignment.id).await {
+                Ok(rows) => submissions.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let course_options = courses()
+        .into_iter()
+        .map(|c| (c.id, c.label))
+        .collect::<Vec<_>>();
+    let assignment_options = assignments()
+        .into_iter()
+        .map(|a| (a.id, a.title))
+        .collect::<Vec<_>>();
+
+    let create = move |event: FormEvent| {
+        event.prevent_default();
+        spawn(async move {
+            let due = due_at();
+            let due = if due.is_empty() {
+                None
+            } else if due.len() == 16 {
+                Some(format!("{due}:00Z"))
+            } else {
+                Some(due)
+            };
+            let marks_value = max_marks().trim().parse().unwrap_or(100);
+            match api::lms_assignment_create(course(), title(), instructions(), due, marks_value)
+                .await
+            {
+                Ok(_) => {
+                    message.set(Some("Assignment created".into()));
+                    title.set(String::new());
+                    instructions.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        spawn(async move {
+            match api::lms_submit(submit_assignment(), content()).await {
+                Ok(_) => {
+                    message.set(Some("Work submitted".into()));
+                    content.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let grade = move |_| {
+        let Some(submission) = grading() else {
+            return;
+        };
+        let value: i32 = marks().trim().parse().unwrap_or(-1);
+        spawn(async move {
+            match api::lms_grade(submission.id, value, feedback()).await {
+                Ok(_) => {
+                    message.set(Some("Submission graded".into()));
+                    grading.set(None);
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Learning", title: t(locale, "LMS").to_string(), subtitle: Some("Assignments, submissions and grading.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "stack",
+                ui::Card { title: t(locale, "New assignment").to_string(),
+                    form { onsubmit: create,
+                        div { class: "form-row",
+                            ui::Field { label: t(locale, "Course").to_string(), required: true,
+                                ui::SelectInput { value: course(), options: course_options.clone(), onchange: move |value| course.set(value) }
+                            }
+                            ui::Field { label: t(locale, "Title").to_string(), required: true,
+                                ui::TextInput { value: "{title}", oninput: move |v| title.set(v) }
+                            }
+                            ui::Field { label: t(locale, "Due date").to_string(),
+                                input { class: "input", r#type: "datetime-local", value: "{due_at}", oninput: move |e: FormEvent| due_at.set(e.value()) }
+                            }
+                            ui::Field { label: t(locale, "Max marks").to_string(),
+                                ui::TextInput { value: "{max_marks}", kind: "number", oninput: move |v| max_marks.set(v) }
+                            }
+                        }
+                        ui::Field { label: t(locale, "Instructions").to_string(),
+                            textarea { class: "textarea", rows: "3", value: "{instructions}", oninput: move |e: FormEvent| instructions.set(e.value()) }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Create")} }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "Submit work").to_string(),
+                    form { onsubmit: submit,
+                        div { class: "form-row",
+                            ui::Field { label: t(locale, "Assignment").to_string(),
+                                ui::SelectInput { value: submit_assignment(), options: assignment_options.clone(), onchange: move |value| submit_assignment.set(value) }
+                            }
+                        }
+                        ui::Field { label: t(locale, "Answer").to_string(),
+                            textarea { class: "textarea", rows: "3", value: "{content}", oninput: move |e: FormEvent| content.set(e.value()) }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button { variant: ui::ButtonVariant::Primary, submit: true, {t(locale, "Submit work")} }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "Assignments").to_string(),
+                    ui::Table {
+                        headers: vec![
+                            t(locale, "Title").to_string(),
+                            t(locale, "Course").to_string(),
+                            t(locale, "Due").to_string(),
+                            t(locale, "Max").to_string(),
+                            t(locale, "Submissions").to_string(),
+                            String::new(),
+                        ],
+                        for assignment in assignments() {
+                            tr { key: "{assignment.id}",
+                                td { style: "font-weight:600", "{assignment.title}" }
+                                td { "{assignment.course_title}" }
+                                td { class: "xs muted", {assignment.due_at.clone().unwrap_or_default()} }
+                                td { class: "num", "{assignment.max_marks}" }
+                                td { class: "num", "{assignment.submissions}" }
+                                td { class: "right",
+                                    ui::Button { small: true,
+                                        onclick: {
+                                            let assignment = assignment.clone();
+                                            move |_| selected.set(Some(assignment.clone()))
+                                        },
+                                        {t(locale, "Open")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(assignment) = selected() {
+                    ui::Card { title: format!("{} · {}", t(locale, "Submissions"), assignment.title),
+                        ui::Table {
+                            headers: vec![
+                                t(locale, "Student").to_string(),
+                                t(locale, "Submitted").to_string(),
+                                t(locale, "Marks").to_string(),
+                                t(locale, "Feedback").to_string(),
+                                String::new(),
+                            ],
+                            for submission in submissions() {
+                                tr { key: "{submission.id}",
+                                    td {
+                                        div { style: "font-weight:600", "{submission.student_name}" }
+                                        div { class: "xs muted", "{submission.admission_number}" }
+                                    }
+                                    td { class: "xs muted", "{submission.submitted_at}" }
+                                    td { class: "num", {submission.marks.map(|m| m.to_string()).unwrap_or_default()} }
+                                    td { class: "xs muted", {submission.feedback.clone().unwrap_or_default()} }
+                                    td { class: "right",
+                                        ui::Button { small: true,
+                                            onclick: {
+                                                let submission = submission.clone();
+                                                move |_| {
+                                                    marks.set(submission.marks.map(|m| m.to_string()).unwrap_or_default());
+                                                    feedback.set(submission.feedback.clone().unwrap_or_default());
+                                                    grading.set(Some(submission.clone()));
+                                                }
+                                            },
+                                            {t(locale, "Grade")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(submission) = grading() {
+                    ui::Card { title: format!("{} · {}", t(locale, "Grade"), submission.student_name),
+                        div { class: "form-row",
+                            ui::Field { label: t(locale, "Marks").to_string(),
+                                ui::TextInput { value: "{marks}", kind: "number", oninput: move |v| marks.set(v) }
+                            }
+                            ui::Field { label: t(locale, "Feedback").to_string(),
+                                ui::TextInput { value: "{feedback}", oninput: move |v| feedback.set(v) }
+                            }
+                        }
+                        div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                            ui::Button { variant: ui::ButtonVariant::Primary, onclick: grade, {t(locale, "Save grade")} }
                         }
                     }
                 }

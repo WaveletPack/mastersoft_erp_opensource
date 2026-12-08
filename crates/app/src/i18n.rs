@@ -1262,6 +1262,62 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "File leave") => Some("விடுப்பை பதிவு"),
         (Locale::Ar, "File leave") => Some("تقديم إجازة"),
 
+        (Locale::Hi, "New assignment") => Some("नया असाइनमेंट"),
+        (Locale::Ta, "New assignment") => Some("புதிய பணி"),
+        (Locale::Ar, "New assignment") => Some("واجب جديد"),
+
+        (Locale::Hi, "Course") => Some("पाठ्यक्रम"),
+        (Locale::Ta, "Course") => Some("பாடநெறி"),
+        (Locale::Ar, "Course") => Some("المقرر"),
+
+        (Locale::Hi, "Due date") => Some("देय तिथि"),
+        (Locale::Ta, "Due date") => Some("கடைசி தேதி"),
+        (Locale::Ar, "Due date") => Some("تاريخ الاستحقاق"),
+
+        (Locale::Hi, "Max marks") => Some("अधिकतम अंक"),
+        (Locale::Ta, "Max marks") => Some("அதிகபட்ச மதிப்பெண்கள்"),
+        (Locale::Ar, "Max marks") => Some("الحد الأقصى للدرجات"),
+
+        (Locale::Hi, "Instructions") => Some("निर्देश"),
+        (Locale::Ta, "Instructions") => Some("வழிமுறைகள்"),
+        (Locale::Ar, "Instructions") => Some("التعليمات"),
+
+        (Locale::Hi, "Create") => Some("बनाएँ"),
+        (Locale::Ta, "Create") => Some("உருவாக்கு"),
+        (Locale::Ar, "Create") => Some("إنشاء"),
+
+        (Locale::Hi, "Submit work") => Some("कार्य जमा करें"),
+        (Locale::Ta, "Submit work") => Some("பணியைச் சமர்ப்பி"),
+        (Locale::Ar, "Submit work") => Some("تقديم العمل"),
+
+        (Locale::Hi, "Assignment") => Some("असाइनमेंट"),
+        (Locale::Ta, "Assignment") => Some("பணி"),
+        (Locale::Ar, "Assignment") => Some("الواجب"),
+
+        (Locale::Hi, "Assignments") => Some("असाइनमेंट"),
+        (Locale::Ta, "Assignments") => Some("பணிகள்"),
+        (Locale::Ar, "Assignments") => Some("الواجبات"),
+
+        (Locale::Hi, "Submissions") => Some("जमा प्रविष्टियाँ"),
+        (Locale::Ta, "Submissions") => Some("சமர்ப்பிப்புகள்"),
+        (Locale::Ar, "Submissions") => Some("التسليمات"),
+
+        (Locale::Hi, "Open") => Some("खोलें"),
+        (Locale::Ta, "Open") => Some("திற"),
+        (Locale::Ar, "Open") => Some("فتح"),
+
+        (Locale::Hi, "Submitted") => Some("जमा"),
+        (Locale::Ta, "Submitted") => Some("சமர்ப்பிக்கப்பட்டது"),
+        (Locale::Ar, "Submitted") => Some("تم التقديم"),
+
+        (Locale::Hi, "Grade") => Some("श्रेणी दें"),
+        (Locale::Ta, "Grade") => Some("தரமிடு"),
+        (Locale::Ar, "Grade") => Some("التقييم"),
+
+        (Locale::Hi, "Save grade") => Some("श्रेणी सहेजें"),
+        (Locale::Ta, "Save grade") => Some("தரத்தைச் சேமி"),
+        (Locale::Ar, "Save grade") => Some("حفظ التقييم"),
+
         _ => None,
     };
     translated.unwrap_or(key)

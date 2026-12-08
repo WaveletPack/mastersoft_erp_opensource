@@ -965,3 +965,30 @@ pub struct StudentLeaveItem {
     pub decided_at: Option<String>,
     pub created_at: String,
 }
+
+/// An LMS assignment with its submission count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsAssignmentItem {
+    pub id: String,
+    pub course_id: String,
+    pub course_title: String,
+    pub title: String,
+    pub instructions: String,
+    pub due_at: Option<String>,
+    pub max_marks: i32,
+    pub submissions: i64,
+}
+
+/// A student's submission to an assignment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LmsSubmissionItem {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub admission_number: String,
+    pub content: Option<String>,
+    pub submitted_at: String,
+    pub marks: Option<i32>,
+    pub feedback: Option<String>,
+    pub graded_at: Option<String>,
+}
