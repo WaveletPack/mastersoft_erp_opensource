@@ -15,6 +15,7 @@ pub mod money;
 pub mod obe;
 pub mod pagination;
 pub mod payroll;
+pub mod question_papers;
 pub mod rbac;
 pub mod timetable;
 
