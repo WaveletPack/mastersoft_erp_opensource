@@ -374,6 +374,53 @@ async fn core_repositories_work_against_postgres() {
             .unwrap()
     );
 
+    // --------------------------------------------------------------- payroll
+    let salaries = campus_db::hr::active_salaries(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!salaries.is_empty());
+    assert!(
+        campus_db::hr::latest_statutory(&mut tx, tenant)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let today = chrono::Utc::now().date_naive();
+    let run = campus_db::hr::create_run(
+        &mut tx,
+        tenant,
+        today - chrono::Duration::days(30),
+        today,
+        today + chrono::Duration::days(3),
+        Some(admin.id),
+    )
+    .await
+    .unwrap();
+    let slip = campus_db::hr::insert_payslip(
+        &mut tx,
+        tenant,
+        run,
+        salaries[0].staff_id,
+        100_000,
+        10_000,
+        90_000,
+        &serde_json::json!({"gross": 100000}),
+    )
+    .await
+    .unwrap();
+    assert_ne!(slip, Uuid::nil());
+    let slips = campus_db::hr::list_payslips(&mut tx, tenant, run)
+        .await
+        .unwrap();
+    assert_eq!(slips.len(), 1);
+    let runs = campus_db::hr::list_runs(&mut tx, tenant, 10).await.unwrap();
+    assert!(runs.iter().any(|r| r.id == run));
+    assert!(
+        campus_db::hr::set_run_status(&mut tx, tenant, run, "approved")
+            .await
+            .unwrap()
+    );
+
     // ------------------------------------------------------------- job queue
     let job = campus_db::jobs::enqueue(
         &mut tx,

@@ -7,6 +7,7 @@ pub mod data;
 pub mod fees;
 pub mod hostel;
 pub mod library;
+pub mod payroll;
 pub mod platform;
 pub mod reports;
 pub mod setup;

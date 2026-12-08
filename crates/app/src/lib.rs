@@ -17,6 +17,7 @@ use api::{
     ImportReport, LibraryBookItem, LibraryLoanItem, SavedReport, SetupRow, TransportAllocationItem,
     TransportRouteItem, TransportStopItem,
 };
+use api::{PayrollRunItem, PayslipItem};
 use campus_domain::Money;
 use campus_ui as ui;
 use dioxus::prelude::*;
@@ -245,6 +246,8 @@ pub enum Route {
     Hostel {},
     #[route("/transport")]
     Transport {},
+    #[route("/payroll")]
+    Payroll {},
     #[route("/admissions")]
     Admissions {},
     #[route("/notifications")]
@@ -3878,6 +3881,139 @@ fn Transport() -> Element {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Payroll
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Payroll() -> Element {
+    let today = chrono::Utc::now().date_naive();
+    let mut runs = use_signal(Vec::<PayrollRunItem>::new);
+    let mut selected = use_signal(|| None::<PayrollRunItem>);
+    let mut payslips = use_signal(Vec::<PayslipItem>::new);
+    let month_start = format!("{}-01", today.format("%Y-%m"));
+    let mut period_start = use_signal(|| month_start.clone());
+    let mut period_end = use_signal(|| today.to_string());
+    let mut pay_date = use_signal(|| today.to_string());
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::payroll_runs().await {
+                Ok(rows) => {
+                    if selected().is_none()
+                        && let Some(first) = rows.first()
+                    {
+                        selected.set(Some(first.clone()));
+                    }
+                    runs.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let Some(run) = selected() else {
+                return;
+            };
+            match api::payroll_payslips(run.id).await {
+                Ok(rows) => payslips.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let generate = move |_| {
+        spawn(async move {
+            match api::payroll_generate(period_start(), period_end(), pay_date()).await {
+                Ok(_) => {
+                    message.set(Some("Payroll processed".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "People", title: "Payroll", subtitle: Some("Monthly runs, payslips and statutory deductions.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            ui::Card { title: "New payroll run",
+                div { class: "form-row",
+                    ui::Field { label: "Period start", required: true,
+                        input { class: "input", r#type: "date", value: "{period_start}", oninput: move |e: FormEvent| period_start.set(e.value()) }
+                    }
+                    ui::Field { label: "Period end", required: true,
+                        input { class: "input", r#type: "date", value: "{period_end}", oninput: move |e: FormEvent| period_end.set(e.value()) }
+                    }
+                    ui::Field { label: "Pay date", required: true,
+                        input { class: "input", r#type: "date", value: "{pay_date}", oninput: move |e: FormEvent| pay_date.set(e.value()) }
+                    }
+                }
+                div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                    ui::Button { variant: ui::ButtonVariant::Primary, onclick: generate, "Process payroll" }
+                }
+            }
+            div { style: "height:16px" }
+            div { class: "split",
+                div { class: "master-list",
+                    for run in runs() {
+                        div {
+                            key: "{run.id}",
+                            class: if selected().map(|r| r.id == run.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let run = run.clone();
+                                move |_| selected.set(Some(run.clone()))
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small", style: "font-weight:600", "{run.period_start} → {run.period_end}" },
+                                div { class: "xs muted", "{run.employees} employees · net {Money::from_minor(run.net_minor).format_inr()}" }
+                            }
+                            span { class: "badge", "{run.status}" }
+                        }
+                    }
+                    if runs().is_empty() { div { class: "empty", "No payroll runs yet" } }
+                }
+                ui::Card { title: "Payslips",
+                    if let Some(run) = selected() {
+                        div { class: "row", style: "margin-bottom:8px",
+                            span { class: "badge", "{run.status}" }
+                            span { class: "spacer" }
+                            ui::Button { small: true, onclick: { let id = run.id.clone(); move |_| { let id = id.clone(); spawn(async move { let _ = api::payroll_set_status(id, "approved".into()).await; revision += 1; }); } }, "Approve" }
+                            ui::Button { small: true, onclick: { let id = run.id.clone(); move |_| { let id = id.clone(); spawn(async move { let _ = api::payroll_set_status(id, "paid".into()).await; revision += 1; }); } }, "Mark paid" }
+                        }
+                    }
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr { th { "Staff" } th { "Employee" } th { "Gross" } th { "Deductions" } th { "Net" } th { "Status" } } }
+                            tbody {
+                                for slip in payslips() {
+                                    tr { key: "{slip.id}",
+                                        td { "{slip.staff_name}" }
+                                        td { class: "mono small", "{slip.employee_no}" }
+                                        td { class: "right num", {Money::from_minor(slip.gross_minor).format_inr()} }
+                                        td { class: "right num", {Money::from_minor(slip.total_deductions_minor).format_inr()} }
+                                        td { class: "right num", {Money::from_minor(slip.net_minor).format_inr()} }
+                                        td { span { class: "badge", "{slip.status}" } }
                                     }
                                 }
                             }

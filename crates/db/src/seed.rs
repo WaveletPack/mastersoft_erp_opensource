@@ -50,6 +50,18 @@ pub async fn ensure_demo_data(conn: &mut PgConnection) -> DbResult<SeedSummary> 
             .await?;
     }
 
+    // Staff/payroll demo data is seeded once per institution.
+    let (staff_count,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM staff WHERE institution_id = $1")
+            .bind(institution_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if staff_count == 0 {
+        sqlx::raw_sql(include_str!("../../../seed/demo_hr.sql"))
+            .execute(&mut *conn)
+            .await?;
+    }
+
     let (students,): (i64,) =
         sqlx::query_as("SELECT count(*) FROM students WHERE institution_id = $1")
             .bind(institution_id)

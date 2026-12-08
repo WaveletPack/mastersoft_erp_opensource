@@ -598,6 +598,7 @@ dependencies = [
  "campus-api",
  "campus-domain",
  "campus-ui",
+ "chrono",
  "dioxus",
  "dioxus-router",
  "serde",

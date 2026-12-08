@@ -103,12 +103,12 @@ pub fn annual_tax(taxable: Money, slabs: &[TaxSlab]) -> Result<Money, DomainErro
         }
         let upper = slab.up_to.unwrap_or(taxable);
         if upper <= lower {
-            return Err(DomainError::validation("tax slabs overlap or are out of order"));
+            return Err(DomainError::validation(
+                "tax slabs overlap or are out of order",
+            ));
         }
         let slice_top = upper.min(taxable);
-        let slice = slice_top
-            .checked_sub(lower)
-            .ok_or(DomainError::Overflow)?;
+        let slice = slice_top.checked_sub(lower).ok_or(DomainError::Overflow)?;
         let tax = slice.percent(slab.rate).ok_or(DomainError::Overflow)?;
         total = add(total, tax)?;
         lower = upper;
@@ -156,17 +156,27 @@ pub fn compute_payroll(
     let mut total_deductions = Money::ZERO;
 
     let pf_wage = basic.min(config.pf_wage_cap);
-    let pf = pf_wage.percent(config.pf_rate).ok_or(DomainError::Overflow)?;
-    deductions.push(Deduction { name: "Provident Fund".into(), amount: pf });
+    let pf = pf_wage
+        .percent(config.pf_rate)
+        .ok_or(DomainError::Overflow)?;
+    deductions.push(Deduction {
+        name: "Provident Fund".into(),
+        amount: pf,
+    });
     total_deductions = add(total_deductions, pf)?;
 
     let esi = if gross <= config.esi_gross_limit && gross.is_positive() {
-        gross.percent(config.esi_rate).ok_or(DomainError::Overflow)?
+        gross
+            .percent(config.esi_rate)
+            .ok_or(DomainError::Overflow)?
     } else {
         Money::ZERO
     };
     if esi.is_positive() {
-        deductions.push(Deduction { name: "ESI".into(), amount: esi });
+        deductions.push(Deduction {
+            name: "ESI".into(),
+            amount: esi,
+        });
         total_deductions = add(total_deductions, esi)?;
     }
 
@@ -187,7 +197,10 @@ pub fn compute_payroll(
     let annual = annual_tax(annual_taxable, &config.tds_slabs)?;
     let monthly_tds = Money::from_minor(annual.minor().div_euclid(12));
     if monthly_tds.is_positive() {
-        deductions.push(Deduction { name: "TDS".into(), amount: monthly_tds });
+        deductions.push(Deduction {
+            name: "TDS".into(),
+            amount: monthly_tds,
+        });
         total_deductions = add(total_deductions, monthly_tds)?;
     }
 
@@ -234,10 +247,22 @@ mod tests {
             professional_tax: Money::from_minor(20_000),
             standard_deduction: Money::from_minor(5_000_000),
             tds_slabs: vec![
-                TaxSlab { up_to: Some(Money::from_minor(30_000_000)), rate: BasisPoints::ZERO },
-                TaxSlab { up_to: Some(Money::from_minor(60_000_000)), rate: BasisPoints::new(500) },
-                TaxSlab { up_to: Some(Money::from_minor(90_000_000)), rate: BasisPoints::new(1_000) },
-                TaxSlab { up_to: None, rate: BasisPoints::new(2_000) },
+                TaxSlab {
+                    up_to: Some(Money::from_minor(30_000_000)),
+                    rate: BasisPoints::ZERO,
+                },
+                TaxSlab {
+                    up_to: Some(Money::from_minor(60_000_000)),
+                    rate: BasisPoints::new(500),
+                },
+                TaxSlab {
+                    up_to: Some(Money::from_minor(90_000_000)),
+                    rate: BasisPoints::new(1_000),
+                },
+                TaxSlab {
+                    up_to: None,
+                    rate: BasisPoints::new(2_000),
+                },
             ],
         }
     }
@@ -255,8 +280,14 @@ mod tests {
 
     #[test]
     fn proration_rounds() {
-        assert_eq!(prorate(Money::from_minor(100), 1, 3).unwrap(), Money::from_minor(33));
-        assert_eq!(prorate(Money::from_minor(100), 2, 3).unwrap(), Money::from_minor(67));
+        assert_eq!(
+            prorate(Money::from_minor(100), 1, 3).unwrap(),
+            Money::from_minor(33)
+        );
+        assert_eq!(
+            prorate(Money::from_minor(100), 2, 3).unwrap(),
+            Money::from_minor(67)
+        );
         assert!(prorate(Money::ZERO, 4, 3).is_err());
         assert!(prorate(Money::ZERO, 1, 0).is_err());
     }
@@ -282,13 +313,20 @@ mod tests {
         let slip = compute_payroll(&structure(), &config(), 30, 30).unwrap();
         assert_eq!(slip.gross, Money::from_minor(5_000_000));
         // PF 12% of basic 20,000 = 2,400
-        assert!(slip.deductions.iter().any(|d| d.name == "Provident Fund" && d.amount == Money::from_minor(240_000)));
+        assert!(
+            slip.deductions
+                .iter()
+                .any(|d| d.name == "Provident Fund" && d.amount == Money::from_minor(240_000))
+        );
         // ESI does not apply above limit
         assert!(!slip.deductions.iter().any(|d| d.name == "ESI"));
         // Annual gross 600,000 - 50,000 std deduction = 550,000; tax = 250,000*5% = 12,500 -> /12 = 1,041.66 -> 1,041
         let tds = slip.deductions.iter().find(|d| d.name == "TDS").unwrap();
         assert_eq!(tds.amount, Money::from_minor(104_166));
-        assert_eq!(slip.net, Money::from_minor(5_000_000 - 240_000 - 20_000 - 104_166 - 50_000));
+        assert_eq!(
+            slip.net,
+            Money::from_minor(5_000_000 - 240_000 - 20_000 - 104_166 - 50_000)
+        );
     }
 
     #[test]
@@ -298,7 +336,11 @@ mod tests {
             deductions: vec![],
         };
         let slip = compute_payroll(&structure, &config(), 30, 30).unwrap();
-        assert!(slip.deductions.iter().any(|d| d.name == "ESI" && d.amount == Money::from_minor(11_250)));
+        assert!(
+            slip.deductions
+                .iter()
+                .any(|d| d.name == "ESI" && d.amount == Money::from_minor(11_250))
+        );
     }
 
     #[test]

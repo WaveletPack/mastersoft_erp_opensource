@@ -11,6 +11,7 @@ pub mod jobs;
 pub mod library;
 pub mod notifications;
 pub mod payments;
+pub mod payroll;
 pub mod reports;
 pub mod request;
 pub mod setup;

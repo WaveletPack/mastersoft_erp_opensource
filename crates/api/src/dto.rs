@@ -644,3 +644,26 @@ pub struct TransportAllocationItem {
     pub status: String,
     pub created_at: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayrollRunItem {
+    pub id: String,
+    pub period_start: chrono::NaiveDate,
+    pub period_end: chrono::NaiveDate,
+    pub pay_date: chrono::NaiveDate,
+    pub status: String,
+    pub gross_minor: i64,
+    pub net_minor: i64,
+    pub employees: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayslipItem {
+    pub id: String,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub gross_minor: i64,
+    pub total_deductions_minor: i64,
+    pub net_minor: i64,
+    pub status: String,
+}
