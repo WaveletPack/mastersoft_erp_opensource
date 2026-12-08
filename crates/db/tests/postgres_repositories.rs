@@ -1070,6 +1070,67 @@ async fn core_repositories_work_against_postgres() {
             .any(|d| d.id == driver && d.license_no == "DL-IT-0001")
     );
 
+    // ---------------------------------------------------------------- hr
+    let staff_rows = campus_db::hr::list_staff(&mut tx, tenant, 5).await.unwrap();
+    assert!(!staff_rows.is_empty());
+    let leave_type =
+        campus_db::hr::create_leave_type(&mut tx, tenant, "Integration leave", "ITL", 12, true)
+            .await
+            .unwrap();
+    let types = campus_db::hr::list_leave_types(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(types.iter().any(|t| t.id == leave_type));
+    let staff_leave = campus_db::hr::request_staff_leave(
+        &mut tx,
+        tenant,
+        staff_rows[0].id,
+        leave_type,
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 2).unwrap_or_default(),
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 4).unwrap_or_default(),
+        "Integration staff leave",
+    )
+    .await
+    .unwrap();
+    let leaves = campus_db::hr::list_staff_leaves(&mut tx, tenant, Some("pending"), 20)
+        .await
+        .unwrap();
+    assert!(leaves.iter().any(|l| l.id == staff_leave && l.days == 3));
+    assert!(
+        campus_db::hr::decide_staff_leave(&mut tx, tenant, staff_leave, true, admin.id)
+            .await
+            .unwrap()
+    );
+    let attendance_day = chrono::NaiveDate::from_ymd_opt(2026, 3, 2).unwrap_or_default();
+    let marked = campus_db::hr::mark_staff_attendance(
+        &mut tx,
+        tenant,
+        staff_rows[0].id,
+        attendance_day,
+        "present",
+    )
+    .await
+    .unwrap();
+    // Marking the same day again updates instead of duplicating.
+    let remarked = campus_db::hr::mark_staff_attendance(
+        &mut tx,
+        tenant,
+        staff_rows[0].id,
+        attendance_day,
+        "half_day",
+    )
+    .await
+    .unwrap();
+    assert_eq!(marked, remarked);
+    let attendance = campus_db::hr::list_staff_attendance(&mut tx, tenant, attendance_day)
+        .await
+        .unwrap();
+    assert!(
+        attendance
+            .iter()
+            .any(|a| a.id == marked && a.status == "half_day")
+    );
+
     tx.rollback().await.unwrap();
 }
 

@@ -265,6 +265,8 @@ pub enum Route {
     Transport {},
     #[route("/payroll")]
     Payroll {},
+    #[route("/hr")]
+    Hr {},
     #[route("/helpdesk")]
     Helpdesk {},
     #[route("/placement")]
@@ -467,7 +469,7 @@ fn nav_groups() -> Vec<NavGroup> {
             items: vec![
                 NavItem {
                     label: "HR",
-                    route: module_route("hr"),
+                    route: Route::Hr {},
                     permission: "hr:view",
                     glyph: "♟",
                 },
@@ -5440,6 +5442,313 @@ fn FleetCard() -> Element {
                                 td { "{driver.name}" }
                                 td { {driver.phone.clone().unwrap_or_default()} }
                                 td { class: "mono small", "{driver.license_no}" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// HR: staff attendance, leave types and leave requests.
+#[component]
+fn Hr() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
+    let mut staff = use_signal(Vec::<api::LookupOption>::new);
+    let mut attendance = use_signal(Vec::<api::StaffAttendanceItem>::new);
+    let mut leave_types = use_signal(Vec::<api::StaffLeaveTypeItem>::new);
+    let mut leaves = use_signal(Vec::<api::StaffLeaveItem>::new);
+    let mut attendance_date = use_signal(|| chrono::Utc::now().date_naive().to_string());
+    let mut attendance_staff = use_signal(String::new);
+    let mut attendance_status = use_signal(|| "present".to_string());
+    let mut type_name = use_signal(String::new);
+    let mut type_code = use_signal(String::new);
+    let mut type_quota = use_signal(|| "12".to_string());
+    let mut leave_staff = use_signal(String::new);
+    let mut leave_type = use_signal(String::new);
+    let mut leave_from = use_signal(String::new);
+    let mut leave_to = use_signal(String::new);
+    let mut leave_reason = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        let day = attendance_date();
+        spawn(async move {
+            if let Ok(list) = api::hr_staff_options().await {
+                if attendance_staff().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    attendance_staff.set(first.id.clone());
+                }
+                if leave_staff().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    leave_staff.set(first.id.clone());
+                }
+                staff.set(list);
+            }
+            match api::hr_staff_attendance(day).await {
+                Ok(rows) => attendance.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            match api::hr_leave_types().await {
+                Ok(rows) => {
+                    if leave_type().is_empty()
+                        && let Some(first) = rows.first()
+                    {
+                        leave_type.set(first.id.clone());
+                    }
+                    leave_types.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            match api::hr_staff_leaves(None, Some(100)).await {
+                Ok(rows) => leaves.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let staff_options = staff()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let type_options = leave_types()
+        .into_iter()
+        .map(|t| (t.id, format!("{} ({})", t.name, t.code)))
+        .collect::<Vec<_>>();
+
+    let mark = move |_| {
+        spawn(async move {
+            match api::hr_staff_attendance_mark(
+                attendance_staff(),
+                attendance_date(),
+                attendance_status(),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Attendance saved".into()));
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let create_type = move |_| {
+        let quota = type_quota().trim().parse().unwrap_or(0);
+        spawn(async move {
+            match api::hr_leave_type_create(type_name(), type_code(), quota, true).await {
+                Ok(_) => {
+                    message.set(Some("Leave type created".into()));
+                    type_name.set(String::new());
+                    type_code.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    let request_leave = move |_| {
+        spawn(async move {
+            match api::hr_staff_leave_request(
+                leave_staff(),
+                leave_type(),
+                leave_from(),
+                leave_to(),
+                leave_reason(),
+            )
+            .await
+            {
+                Ok(_) => {
+                    message.set(Some("Leave requested".into()));
+                    leave_reason.set(String::new());
+                    revision += 1;
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "People", title: t(locale, "Human resources").to_string(), subtitle: Some("Staff attendance and leave.".into()) }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "stack",
+                ui::Card { title: t(locale, "Staff attendance").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Date").to_string(),
+                            input { class: "input", r#type: "date", value: "{attendance_date}", oninput: move |e: FormEvent| attendance_date.set(e.value()) }
+                        }
+                        ui::Field { label: t(locale, "Staff").to_string(),
+                            ui::SelectInput { value: attendance_staff(), options: staff_options.clone(), onchange: move |value| attendance_staff.set(value) }
+                        }
+                        ui::Field { label: t(locale, "Status").to_string(),
+                            ui::SelectInput {
+                                value: attendance_status(),
+                                options: vec![
+                                    ("present".into(), t(locale, "Present").to_string()),
+                                    ("absent".into(), t(locale, "Absent").to_string()),
+                                    ("half_day".into(), t(locale, "Half day").to_string()),
+                                    ("leave".into(), t(locale, "On leave").to_string()),
+                                    ("od".into(), t(locale, "On duty").to_string()),
+                                ],
+                                onchange: move |value| attendance_status.set(value),
+                            }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { onclick: mark, {t(locale, "Mark attendance")} }
+                    }
+                    div { class: "table-wrap", style: "margin-top:12px",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Employee")} }
+                                th { {t(locale, "Status")} }
+                                th { {t(locale, "Check in")} }
+                                th { {t(locale, "Check out")} }
+                            } }
+                            tbody {
+                                for row in attendance() {
+                                    tr { key: "{row.id}",
+                                        td {
+                                            div { style: "font-weight:600", "{row.staff_name}" }
+                                            div { class: "xs muted", "{row.employee_no}" }
+                                        }
+                                        td { span { class: if row.status == "present" { "badge badge-positive" } else if row.status == "absent" { "badge badge-danger" } else { "badge" }, "{row.status}" } }
+                                        td { class: "xs muted", {row.check_in.clone().unwrap_or_default()} }
+                                        td { class: "xs muted", {row.check_out.clone().unwrap_or_default()} }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "Leave types").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Name").to_string(),
+                            ui::TextInput { value: "{type_name}", oninput: move |v| type_name.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Code").to_string(),
+                            ui::TextInput { value: "{type_code}", oninput: move |v| type_code.set(v) }
+                        }
+                        ui::Field { label: t(locale, "Annual quota").to_string(),
+                            ui::TextInput { value: "{type_quota}", kind: "number", oninput: move |v| type_quota.set(v) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { onclick: create_type, {t(locale, "Add leave type")} }
+                    }
+                    div { class: "table-wrap", style: "margin-top:12px",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Name")} }
+                                th { {t(locale, "Code")} }
+                                th { {t(locale, "Annual quota")} }
+                            } }
+                            tbody {
+                                for leave_type in leave_types() {
+                                    tr { key: "{leave_type.id}",
+                                        td { "{leave_type.name}" }
+                                        td { class: "mono small", "{leave_type.code}" }
+                                        td { class: "num", "{leave_type.annual_quota}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ui::Card { title: t(locale, "Leave requests").to_string(),
+                    div { class: "form-row",
+                        ui::Field { label: t(locale, "Staff").to_string(),
+                            ui::SelectInput { value: leave_staff(), options: staff_options.clone(), onchange: move |value| leave_staff.set(value) }
+                        }
+                        ui::Field { label: t(locale, "Leave type").to_string(),
+                            ui::SelectInput { value: leave_type(), options: type_options.clone(), onchange: move |value| leave_type.set(value) }
+                        }
+                        ui::Field { label: t(locale, "From").to_string(),
+                            input { class: "input", r#type: "date", value: "{leave_from}", oninput: move |e: FormEvent| leave_from.set(e.value()) }
+                        }
+                        ui::Field { label: t(locale, "To").to_string(),
+                            input { class: "input", r#type: "date", value: "{leave_to}", oninput: move |e: FormEvent| leave_to.set(e.value()) }
+                        }
+                        ui::Field { label: t(locale, "Reason").to_string(),
+                            ui::TextInput { value: "{leave_reason}", oninput: move |v| leave_reason.set(v) }
+                        }
+                    }
+                    div { class: "row", style: "margin-top:12px;justify-content:flex-end",
+                        ui::Button { onclick: request_leave, {t(locale, "Request leave")} }
+                    }
+                    div { class: "table-wrap", style: "margin-top:12px",
+                        table { class: "table",
+                            thead { tr {
+                                th { {t(locale, "Staff")} }
+                                th { {t(locale, "Leave type")} }
+                                th { {t(locale, "From")} }
+                                th { {t(locale, "To")} }
+                                th { {t(locale, "Days")} }
+                                th { {t(locale, "Status")} }
+                                th { "" }
+                            } }
+                            tbody {
+                                for row in leaves() {
+                                    tr { key: "{row.id}",
+                                        td {
+                                            div { style: "font-weight:600", "{row.staff_name}" }
+                                            div { class: "xs muted", "{row.employee_no}" }
+                                        }
+                                        td { "{row.leave_type}" }
+                                        td { "{row.from_date}" }
+                                        td { "{row.to_date}" }
+                                        td { class: "num", "{row.days}" }
+                                        td { span { class: if row.status == "approved" { "badge badge-positive" } else if row.status == "rejected" { "badge badge-danger" } else { "badge" }, "{row.status}" } }
+                                        td { class: "right",
+                                            if row.status == "pending" {
+                                                ui::Button {
+                                                    small: true,
+                                                    variant: ui::ButtonVariant::Primary,
+                                                    onclick: {
+                                                        let id = row.id.clone();
+                                                        move |_| {
+                                                            let id = id.clone();
+                                                            spawn(async move {
+                                                                match api::hr_staff_leave_decide(id, true).await {
+                                                                    Ok(_) => revision += 1,
+                                                                    Err(err) => error.set(Some(err.to_string())),
+                                                                }
+                                                            });
+                                                        }
+                                                    },
+                                                    {t(locale, "Approve")}
+                                                }
+                                                ui::Button {
+                                                    small: true,
+                                                    onclick: {
+                                                        let id = row.id.clone();
+                                                        move |_| {
+                                                            let id = id.clone();
+                                                            spawn(async move {
+                                                                match api::hr_staff_leave_decide(id, false).await {
+                                                                    Ok(_) => revision += 1,
+                                                                    Err(err) => error.set(Some(err.to_string())),
+                                                                }
+                                                            });
+                                                        }
+                                                    },
+                                                    {t(locale, "Reject")}
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

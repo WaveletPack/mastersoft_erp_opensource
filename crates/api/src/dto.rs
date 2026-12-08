@@ -1051,3 +1051,42 @@ pub struct TransportDriverItem {
     pub license_no: String,
     pub license_expiry: Option<String>,
 }
+
+/// A staff leave type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaffLeaveTypeItem {
+    pub id: String,
+    pub name: String,
+    pub code: String,
+    pub annual_quota: i32,
+    pub is_paid: bool,
+}
+
+/// A staff leave request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaffLeaveItem {
+    pub id: String,
+    pub staff_id: String,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub leave_type: String,
+    pub from_date: String,
+    pub to_date: String,
+    pub days: i32,
+    pub reason: String,
+    pub status: String,
+    pub decided_at: Option<String>,
+}
+
+/// One day of staff attendance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaffAttendanceItem {
+    pub id: String,
+    pub staff_id: String,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub attendance_date: String,
+    pub status: String,
+    pub check_in: Option<String>,
+    pub check_out: Option<String>,
+}

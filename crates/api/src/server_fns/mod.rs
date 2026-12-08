@@ -10,6 +10,7 @@ pub mod documents;
 pub mod fees;
 pub mod helpdesk;
 pub mod hostel;
+pub mod hr;
 pub mod leaves;
 pub mod library;
 pub mod lms;

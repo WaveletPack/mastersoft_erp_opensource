@@ -236,3 +236,273 @@ pub async fn list_payslips(
     .await
     .map_err(DbError::from)
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct LeaveTypeRow {
+    pub id: Uuid,
+    pub name: String,
+    pub code: String,
+    pub annual_quota: i32,
+    pub is_paid: bool,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct StaffLeaveRow {
+    pub id: Uuid,
+    pub staff_id: Uuid,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub leave_type: String,
+    pub from_date: NaiveDate,
+    pub to_date: NaiveDate,
+    pub days: i32,
+    pub reason: String,
+    pub status: String,
+    pub decided_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct StaffAttendanceRow {
+    pub id: Uuid,
+    pub staff_id: Uuid,
+    pub staff_name: String,
+    pub employee_no: String,
+    pub attendance_date: NaiveDate,
+    pub status: String,
+    pub check_in: Option<chrono::NaiveTime>,
+    pub check_out: Option<chrono::NaiveTime>,
+}
+
+pub async fn list_leave_types(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+) -> DbResult<Vec<LeaveTypeRow>> {
+    Ok(sqlx::query_as::<_, LeaveTypeRow>(
+        "SELECT id, name, code, annual_quota, is_paid
+         FROM leave_types
+         WHERE institution_id = $1
+         ORDER BY name",
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn create_leave_type(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    name: &str,
+    code: &str,
+    annual_quota: i32,
+    is_paid: bool,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if name.trim().is_empty() || code.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a leave type needs a name and a code",
+        )));
+    }
+    if annual_quota < 0 {
+        return Err(DbError::Domain(DomainError::validation(
+            "the annual quota cannot be negative",
+        )));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO leave_types (institution_id, name, code, annual_quota, is_paid)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(name.trim())
+    .bind(code.trim().to_uppercase())
+    .bind(annual_quota)
+    .bind(is_paid)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "leave type"))?;
+    Ok(id)
+}
+
+pub async fn list_staff_leaves(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    status: Option<&str>,
+    limit: i64,
+) -> DbResult<Vec<StaffLeaveRow>> {
+    Ok(sqlx::query_as::<_, StaffLeaveRow>(
+        "SELECT r.id, r.staff_id, coalesce(u.display_name, s.employee_no) AS staff_name,
+                s.employee_no, lt.name AS leave_type, r.from_date, r.to_date, r.days,
+                r.reason, r.status, r.decided_at
+         FROM leave_requests r
+         JOIN staff s ON s.id = r.staff_id
+         LEFT JOIN users u ON u.id = s.user_id
+         JOIN leave_types lt ON lt.id = r.leave_type_id
+         WHERE r.institution_id = $1 AND ($2::text IS NULL OR r.status = $2)
+         ORDER BY r.created_at DESC
+         LIMIT $3",
+    )
+    .bind(tenant)
+    .bind(status)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn request_staff_leave(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    staff_id: Uuid,
+    leave_type_id: Uuid,
+    from_date: NaiveDate,
+    to_date: NaiveDate,
+    reason: &str,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    if to_date < from_date {
+        return Err(DbError::Domain(DomainError::validation(
+            "the leave ends before it starts",
+        )));
+    }
+    if reason.trim().is_empty() {
+        return Err(DbError::Domain(DomainError::validation(
+            "a leave needs a reason",
+        )));
+    }
+    let staff: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM staff WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(staff_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if staff.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("staff member")));
+    }
+    let leave_type: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM leave_types WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(leave_type_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if leave_type.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("leave type")));
+    }
+    let overlapping: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM leave_requests
+         WHERE institution_id = $1 AND staff_id = $2
+           AND status IN ('pending','approved')
+           AND daterange(from_date, to_date, '[]') && daterange($3::date, $4::date, '[]')",
+    )
+    .bind(tenant)
+    .bind(staff_id)
+    .bind(from_date)
+    .bind(to_date)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if overlapping.is_some() {
+        return Err(DbError::Domain(DomainError::conflict(
+            "an overlapping leave request already exists",
+        )));
+    }
+    let days = (to_date - from_date).num_days() as i32 + 1;
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO leave_requests
+           (institution_id, staff_id, leave_type_id, from_date, to_date, days, reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(staff_id)
+    .bind(leave_type_id)
+    .bind(from_date)
+    .bind(to_date)
+    .bind(days)
+    .bind(reason.trim())
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
+pub async fn decide_staff_leave(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    leave_id: Uuid,
+    approve: bool,
+    approved_by: Uuid,
+) -> DbResult<bool> {
+    let result = sqlx::query(
+        "UPDATE leave_requests
+         SET status = CASE WHEN $3 THEN 'approved' ELSE 'rejected' END,
+             approved_by = $4,
+             decided_at = now(),
+             updated_at = now()
+         WHERE institution_id = $1 AND id = $2 AND status = 'pending'",
+    )
+    .bind(tenant)
+    .bind(leave_id)
+    .bind(approve)
+    .bind(approved_by)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn list_staff_attendance(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    date: NaiveDate,
+) -> DbResult<Vec<StaffAttendanceRow>> {
+    Ok(sqlx::query_as::<_, StaffAttendanceRow>(
+        "SELECT a.id, a.staff_id, coalesce(u.display_name, s.employee_no) AS staff_name,
+                s.employee_no, a.attendance_date, a.status, a.check_in, a.check_out
+         FROM staff_attendance a
+         JOIN staff s ON s.id = a.staff_id
+         LEFT JOIN users u ON u.id = s.user_id
+         WHERE a.institution_id = $1 AND a.attendance_date = $2
+         ORDER BY s.employee_no",
+    )
+    .bind(tenant)
+    .bind(date)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Records (or replaces) a staff member's attendance for one day.
+pub async fn mark_staff_attendance(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    staff_id: Uuid,
+    date: NaiveDate,
+    status: &str,
+) -> DbResult<Uuid> {
+    use campus_domain::DomainError;
+    const STATUSES: [&str; 6] = ["present", "absent", "half_day", "leave", "holiday", "od"];
+    if !STATUSES.contains(&status) {
+        return Err(DbError::Domain(DomainError::validation(
+            "unknown attendance status",
+        )));
+    }
+    let staff: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM staff WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(staff_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if staff.is_none() {
+        return Err(DbError::Domain(DomainError::not_found("staff member")));
+    }
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO staff_attendance
+           (institution_id, staff_id, attendance_date, status, source)
+         VALUES ($1, $2, $3, $4, 'manual')
+         ON CONFLICT (staff_id, attendance_date)
+         DO UPDATE SET status = excluded.status, source = 'manual'
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(staff_id)
+    .bind(date)
+    .bind(status)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(id)
+}

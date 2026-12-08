@@ -1382,6 +1382,62 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Add driver") => Some("ஓட்டுநரைச் சேர்"),
         (Locale::Ar, "Add driver") => Some("إضافة سائق"),
 
+        (Locale::Hi, "Human resources") => Some("मानव संसाधन"),
+        (Locale::Ta, "Human resources") => Some("மனித வளம்"),
+        (Locale::Ar, "Human resources") => Some("الموارد البشرية"),
+
+        (Locale::Hi, "Staff attendance") => Some("कर्मचारी उपस्थिति"),
+        (Locale::Ta, "Staff attendance") => Some("பணியாளர் வருகை"),
+        (Locale::Ar, "Staff attendance") => Some("حضور الموظفين"),
+
+        (Locale::Hi, "Present") => Some("उपस्थित"),
+        (Locale::Ta, "Present") => Some("வருகை"),
+        (Locale::Ar, "Present") => Some("حاضر"),
+
+        (Locale::Hi, "Absent") => Some("अनुपस्थित"),
+        (Locale::Ta, "Absent") => Some("வராதது"),
+        (Locale::Ar, "Absent") => Some("غائب"),
+
+        (Locale::Hi, "Half day") => Some("आधा दिन"),
+        (Locale::Ta, "Half day") => Some("அரை நாள்"),
+        (Locale::Ar, "Half day") => Some("نصف يوم"),
+
+        (Locale::Hi, "On leave") => Some("अवकाश पर"),
+        (Locale::Ta, "On leave") => Some("விடுப்பில்"),
+        (Locale::Ar, "On leave") => Some("في إجازة"),
+
+        (Locale::Hi, "On duty") => Some("ड्यूटी पर"),
+        (Locale::Ta, "On duty") => Some("பணியில்"),
+        (Locale::Ar, "On duty") => Some("في المهمة"),
+
+        (Locale::Hi, "Mark attendance") => Some("उपस्थिति दर्ज करें"),
+        (Locale::Ta, "Mark attendance") => Some("வருகையைப் பதிவு"),
+        (Locale::Ar, "Mark attendance") => Some("تسجيل الحضور"),
+
+        (Locale::Hi, "Check in") => Some("प्रवेश"),
+        (Locale::Ta, "Check in") => Some("உள்நுழைவு"),
+        (Locale::Ar, "Check in") => Some("تسجيل الحضور"),
+
+        (Locale::Hi, "Check out") => Some("निकास"),
+        (Locale::Ta, "Check out") => Some("வெளியேறுதல்"),
+        (Locale::Ar, "Check out") => Some("تسجيل الانصراف"),
+
+        (Locale::Hi, "Leave types") => Some("अवकाश प्रकार"),
+        (Locale::Ta, "Leave types") => Some("விடுப்பு வகைகள்"),
+        (Locale::Ar, "Leave types") => Some("أنواع الإجازة"),
+
+        (Locale::Hi, "Annual quota") => Some("वार्षिक कोटा"),
+        (Locale::Ta, "Annual quota") => Some("ஆண்டு ஒதுக்கீடு"),
+        (Locale::Ar, "Annual quota") => Some("الحصة السنوية"),
+
+        (Locale::Hi, "Add leave type") => Some("अवकाश प्रकार जोड़ें"),
+        (Locale::Ta, "Add leave type") => Some("விடுப்பு வகையைச் சேர்"),
+        (Locale::Ar, "Add leave type") => Some("إضافة نوع إجازة"),
+
+        (Locale::Hi, "Request leave") => Some("अवकाश अनुरोध"),
+        (Locale::Ta, "Request leave") => Some("விடுப்புக் கோரு"),
+        (Locale::Ar, "Request leave") => Some("طلب إجازة"),
+
         _ => None,
     };
     translated.unwrap_or(key)
