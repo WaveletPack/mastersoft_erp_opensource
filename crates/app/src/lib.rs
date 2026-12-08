@@ -1032,6 +1032,8 @@ fn Students() -> Element {
 
 #[component]
 fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut name = use_signal(String::new);
     let mut admission = use_signal(String::new);
     let mut email = use_signal(String::new);
@@ -1128,7 +1130,7 @@ fn NewStudentModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                     div { class: "badge badge-danger", style: "margin-top:12px", "{message}" }
                 }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
-                    ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
+                    ui::Button { onclick: move |_| on_close.call(()), {t(locale, "Cancel")} }
                     ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create student" }
                 }
             }
@@ -1341,6 +1343,8 @@ fn StudentDetail(id: String) -> Element {
 
 #[component]
 fn Fees() -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let mut tab = use_signal(|| "invoices".to_string());
     let mut invoices = use_signal(Vec::<InvoiceListItem>::new);
     let [mut payments] = [use_signal(Vec::<PaymentListItem>::new)];
@@ -1395,7 +1399,7 @@ fn Fees() -> Element {
                             small: true,
                             disabled: balance <= 0,
                             onclick: move |_| selected.set(Some(collect_target.clone())),
-                            "Collect"
+                            {t(locale, "Collect")}
                         }
                         ui::Button {
                             small: true,
@@ -1422,7 +1426,7 @@ fn Fees() -> Element {
                                     });
                                 }
                             },
-                            "Pay online"
+                            {t(locale, "Pay online")}
                         }
                     }
                 }
@@ -1468,7 +1472,7 @@ fn Fees() -> Element {
         div { class: "page",
             ui::PageHeader {
                 eyebrow: "Finance",
-                title: "Fees",
+                title: t(locale, "Fees").to_string(),
                 subtitle: Some("Invoices, collections and outstanding dues.".into()),
             }
             if let Some(message) = error() {
@@ -1502,24 +1506,44 @@ fn Fees() -> Element {
                             div { class: "small muted", "{last_receipt.student_name} · {last_receipt.invoice_number} · remaining {Money::from_minor(last_receipt.remaining_minor).format_inr()}" }
                         }
                         span { class: "spacer" }
-                        ui::Button { small: true, onclick: move |_| receipt.set(None), "Dismiss" }
+                        ui::Button { small: true, onclick: move |_| receipt.set(None), {t(locale, "Dismiss")} }
                     }
                 }
             }
             ui::Tabs {
-                items: vec![("invoices".into(), "Invoices".into()), ("payments".into(), "Payments".into())],
+                items: vec![
+                    ("invoices".into(), t(locale, "Invoices").to_string()),
+                    ("payments".into(), t(locale, "Payments").to_string()),
+                ],
                 active: tab(),
                 onselect: move |value| tab.set(value),
             }
             if tab() == "invoices" {
                 ui::Table {
-                    headers: vec!["Invoice".into(), "Student".into(), "Installment".into(), "Due".into(), "Total".into(), "Balance".into(), "Status".into(), "".into()],
+                    headers: vec![
+                    t(locale, "Invoice").to_string(),
+                    t(locale, "Student").to_string(),
+                    t(locale, "Installment").to_string(),
+                    t(locale, "Due").to_string(),
+                    t(locale, "Total").to_string(),
+                    t(locale, "Balance").to_string(),
+                    t(locale, "Status").to_string(),
+                    String::new(),
+                ],
                     {invoice_rows.into_iter()}
                 }
             } else {
                 div { class: "stack",
                     ui::Table {
-                        headers: vec!["Receipt".into(), "Student".into(), "Invoice".into(), "Amount".into(), "Method".into(), "Paid at".into(), "".into()],
+                        headers: vec![
+                        t(locale, "Receipt").to_string(),
+                        t(locale, "Student").to_string(),
+                        t(locale, "Invoice").to_string(),
+                        t(locale, "Total").to_string(),
+                        t(locale, "Method").to_string(),
+                        t(locale, "Due").to_string(),
+                        String::new(),
+                    ],
                         {payment_rows.into_iter()}
                     }
                     if let Some((id, data)) = receipt_pdf() {
@@ -1553,6 +1577,8 @@ fn CollectModal(
     on_close: EventHandler<()>,
     on_collected: EventHandler<Receipt>,
 ) -> Element {
+    let prefs = use_prefs();
+    let locale = (prefs.locale)();
     let balance = invoice.total_minor - invoice.paid_minor;
     let mut amount = use_signal(|| Money::from_minor(balance).minor().to_string());
     let mut method = use_signal(|| "upi".to_string());
@@ -1606,10 +1632,10 @@ fn CollectModal(
             }
             form { onsubmit: submit,
                 div { class: "form-row", style: "margin-top:12px",
-                    ui::Field { label: "Amount (paise)", required: true, hint: Some("150000 paise = ₹1,500".into()),
+                    ui::Field { label: t(locale, "Amount (paise)").to_string(), required: true, hint: Some("150000 paise = ₹1,500".into()),
                         ui::TextInput { value: "{amount}", oninput: move |value| amount.set(value) }
                     }
-                    ui::Field { label: "Method",
+                    ui::Field { label: t(locale, "Method").to_string(),
                         ui::SelectInput {
                             value: "{method}",
                             options: vec![
@@ -1623,7 +1649,7 @@ fn CollectModal(
                             onchange: move |value| method.set(value),
                         }
                     }
-                    ui::Field { label: "Reference",
+                    ui::Field { label: t(locale, "Reference").to_string(),
                         ui::TextInput { value: "{reference}", oninput: move |value| reference.set(value) }
                     }
                 }
@@ -1632,7 +1658,7 @@ fn CollectModal(
                 }
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
-                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Record payment" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), {t(locale, "Record payment")} }
                 }
             }
         }
