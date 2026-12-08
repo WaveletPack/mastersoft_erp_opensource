@@ -6,8 +6,9 @@
 use api::{
     AttendanceSessionItem, AuditItem, CollectPaymentInput, DashboardSummary, DuesSummaryView,
     ExamEventItem, InvoiceListItem, ListResponse, LoginRequest, MarkRosterItem, NewStudentInput,
-    NotificationItem, PaymentListItem, Receipt, ResultListItem, RosterItem, SessionListEntry,
-    SessionUser, StudentDetail as StudentDetailDto, StudentListItem, StudentQuery,
+    NotificationItem, PaymentListItem, Receipt, ResultListItem, RoleListItem, RosterItem,
+    SessionListEntry, SessionUser, StudentDetail as StudentDetailDto, StudentListItem,
+    StudentQuery,
 };
 use campus_domain::Money;
 use campus_ui as ui;
@@ -202,6 +203,8 @@ pub enum Route {
     Exams {},
     #[route("/results")]
     Results {},
+    #[route("/roles")]
+    Roles {},
     #[route("/notifications")]
     Notifications {},
     #[route("/audit")]
@@ -1878,6 +1881,152 @@ fn Results() -> Element {
                         td { span { class: if row.status == "published" { "badge badge-positive" } else { "badge" }, "{row.status}" } }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Roles (RBAC editor)
+// ---------------------------------------------------------------------------
+
+#[component]
+fn PermissionChip(
+    code: String,
+    label: String,
+    active: bool,
+    ontoggle: EventHandler<String>,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: if active { "badge badge-accent" } else { "badge" },
+            "aria-pressed": active,
+            onclick: move |_| ontoggle.call(code.clone()),
+            "{label}"
+        }
+    }
+}
+
+#[component]
+fn Roles() -> Element {
+    let mut roles = use_signal(Vec::<RoleListItem>::new);
+    let mut selected = use_signal(|| None::<RoleListItem>);
+    let mut permissions = use_signal(std::collections::BTreeSet::<String>::new);
+    let mut message = use_signal(|| None::<String>);
+    let mut error = use_signal(|| None::<String>);
+    let mut revision = use_signal(|| 0u64);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::roles_list().await {
+                Ok(rows) => roles.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let editor = match selected() {
+        None => rsx! {
+            ui::Card { title: "Permissions",
+                ui::EmptyState { title: "Select a role".to_string(), body: Some("Choose a role on the left to review its grants.".to_string()) }
+            }
+        },
+        Some(role) => {
+            let role_id = role.id.clone();
+            rsx! {
+                ui::Card {
+                    title: "Permissions · {role.label}",
+                    actions: Some(rsx! {
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            onclick: move |_| {
+                                let role_id = role_id.clone();
+                                let granted: Vec<String> = permissions().into_iter().collect();
+                                spawn(async move {
+                                    match api::role_save(role_id, granted).await {
+                                        Ok(_) => { message.set(Some("Permissions saved".into())); revision += 1; }
+                                        Err(err) => error.set(Some(err.to_string())),
+                                    }
+                                });
+                            },
+                            "Save permissions"
+                        }
+                    }),
+                    div { class: "xs muted", style: "margin-bottom:8px",
+                        "{role.name} · {role.permission_count} grants at load · role id {role.id}"
+                    }
+                    for module in campus_domain::rbac::Module::ALL {
+                        div { key: "{module}", class: "form-section",
+                            div { class: "form-section-title", "{module}" }
+                            div { class: "row", style: "gap:6px",
+                                for action in campus_domain::rbac::Action::ALL {
+                                    {
+                                        let code = format!("{module}:{action}");
+                                        let active = permissions().contains(&code);
+                                        rsx! {
+                                            PermissionChip {
+                                                key: "{code}",
+                                                code: code.clone(),
+                                                label: action.to_string(),
+                                                active,
+                                                ontoggle: move |toggled: String| {
+                                                    let mut current = permissions();
+                                                    if !current.remove(&toggled) {
+                                                        current.insert(toggled);
+                                                    }
+                                                    permissions.set(current);
+                                                },
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Administration",
+                title: "Roles & permissions",
+                subtitle: Some("Customisable role-based access control. Built-in roles are templates and can be edited.".into()),
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "split",
+                div { class: "master-list",
+                    for role in roles() {
+                        div {
+                            key: "{role.id}",
+                            class: if selected().map(|s| s.id == role.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let role = role.clone();
+                                move |_| {
+                                    selected.set(Some(role.clone()));
+                                    let id = role.id.clone();
+                                    spawn(async move {
+                                        match api::role_permissions(id).await {
+                                            Ok(perms) => permissions.set(perms.into_iter().collect()),
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small", style: "font-weight:600", "{role.label}" }
+                                div { class: "xs muted", "{role.name}" }
+                            }
+                            span { class: "badge", "{role.permission_count}" }
+                        }
+                    }
+                }
+                {editor}
             }
         }
     }

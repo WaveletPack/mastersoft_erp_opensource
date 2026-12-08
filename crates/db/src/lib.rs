@@ -8,6 +8,7 @@
 #![allow(clippy::type_complexity)]
 
 pub mod academic;
+pub mod access;
 pub mod attendance;
 pub mod audit;
 pub mod auth;

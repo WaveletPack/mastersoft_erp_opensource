@@ -410,3 +410,13 @@ pub struct SyncPushResult {
     pub conflicts: Vec<SyncConflict>,
     pub server_time: String,
 }
+
+/// A role row for the RBAC editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoleListItem {
+    pub id: String,
+    pub name: String,
+    pub label: String,
+    pub is_system: bool,
+    pub permission_count: i64,
+}
