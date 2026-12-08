@@ -13,26 +13,63 @@
 | Lists | 10,000+ rows at 60 fps, server-side paging |
 | Hot list p95 | ≤ 100 ms on 50k students |
 
+## How to reproduce
+
+```bash
+# SSR document timing and size (server running on 127.0.0.1:8080)
+for i in 1 2 3; do
+  curl -s -o /dev/null -w "time=%{time_total}s bytes=%{size_download}\n" http://127.0.0.1:8080/
+done
+curl -s http://127.0.0.1:8080/ | gzip -c | wc -c
+
+# 50k-student directory benchmark (inserts 50k rows, measures, rolls back)
+DATABASE_URL=postgres://campus:campus@127.0.0.1:5433/campus \
+  cargo run --release -p campus-db --example bench_students
+```
+
 ## Measured in this environment
 
-SSR document for the login route (seeded demo DB, local Postgres, debug
-server, three runs):
+### SSR login route
+
+Local Postgres with the seeded demo institution, debug server build, three
+runs:
 
 ```
-time=0.002694s bytes=26975
-time=0.002474s bytes=26975
-time=0.002439s bytes=26975
-gzip: 6154 bytes
-inline CSS: 24356 bytes
+time=0.003438s bytes=27700
+time=0.001987s bytes=27700
+time=0.002031s bytes=27700
+gzip: 6232 bytes
 ```
 
-The initial HTML route is 6.2 KB gzipped, far under the 150 KB budget. The
-wasm bundle is not included in that number and has not been measured in a
-release `dx build`.
+The initial HTML route is about 6.2 KB gzipped, far under the 150 KB budget.
+The wasm bundle is not included in that number and has not been measured in a
+release `dx build` (the `dx` CLI is not installed in this environment).
 
-Not measured: Slow-4G interactive time, desktop cold start/RAM/binary, APK
-size, 10k-row scrolling, 50k-student query p95. Those require the wasm release
-build and platform SDKs (see FINAL_REPORT.md).
+### 50k-student directory list (p95 budget 100 ms)
+
+`cargo run --release -p campus-db --example bench_students`, 30 samples per
+scenario:
+
+```
+no filter, offset 0                        p50=  64.72 ms  p95=  69.39 ms
+no filter, offset 25k                      p50=  88.30 ms  p95=  97.94 ms
+search 'Bench Student 1', offset 0         p50=  69.25 ms  p95=  74.67 ms
+status=active + search 'bench42', offset 0 p50=  63.76 ms  p95=  67.29 ms
+```
+
+Every scenario stays within the 100 ms budget; deep offsets are the slowest
+case as expected.
+
+## Not measurable in this environment
+
+- **wasm bundle size and interactive time**: no `dx` CLI, so no release wasm
+  bundle or hydration timing. The wasm client is checked by
+  `cargo check --target wasm32-unknown-unknown`.
+- **Desktop cold start, idle RAM and binary size; Android APK size**: the
+  platform SDKs (WebKitGTK, Android NDK, Xcode) are absent.
+- **10k-row scrolling at 60 fps**: the virtual table's mounted window is
+  unit-tested (≤ 20 rows mounted for 10,000), but frame rate needs a real
+  browser or device.
 
 ## Implemented measures
 
@@ -48,11 +85,3 @@ build and platform SDKs (see FINAL_REPORT.md).
 - Fine-grained Dioxus signals; integer money arithmetic; no large clones in
   list renderers.
 - Keyset-ready cursor encoding in the student repository.
-
-## Reproducing
-
-The commands and numbers above are reproducible with the running server:
-`curl -s -o /tmp/page.html -w '%{time_total} %{size_download}' http://127.0.0.1:8080/`
-then `gzip -c /tmp/page.html | wc -c`.
-
-A 50k-student load script and a 10k-row scroll profile are not yet committed.

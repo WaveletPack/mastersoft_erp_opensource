@@ -90,8 +90,9 @@ table exists.
    platform super admin is a flag.
 4. **Platforms.** Web is built and checked (server + wasm). Desktop and mobile
    launchers are untested because their SDKs are unavailable here.
-5. **Performance.** SSR numbers were measured. The wasm bundle, 10k-row
-   scrolling, 50k-student p95 and mobile budgets are not yet measured.
+5. **Performance.** SSR numbers and the 50k-student directory p95 were
+   measured (see PERFORMANCE.md). The wasm bundle, 10k-row scrolling and the
+   mobile/desktop budgets are not yet measured.
 6. **Security review.** RLS, tenant-scoped transactions, hashed tokens,
    encrypted sensitive fields, audit, Origin validation for cookie sessions
    and a CSP with hardening headers are in place. A professional penetration
