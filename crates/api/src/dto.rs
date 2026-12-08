@@ -473,3 +473,32 @@ pub struct CreateUserInput {
     pub password: String,
     pub role_id: Option<String>,
 }
+
+/// An admission cycle shown in the admissions workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdmissionCycleItem {
+    pub id: String,
+    pub name: String,
+    pub program_name: String,
+    pub academic_year: String,
+    pub opens_on: chrono::NaiveDate,
+    pub closes_on: chrono::NaiveDate,
+    pub status: String,
+    pub applicant_count: i64,
+}
+
+/// An applicant row with merit data.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApplicantItem {
+    pub id: String,
+    pub application_no: String,
+    pub full_name: String,
+    pub email: String,
+    pub category: String,
+    pub status: String,
+    pub academic_bp: i32,
+    pub entrance_score: Option<i32>,
+    pub interview_score: Option<i32>,
+    pub merit_score_bp: Option<i32>,
+    pub merit_rank: Option<i32>,
+}

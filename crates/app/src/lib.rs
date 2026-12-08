@@ -4,11 +4,11 @@
 #![allow(unreachable_code)] // generated router code
 
 use api::{
-    AttendanceSessionItem, AuditItem, CollectPaymentInput, CreateUserInput, DashboardSummary,
-    DuesSummaryView, ExamEventItem, InvoiceListItem, ListResponse, LoginRequest, MarkRosterItem,
-    NewStudentInput, NotificationItem, PaymentListItem, Receipt, ResultListItem, RoleListItem,
-    RosterItem, SessionListEntry, SessionUser, StudentDetail as StudentDetailDto, StudentListItem,
-    StudentQuery, UserListItem,
+    AdmissionCycleItem, ApplicantItem, AttendanceSessionItem, AuditItem, CollectPaymentInput,
+    CreateUserInput, DashboardSummary, DuesSummaryView, ExamEventItem, InvoiceListItem,
+    ListResponse, LoginRequest, MarkRosterItem, NewStudentInput, NotificationItem, PaymentListItem,
+    Receipt, ResultListItem, RoleListItem, RosterItem, SessionListEntry, SessionUser,
+    StudentDetail as StudentDetailDto, StudentListItem, StudentQuery, UserListItem,
 };
 use campus_domain::Money;
 use campus_ui as ui;
@@ -209,6 +209,8 @@ pub enum Route {
     Roles {},
     #[route("/users")]
     Users {},
+    #[route("/admissions")]
+    Admissions {},
     #[route("/notifications")]
     Notifications {},
     #[route("/audit")]
@@ -2485,6 +2487,197 @@ fn CreateUserModal(on_close: EventHandler<()>, on_created: EventHandler<()>) -> 
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
                     ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Create user" }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Admissions
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Admissions() -> Element {
+    let mut cycles = use_signal(Vec::<AdmissionCycleItem>::new);
+    let mut selected = use_signal(|| None::<AdmissionCycleItem>);
+    let mut applicants = use_signal(|| None::<ListResponse<ApplicantItem>>);
+    let mut sections = use_signal(Vec::<api::LookupOption>::new);
+    let mut section_id = use_signal(String::new);
+    let mut revision = use_signal(|| 0u64);
+    let mut error = use_signal(|| None::<String>);
+    let mut message = use_signal(|| None::<String>);
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            match api::admission_cycles().await {
+                Ok(rows) => {
+                    if selected().is_none()
+                        && let Some(first) = rows.first()
+                    {
+                        selected.set(Some(first.clone()));
+                    }
+                    cycles.set(rows);
+                }
+                Err(err) => error.set(Some(err.to_string())),
+            }
+            if let Ok(list) = api::master_sections().await {
+                if section_id().is_empty()
+                    && let Some(first) = list.first()
+                {
+                    section_id.set(first.id.clone());
+                }
+                sections.set(list);
+            }
+        });
+    });
+
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            let Some(cycle) = selected() else {
+                applicants.set(None);
+                return;
+            };
+            match api::admission_applicants(cycle.id, None, None, Some(100), Some(0)).await {
+                Ok(page) => applicants.set(Some(page)),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let section_options = sections()
+        .into_iter()
+        .map(|s| (s.id, s.label))
+        .collect::<Vec<_>>();
+    let selected_id = selected().map(|c| c.id).unwrap_or_default();
+
+    let rows = match applicants() {
+        None => rsx! { tr { td { colspan: "7", ui::Skeleton { height: 32 } } } },
+        Some(page) => rsx! {
+            for applicant in page.items {
+                tr { key: "{applicant.id}",
+                    td { class: "mono small", "{applicant.application_no}" }
+                    td {
+                        div { style: "font-weight:600", "{applicant.full_name}" }
+                        div { class: "xs muted", "{applicant.email}" }
+                    }
+                    td { span { class: "badge", "{applicant.category}" } }
+                    td { class: "num", {applicant.merit_score_bp.map(|v| format!("{:.2}%", v as f64 / 100.0)).unwrap_or_default()} }
+                    td { class: "num", {applicant.merit_rank.map(|v| v.to_string()).unwrap_or_default()} }
+                    td { span { class: if applicant.status == "admitted" { "badge badge-positive" } else if applicant.status == "offered" { "badge badge-accent" } else { "badge" }, "{applicant.status}" } }
+                    td { class: "right",
+                        if applicant.status == "offered" {
+                            ui::Button {
+                                small: true,
+                                variant: ui::ButtonVariant::Primary,
+                                onclick: {
+                                    let id = applicant.id.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        let section = section_id();
+                                        spawn(async move {
+                                            match api::admission_admit(id, (!section.is_empty()).then_some(section)).await {
+                                                Ok(_) => { message.set(Some("Applicant admitted and student record created".into())); revision += 1; }
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                "Admit"
+                            }
+                        } else if matches!(applicant.status.as_str(), "submitted" | "verified" | "merit_listed") {
+                            ui::Button {
+                                small: true,
+                                onclick: {
+                                    let id = applicant.id.clone();
+                                    move |_| {
+                                        let id = id.clone();
+                                        spawn(async move {
+                                            match api::admission_offer(id).await {
+                                                Ok(_) => { message.set(Some("Offer issued".into())); revision += 1; }
+                                                Err(err) => error.set(Some(err.to_string())),
+                                            }
+                                        });
+                                    }
+                                },
+                                "Offer"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Academics",
+                title: "Admissions",
+                subtitle: Some("Application cycles, merit ranking, offers and admission conversion.".into()),
+                actions: Some(rsx! {
+                    ui::Button {
+                        variant: ui::ButtonVariant::Primary,
+                        disabled: selected_id.is_empty(),
+                        onclick: move |_| {
+                            let cycle = selected_id.clone();
+                            spawn(async move {
+                                match api::admission_generate_merit(cycle).await {
+                                    Ok(count) => { message.set(Some(format!("Merit list generated for {count} applicants"))); revision += 1; }
+                                    Err(err) => error.set(Some(err.to_string())),
+                                }
+                            });
+                        },
+                        "Generate merit list"
+                    }
+                }),
+            }
+            if let Some(message) = message() { div { class: "badge badge-positive", style: "margin-bottom:8px", "{message}" } }
+            if let Some(message) = error() { div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" } }
+            div { class: "split",
+                div { class: "master-list",
+                    for cycle in cycles() {
+                        div {
+                            key: "{cycle.id}",
+                            class: if selected().map(|c| c.id == cycle.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let cycle = cycle.clone();
+                                move |_| { selected.set(Some(cycle.clone())); revision += 1; }
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small truncate", style: "font-weight:600", "{cycle.name}" }
+                                div { class: "xs muted", "{cycle.program_name} · {cycle.academic_year}" }
+                            }
+                            span { class: "badge", "{cycle.applicant_count}" }
+                        }
+                    }
+                    if cycles().is_empty() { div { class: "empty", "No admission cycles" } }
+                }
+                div { class: "stack",
+                    if let Some(cycle) = selected() {
+                        div { class: "card",
+                            div { class: "row",
+                                div {
+                                    div { style: "font-weight:650", "{cycle.name}" }
+                                    div { class: "xs muted", "{cycle.opens_on} → {cycle.closes_on} · {cycle.status}" }
+                                }
+                                span { class: "spacer" }
+                                div { style: "min-width:220px",
+                                    ui::SelectInput {
+                                        value: section_id(),
+                                        options: section_options,
+                                        onchange: move |value| section_id.set(value),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ui::Table {
+                        headers: vec!["Application".into(), "Applicant".into(), "Category".into(), "Merit".into(), "Rank".into(), "Status".into(), "".into()],
+                        {rows}
+                    }
                 }
             }
         }

@@ -253,6 +253,41 @@ async fn core_repositories_work_against_postgres() {
     let depth = campus_db::jobs::queue_depth(&mut tx).await.unwrap();
     assert!(depth.succeeded >= 1);
 
+    // ---------------------------------------------------------- admissions
+    let cycles = campus_db::admissions::list_cycles(&mut tx, tenant)
+        .await
+        .unwrap();
+    assert!(!cycles.is_empty());
+    let candidates = campus_db::admissions::merit_candidates(&mut tx, tenant, cycles[0].id)
+        .await
+        .unwrap();
+    assert!(!candidates.is_empty());
+    let updates: Vec<(Uuid, i32, i32)> = candidates
+        .iter()
+        .enumerate()
+        .map(|(index, candidate)| (candidate.id, index as i32 + 1, 5_000))
+        .collect();
+    let ranked = campus_db::admissions::apply_merit(&mut tx, tenant, cycles[0].id, &updates)
+        .await
+        .unwrap();
+    assert_eq!(ranked as usize, updates.len());
+    let (applicant_rows, applicant_total) =
+        campus_db::admissions::list_applicants(&mut tx, tenant, cycles[0].id, None, None, 10, 0)
+            .await
+            .unwrap();
+    assert!(applicant_total > 0);
+    assert!(applicant_rows[0].merit_rank.is_some());
+    let offer =
+        campus_db::admissions::create_offer(&mut tx, tenant, applicant_rows[0].id, "general")
+            .await
+            .unwrap();
+    assert_ne!(offer, Uuid::nil());
+    let admitted =
+        campus_db::admissions::confirm_admission(&mut tx, tenant, applicant_rows[0].id, None)
+            .await
+            .unwrap();
+    assert_ne!(admitted, Uuid::nil());
+
     tx.rollback().await.unwrap();
 }
 

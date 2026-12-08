@@ -38,6 +38,18 @@ pub async fn ensure_demo_data(conn: &mut PgConnection) -> DbResult<SeedSummary> 
             DEMO_INSTITUTION_ID
         }
     };
+    // Admissions demo data is seeded once per institution.
+    let (cycles,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM admission_cycles WHERE institution_id = $1")
+            .bind(institution_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if cycles == 0 {
+        sqlx::raw_sql(include_str!("../../../seed/demo_admissions.sql"))
+            .execute(&mut *conn)
+            .await?;
+    }
+
     let (students,): (i64,) =
         sqlx::query_as("SELECT count(*) FROM students WHERE institution_id = $1")
             .bind(institution_id)

@@ -1,0 +1,319 @@
+//! Admissions: cycles, applicants, merit persistence, offers and conversion
+//! to a student record.
+
+use chrono::NaiveDate;
+use serde_json::Value;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::error::{DbError, DbResult};
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct CycleRow {
+    pub id: Uuid,
+    pub name: String,
+    pub program_id: Uuid,
+    pub program_name: String,
+    pub academic_year: String,
+    pub opens_on: NaiveDate,
+    pub closes_on: NaiveDate,
+    pub status: String,
+    pub applicant_count: i64,
+    pub merit_rules: Value,
+}
+
+pub async fn list_cycles(conn: &mut PgConnection, tenant: Uuid) -> DbResult<Vec<CycleRow>> {
+    sqlx::query_as::<_, CycleRow>(
+        r#"SELECT c.id, c.name, c.program_id, p.name AS program_name, y.label AS academic_year,
+                  c.opens_on, c.closes_on, c.status,
+                  (SELECT count(*) FROM applicants a WHERE a.cycle_id = c.id)::bigint AS applicant_count,
+                  c.merit_rules
+           FROM admission_cycles c
+           JOIN programs p ON p.id = c.program_id
+           JOIN academic_years y ON y.id = c.academic_year_id
+           WHERE c.institution_id = $1
+           ORDER BY c.opens_on DESC"#,
+    )
+    .bind(tenant)
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize, serde::Deserialize)]
+pub struct ApplicantRow {
+    pub id: Uuid,
+    pub application_no: String,
+    pub full_name: String,
+    pub email: String,
+    pub category: String,
+    pub status: String,
+    pub academic_bp: i32,
+    pub entrance_score: Option<i32>,
+    pub interview_score: Option<i32>,
+    pub merit_score_bp: Option<i32>,
+    pub merit_rank: Option<i32>,
+}
+
+pub async fn list_applicants(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    cycle_id: Uuid,
+    query: Option<&str>,
+    status: Option<&str>,
+    limit: i64,
+    offset: i64,
+) -> DbResult<(Vec<ApplicantRow>, i64)> {
+    let search = query.map(crate::like_pattern);
+    let rows = sqlx::query_as::<_, ApplicantRow>(
+        r#"SELECT id, application_no, full_name, email, category, status,
+                  coalesce((academic_scores->>'percentage')::int, 0) AS academic_bp,
+                  entrance_score, interview_score, merit_score_bp, merit_rank
+           FROM applicants
+           WHERE institution_id = $1 AND cycle_id = $2
+             AND ($3::text IS NULL OR full_name ILIKE $3 ESCAPE '\' OR application_no ILIKE $3 ESCAPE '\')
+             AND ($4::text IS NULL OR status = $4)
+           ORDER BY merit_rank NULLS LAST, application_no
+           LIMIT $5 OFFSET $6"#,
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .bind(search.as_deref())
+    .bind(status)
+    .bind(limit.clamp(1, 200))
+    .bind(offset.max(0))
+    .fetch_all(&mut *conn)
+    .await?;
+    let (total,): (i64,) = sqlx::query_as(
+        r#"SELECT count(*) FROM applicants
+           WHERE institution_id = $1 AND cycle_id = $2
+             AND ($3::text IS NULL OR full_name ILIKE $3 ESCAPE '\' OR application_no ILIKE $3 ESCAPE '\')
+             AND ($4::text IS NULL OR status = $4)"#,
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .bind(search.as_deref())
+    .bind(status)
+    .fetch_one(conn)
+    .await?;
+    Ok((rows, total))
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct MeritCandidate {
+    pub id: Uuid,
+    pub application_no: String,
+    pub full_name: String,
+    pub category: String,
+    pub academic_bp: i32,
+    pub entrance_score: i32,
+    pub interview_score: i32,
+}
+
+pub async fn merit_candidates(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    cycle_id: Uuid,
+) -> DbResult<Vec<MeritCandidate>> {
+    sqlx::query_as::<_, MeritCandidate>(
+        r#"SELECT id, application_no, full_name, category,
+                  coalesce((academic_scores->>'percentage')::int, 0) AS academic_bp,
+                  coalesce(entrance_score, 0) AS entrance_score,
+                  coalesce(interview_score, 0) AS interview_score
+           FROM applicants
+           WHERE institution_id = $1 AND cycle_id = $2
+             AND status IN ('submitted','verified','merit_listed')
+           ORDER BY application_no"#,
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+pub async fn merit_rules(conn: &mut PgConnection, tenant: Uuid, cycle_id: Uuid) -> DbResult<Value> {
+    let row: Option<(Value,)> = sqlx::query_as(
+        "SELECT merit_rules FROM admission_cycles WHERE institution_id = $1 AND id = $2",
+    )
+    .bind(tenant)
+    .bind(cycle_id)
+    .fetch_optional(conn)
+    .await?;
+    row.map(|r| r.0)
+        .ok_or_else(|| DbError::Domain(campus_domain::DomainError::not_found("admission cycle")))
+}
+
+/// Persists merit ranks/scores and marks the cycle's merit list published.
+pub async fn apply_merit(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    cycle_id: Uuid,
+    updates: &[(Uuid, i32, i32)],
+) -> DbResult<u64> {
+    let ids: Vec<Uuid> = updates.iter().map(|(id, _, _)| *id).collect();
+    let ranks: Vec<i32> = updates.iter().map(|(_, rank, _)| *rank).collect();
+    let scores: Vec<i32> = updates.iter().map(|(_, _, score)| *score).collect();
+    let result = sqlx::query(
+        r#"UPDATE applicants a
+           SET merit_rank = u.rank, merit_score_bp = u.score,
+               status = CASE WHEN a.status IN ('submitted','verified') THEN 'merit_listed' ELSE a.status END
+           FROM unnest($2::uuid[], $3::int[], $4::int[]) AS u(id, rank, score)
+           WHERE a.institution_id = $1 AND a.id = u.id"#,
+    )
+    .bind(tenant)
+    .bind(&ids)
+    .bind(&ranks)
+    .bind(&scores)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE admission_cycles SET status = 'merit_published' WHERE institution_id = $1 AND id = $2")
+        .bind(tenant)
+        .bind(cycle_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(result.rows_affected())
+}
+
+pub async fn set_applicant_status(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    applicant_id: Uuid,
+    status: &str,
+) -> DbResult<bool> {
+    let valid = [
+        "submitted",
+        "under_review",
+        "documents_pending",
+        "verified",
+        "merit_listed",
+        "offered",
+        "admitted",
+        "waitlisted",
+        "rejected",
+    ];
+    if !valid.contains(&status) {
+        return Err(DbError::Domain(
+            campus_domain::DomainError::field_validation("status", "invalid applicant status"),
+        ));
+    }
+    let result =
+        sqlx::query("UPDATE applicants SET status = $3 WHERE institution_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(applicant_id)
+            .bind(status)
+            .execute(conn)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Issues (or updates) an admission offer for an applicant.
+pub async fn create_offer(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    applicant_id: Uuid,
+    seat_category: &str,
+) -> DbResult<Uuid> {
+    let existing: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM admission_offers WHERE institution_id = $1 AND applicant_id = $2",
+    )
+    .bind(tenant)
+    .bind(applicant_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let offer = if let Some((id,)) = existing {
+        sqlx::query(
+            "UPDATE admission_offers SET seat_category = $3, updated_at = now()
+             WHERE institution_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(id)
+        .bind(seat_category)
+        .execute(&mut *conn)
+        .await?;
+        id
+    } else {
+        let (id,): (Uuid,) = sqlx::query_as(
+            r#"INSERT INTO admission_offers
+                 (institution_id, applicant_id, program_id, seat_category, seat_kind, expires_at)
+               SELECT $1, a.id, c.program_id, $3,
+                      CASE WHEN $3 = 'general' THEN 'open' ELSE 'reserved' END,
+                      now() + interval '14 days'
+               FROM applicants a JOIN admission_cycles c ON c.id = a.cycle_id
+               WHERE a.institution_id = $1 AND a.id = $2
+               RETURNING id"#,
+        )
+        .bind(tenant)
+        .bind(applicant_id)
+        .bind(seat_category)
+        .fetch_one(&mut *conn)
+        .await?;
+        id
+    };
+    sqlx::query("UPDATE applicants SET status = 'offered' WHERE institution_id = $1 AND id = $2")
+        .bind(tenant)
+        .bind(applicant_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(offer)
+}
+
+/// Converts an offered applicant into a student record. Returns the new
+/// student id. The caller supplies a transaction.
+pub async fn confirm_admission(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    applicant_id: Uuid,
+    section_id: Option<Uuid>,
+) -> DbResult<Uuid> {
+    let applicant: Option<(String, String, Option<String>, String, Uuid)> = sqlx::query_as(
+        r#"SELECT a.full_name, a.email, a.phone, a.category, c.program_id
+           FROM applicants a JOIN admission_cycles c ON c.id = a.cycle_id
+           WHERE a.institution_id = $1 AND a.id = $2
+           FOR UPDATE OF a"#,
+    )
+    .bind(tenant)
+    .bind(applicant_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (name, email, phone, category, program_id) = applicant
+        .ok_or_else(|| DbError::Domain(campus_domain::DomainError::not_found("applicant")))?;
+
+    let (student,): (Uuid,) = sqlx::query_as(
+        r#"INSERT INTO students
+             (institution_id, program_id, batch_id, section_id, admission_number, full_name,
+              email, phone, category, status, admitted_on)
+           VALUES ($1, $2,
+                   (SELECT batch_id FROM sections WHERE id = $3),
+                   $3,
+                   'ADM-' || to_char(now(), 'YYYY') || '-' ||
+                     upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
+                   $4, $5, $6, $7, 'active', CURRENT_DATE)
+           RETURNING id"#,
+    )
+    .bind(tenant)
+    .bind(program_id)
+    .bind(section_id)
+    .bind(&name)
+    .bind(&email)
+    .bind(&phone)
+    .bind(&category)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| DbError::from_sqlx(e, "student"))?;
+
+    sqlx::query("UPDATE applicants SET status = 'admitted' WHERE institution_id = $1 AND id = $2")
+        .bind(tenant)
+        .bind(applicant_id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE admission_offers SET status = 'accepted', accepted_at = now()
+         WHERE institution_id = $1 AND applicant_id = $2",
+    )
+    .bind(tenant)
+    .bind(applicant_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(student)
+}

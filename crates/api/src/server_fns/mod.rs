@@ -1,6 +1,7 @@
 //! Server functions grouped by module.
 
 pub mod access;
+pub mod admissions;
 pub mod auth;
 pub mod data;
 pub mod fees;
