@@ -3,6 +3,8 @@
 pub mod auth;
 pub mod data;
 pub mod fees;
+pub mod teaching;
+pub mod platform;
 
 use dioxus::prelude::ServerFnError;
 

@@ -4,8 +4,9 @@
 #![allow(unreachable_code)] // generated router code
 
 use api::{
-    CollectPaymentInput, DashboardSummary, DuesSummaryView, InvoiceListItem, ListResponse,
-    LoginRequest, NewStudentInput, PaymentListItem, Receipt, SessionListEntry, SessionUser,
+    AttendanceSessionItem, AuditItem, CollectPaymentInput, DashboardSummary, DuesSummaryView,
+    ExamEventItem, InvoiceListItem, ListResponse, LoginRequest, MarkRosterItem, NewStudentInput,
+    NotificationItem, PaymentListItem, Receipt, RosterItem, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery,
 };
 use campus_domain::Money;
@@ -195,6 +196,14 @@ pub enum Route {
     StudentDetail { id: String },
     #[route("/fees")]
     Fees {},
+    #[route("/attendance")]
+    Attendance {},
+    #[route("/exams")]
+    Exams {},
+    #[route("/notifications")]
+    Notifications {},
+    #[route("/audit")]
+    Audit {},
     #[route("/settings")]
     Settings {},
     #[route("/:..segments")]
@@ -1148,6 +1157,405 @@ fn CollectModal(
                 div { class: "row", style: "justify-content:flex-end;margin-top:16px",
                     ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
                     ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Record payment" }
+                }
+            }
+        }
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// Attendance
+// ---------------------------------------------------------------------------
+
+fn default_mark(
+    marks: &std::collections::BTreeMap<String, String>,
+    student_id: &str,
+) -> String {
+    marks
+        .get(student_id)
+        .cloned()
+        .unwrap_or_else(|| "present".to_string())
+}
+
+#[component]
+fn Attendance() -> Element {
+    let mut sessions = use_signal(Vec::<AttendanceSessionItem>::new);
+    let mut selected = use_signal(|| None::<AttendanceSessionItem>);
+    let mut roster = use_signal(Vec::<RosterItem>::new);
+    let mut marks = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut saved = use_signal(|| false);
+
+    use_effect(move || {
+        spawn(async move {
+            match api::attendance_sessions(None, None, Some(50)).await {
+                Ok(rows) => sessions.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let detail = match (selected(), roster()) {
+        (Some(session), rows) if !rows.is_empty() => {
+            let session_id = session.id.clone();
+            let legend = ["present", "absent", "late", "excused"];
+            rsx! {
+                ui::Card { title: "Mark attendance · {session.subject_name} · {session.section_name}",
+                    div { class: "xs muted", style: "margin-bottom:8px",
+                        "Session {session.session_date} · slot {session.slot_start}–{session.slot_end}"
+                    }
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr { th { "Student" } th { "Admission no" } th { "Mark" } } }
+                            tbody {
+                                for student in rows {
+                                    tr { key: "{student.student_id}",
+                                        td { "{student.full_name}" }
+                                        td { class: "mono small", "{student.admission_number}" }
+                                        td {
+                                            div { class: "row-tight",
+                                                for option in legend {
+                                                    button {
+                                                        key: "{option}",
+                                                        r#type: "button",
+                                                        class: if default_mark(&marks(), &student.student_id) == option { "btn btn-sm btn-primary" } else { "btn btn-sm" },
+                                                        onclick: {
+                                                            let student_id = student.student_id.clone();
+                                                            move |_| {
+                                                                let mut map = marks();
+                                                                map.insert(student_id.clone(), option.to_string());
+                                                                marks.set(map);
+                                                            }
+                                                        },
+                                                        "{option}"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    div { class: "row", style: "justify-content:flex-end;margin-top:12px",
+                        if saved() { span { class: "badge badge-positive", "Saved" } }
+                        ui::Button {
+                            variant: ui::ButtonVariant::Primary,
+                            onclick: move |_| {
+                                let session_id = session_id.clone();
+                                saved.set(false);
+                                spawn(async move {
+                                    let records: Vec<(String, String)> = marks().into_iter().collect();
+                                    match api::attendance_save(session_id, records).await {
+                                        Ok(_) => saved.set(true),
+                                        Err(err) => error.set(Some(err.to_string())),
+                                    }
+                                });
+                            },
+                            "Save attendance"
+                        }
+                    }
+                }
+            }
+        }
+        (Some(_), _) => rsx! { ui::Skeleton { height: 160 } },
+        (None, _) => rsx! {
+            ui::EmptyState { title: "Select a session".to_string(), body: Some("Choose a class session to mark attendance.".to_string()) }
+        },
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Academics",
+                title: "Attendance",
+                subtitle: Some("Faculty mark attendance per session; offline writes sync on the native apps.".into()),
+            }
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
+            }
+            div { class: "split",
+                div { class: "master-list",
+                    for session in sessions() {
+                        div {
+                            key: "{session.id}",
+                            class: if selected().map(|s| s.id == session.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let session = session.clone();
+                                move |_| {
+                                    let id = session.id.clone();
+                                    selected.set(Some(session.clone()));
+                                    saved.set(false);
+                                    spawn(async move {
+                                        match api::attendance_roster(id).await {
+                                            Ok(rows) => {
+                                                let initial = rows
+                                                    .iter()
+                                                    .map(|r| {
+                                                        (r.student_id.clone(), r.mark.clone().unwrap_or_else(|| "present".to_string()))
+                                                    })
+                                                    .collect();
+                                                marks.set(initial);
+                                                roster.set(rows);
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small truncate", style: "font-weight:600", "{session.subject_name}" }
+                                div { class: "xs muted", "{session.section_name} · {session.session_date}" }
+                            }
+                            span { class: "badge", "{session.marked}/{session.total_students}" }
+                        }
+                    }
+                    if sessions().is_empty() {
+                        div { class: "empty", "No sessions yet" }
+                    }
+                }
+                {detail}
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Exams
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Exams() -> Element {
+    let mut events = use_signal(Vec::<ExamEventItem>::new);
+    let mut selected = use_signal(|| None::<ExamEventItem>);
+    let mut roster = use_signal(Vec::<MarkRosterItem>::new);
+    let mut entries = use_signal(std::collections::BTreeMap::<String, String>::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut saved = use_signal(|| false);
+
+    use_effect(move || {
+        spawn(async move {
+            match api::exams_events(Some(50)).await {
+                Ok(rows) => events.set(rows),
+                Err(err) => error.set(Some(err.to_string())),
+            }
+        });
+    });
+
+    let grid = if let Some(event) = selected() {
+        rsx! {
+            ui::Card { title: "Marks entry · {event.name}",
+                div { class: "xs muted", style: "margin-bottom:8px", "Max marks {event.max_marks} · {event.subject_name}" }
+                div { class: "table-wrap",
+                    table { class: "table",
+                        thead { tr { th { "Student" } th { "Admission no" } th { "Marks" } th { "Max" } } }
+                        tbody {
+                            for student in roster() {
+                                tr { key: "{student.student_id}",
+                                    td { "{student.full_name}" }
+                                    td { class: "mono small", "{student.admission_number}" }
+                                    td {
+                                        input {
+                                            class: "input",
+                                            style: "max-width:120px",
+                                            value: entries().get(&student.student_id).cloned().unwrap_or_default(),
+                                            oninput: {
+                                                let student_id = student.student_id.clone();
+                                                move |event: FormEvent| {
+                                                    let mut map = entries();
+                                                    map.insert(student_id.clone(), event.value());
+                                                    entries.set(map);
+                                                }
+                                            },
+                                        }
+                                    }
+                                    td { class: "num", "{student.max_marks}" }
+                                }
+                            }
+                        }
+                    }
+                }
+                div { class: "row", style: "justify-content:flex-end;margin-top:12px",
+                    if saved() { span { class: "badge badge-positive", "Saved" } }
+                    ui::Button {
+                        variant: ui::ButtonVariant::Primary,
+                        onclick: {
+                            let event_id = event.id.clone();
+                            move |_| {
+                                let event_id = event_id.clone();
+                                saved.set(false);
+                                spawn(async move {
+                                    let parsed: Vec<(String, Option<f64>)> = entries()
+                                        .into_iter()
+                                        .map(|(student, value)| (student, value.trim().parse::<f64>().ok()))
+                                        .collect();
+                                    match api::exams_save_marks(event_id, parsed).await {
+                                        Ok(_) => saved.set(true),
+                                        Err(err) => error.set(Some(err.to_string())),
+                                    }
+                                });
+                            }
+                        },
+                        "Save marks"
+                    }
+                }
+            }
+        }
+    } else {
+        rsx! {
+            ui::EmptyState { title: "Select an exam".to_string(), body: Some("Choose an exam event to enter marks.".to_string()) }
+        }
+    };
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Academics", title: "Exams", subtitle: Some("Exam events, marks entry and results.".into()) }
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
+            }
+            div { class: "split",
+                div { class: "master-list",
+                    for event in events() {
+                        div {
+                            key: "{event.id}",
+                            class: if selected().map(|s| s.id == event.id).unwrap_or(false) { "master-item active" } else { "master-item" },
+                            onclick: {
+                                let event = event.clone();
+                                move |_| {
+                                    let id = event.id.clone();
+                                    selected.set(Some(event.clone()));
+                                    saved.set(false);
+                                    spawn(async move {
+                                        match api::exams_roster(id).await {
+                                            Ok(rows) => {
+                                                let existing = rows
+                                                    .iter()
+                                                    .filter_map(|r| r.obtained.map(|v| (r.student_id.clone(), format!("{v}"))))
+                                                    .collect();
+                                                entries.set(existing);
+                                                roster.set(rows);
+                                            }
+                                            Err(err) => error.set(Some(err.to_string())),
+                                        }
+                                    });
+                                }
+                            },
+                            div { style: "flex:1;min-width:0",
+                                div { class: "small truncate", style: "font-weight:600", "{event.subject_name}" }
+                                div { class: "xs muted", "{event.exam_date} · {event.exam_type}" }
+                            }
+                            span { class: "badge", "{event.status}" }
+                        }
+                    }
+                    if events().is_empty() { div { class: "empty", "No exam events" } }
+                }
+                {grid}
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Notifications() -> Element {
+    let mut items = use_signal(Vec::<NotificationItem>::new);
+    let mut revision = use_signal(|| 0u64);
+    use_effect(move || {
+        let _ = revision();
+        spawn(async move {
+            if let Ok(rows) = api::notifications_list().await {
+                items.set(rows);
+            }
+        });
+    });
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Inbox",
+                title: "Notifications",
+                actions: Some(rsx! {
+                    ui::Button {
+                        onclick: move |_| {
+                            spawn(async move {
+                                let _ = api::notifications_read_all().await;
+                                revision += 1;
+                            });
+                        },
+                        "Mark all read"
+                    }
+                }),
+            }
+            div { class: "stack",
+                for item in items() {
+                    div { key: "{item.id}", class: "card",
+                        div { class: "row",
+                            div {
+                                div { style: "font-weight:650", "{item.title}" }
+                                div { class: "small muted", "{item.body}" }
+                                div { class: "xs muted", "{item.created_at}" }
+                            }
+                            span { class: "spacer" }
+                            if !item.read {
+                                ui::Button {
+                                    small: true,
+                                    onclick: {
+                                        let id = item.id.clone();
+                                        move |_| {
+                                            let id = id.clone();
+                                            spawn(async move {
+                                                let _ = api::notification_read(id).await;
+                                                revision += 1;
+                                            });
+                                        }
+                                    },
+                                    "Mark read"
+                                }
+                            } else {
+                                ui::Badge { tone: "badge-positive", "Read" }
+                            }
+                        }
+                    }
+                }
+                if items().is_empty() {
+                    ui::EmptyState { title: "Inbox zero".to_string(), body: Some("No notifications yet.".to_string()) }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Audit() -> Element {
+    let mut items = use_signal(Vec::<AuditItem>::new);
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(rows) = api::audit_recent(Some(100)).await {
+                items.set(rows);
+            }
+        });
+    });
+    rsx! {
+        div { class: "page",
+            ui::PageHeader { eyebrow: "Administration", title: "Audit log", subtitle: Some("Every create, update and delete with actor and source.".into()) }
+            ui::Table {
+                headers: vec!["When".into(), "Actor".into(), "Action".into(), "Entity".into(), "Entity id".into(), "IP".into()],
+                for entry in items() {
+                    tr { key: "{entry.id}",
+                        td { class: "xs muted nowrap", "{entry.occurred_at}" }
+                        td { "{entry.actor_name.clone().unwrap_or_else(|| \"system\".into())}" }
+                        td { span { class: "badge", "{entry.action}" } }
+                        td { "{entry.entity}" }
+                        td { class: "mono xs", "{entry.entity_id.clone().unwrap_or_default()}" }
+                        td { class: "xs muted", "{entry.ip.clone().unwrap_or_default()}" }
+                    }
                 }
             }
         }
