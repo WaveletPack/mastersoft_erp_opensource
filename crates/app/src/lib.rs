@@ -4,7 +4,8 @@
 #![allow(unreachable_code)] // generated router code
 
 use api::{
-    DashboardSummary, ListResponse, LoginRequest, NewStudentInput, SessionListEntry, SessionUser,
+    CollectPaymentInput, DashboardSummary, DuesSummaryView, InvoiceListItem, ListResponse,
+    LoginRequest, NewStudentInput, PaymentListItem, Receipt, SessionListEntry, SessionUser,
     StudentDetail as StudentDetailDto, StudentListItem, StudentQuery,
 };
 use campus_domain::Money;
@@ -192,6 +193,8 @@ pub enum Route {
     Students {},
     #[route("/students/:id")]
     StudentDetail { id: String },
+    #[route("/fees")]
+    Fees {},
     #[route("/settings")]
     Settings {},
     #[route("/:..segments")]
@@ -900,6 +903,253 @@ fn StudentDetail(id: String) -> Element {
             }
             if let Some(message) = error() { div { class: "badge badge-danger", "{message}" } }
             {body}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fees
+// ---------------------------------------------------------------------------
+
+#[component]
+fn Fees() -> Element {
+    let mut tab = use_signal(|| "invoices".to_string());
+    let mut invoices = use_signal(Vec::<InvoiceListItem>::new);
+    let [mut payments] = [use_signal(Vec::<PaymentListItem>::new)];
+    let mut dues = use_signal(|| None::<DuesSummaryView>);
+    let mut error = use_signal(|| None::<String>);
+    let mut revision = use_signal(|| 0u64);
+    let mut selected = use_signal(|| None::<InvoiceListItem>);
+    let mut receipt = use_signal(|| None::<Receipt>);
+
+    use_effect(move || {
+        let _ = revision();
+        let current = tab();
+        spawn(async move {
+            if current == "invoices" {
+                match api::fees_invoices(None, None, Some(100), Some(0)).await {
+                    Ok(page) => invoices.set(page.items),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            } else {
+                match api::fees_payments(Some(100), Some(0)).await {
+                    Ok(page) => payments.set(page.items),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            }
+            if let Ok(summary) = api::fees_dues().await {
+                dues.set(Some(summary));
+            }
+        });
+    });
+
+    let invoice_rows = invoices()
+        .into_iter()
+        .map(|invoice| {
+            let balance = invoice.total_minor - invoice.paid_minor;
+            let collect_target = invoice.clone();
+            rsx! {
+                tr { key: "{invoice.id}",
+                    td { span { class: "mono small", "{invoice.invoice_number}" } }
+                    td {
+                        div { style: "font-weight:600", "{invoice.student_name}" }
+                        div { class: "xs muted", "{invoice.admission_number}" }
+                    }
+                    td { "{invoice.installment_label}" }
+                    td { "{invoice.due_on}" }
+                    td { class: "right num", {Money::from_minor(invoice.total_minor).format_inr()} }
+                    td { class: "right num", {Money::from_minor(balance).format_inr()} }
+                    td { span { class: if invoice.status == "paid" { "badge badge-positive" } else if invoice.status == "partially_paid" { "badge badge-warning" } else { "badge" }, "{invoice.status}" } }
+                    td { class: "right",
+                        ui::Button {
+                            small: true,
+                            disabled: balance <= 0,
+                            onclick: move |_| selected.set(Some(collect_target.clone())),
+                            "Collect"
+                        }
+                    }
+                }
+            }
+        })
+        .collect::<Vec<_>>();
+
+    let payment_rows = payments()
+        .into_iter()
+        .map(|payment| {
+            rsx! {
+                tr { key: "{payment.id}",
+                    td { class: "mono small", "{payment.receipt_number}" }
+                    td { "{payment.student_name}" }
+                    td { "{payment.invoice_number.clone().unwrap_or_default()}" }
+                    td { class: "right num", {Money::from_minor(payment.amount_minor).format_inr()} }
+                    td { span { class: "badge", "{payment.method}" } }
+                    td { class: "xs muted", "{payment.paid_at}" }
+                }
+            }
+        })
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div { class: "page",
+            ui::PageHeader {
+                eyebrow: "Finance",
+                title: "Fees",
+                subtitle: Some("Invoices, collections and outstanding dues.".into()),
+            }
+            if let Some(message) = error() {
+                div { class: "badge badge-danger", style: "margin-bottom:8px", "{message}" }
+            }
+            if let Some(summary) = dues() {
+                div { class: "bento", style: "margin-bottom:16px",
+                    div { class: "card span-3", div { class: "stat",
+                        span { class: "stat-label", "Billed" }
+                        span { class: "stat-value", {Money::from_minor(summary.billed_minor).format_inr()} }
+                    } }
+                    div { class: "card span-3", div { class: "stat",
+                        span { class: "stat-label", "Collected" }
+                        span { class: "stat-value", {Money::from_minor(summary.collected_minor).format_inr()} }
+                    } }
+                    div { class: "card span-3", div { class: "stat",
+                        span { class: "stat-label", "Outstanding" }
+                        span { class: "stat-value", {Money::from_minor(summary.outstanding_minor).format_inr()} }
+                    } }
+                    div { class: "card span-3", div { class: "stat",
+                        span { class: "stat-label", "Students with dues" }
+                        span { class: "stat-value num", "{summary.students_with_dues}" }
+                    } }
+                }
+            }
+            if let Some(last_receipt) = receipt() {
+                div { class: "card", style: "border-color:var(--positive);margin-bottom:16px",
+                    div { class: "row",
+                        div {
+                            div { style: "font-weight:650", "Payment recorded · {last_receipt.receipt_number}" }
+                            div { class: "small muted", "{last_receipt.student_name} · {last_receipt.invoice_number} · remaining {Money::from_minor(last_receipt.remaining_minor).format_inr()}" }
+                        }
+                        span { class: "spacer" }
+                        ui::Button { small: true, onclick: move |_| receipt.set(None), "Dismiss" }
+                    }
+                }
+            }
+            ui::Tabs {
+                items: vec![("invoices".into(), "Invoices".into()), ("payments".into(), "Payments".into())],
+                active: tab(),
+                onselect: move |value| tab.set(value),
+            }
+            if tab() == "invoices" {
+                ui::Table {
+                    headers: vec!["Invoice".into(), "Student".into(), "Installment".into(), "Due".into(), "Total".into(), "Balance".into(), "Status".into(), "".into()],
+                    {invoice_rows.into_iter()}
+                }
+            } else {
+                ui::Table {
+                    headers: vec!["Receipt".into(), "Student".into(), "Invoice".into(), "Amount".into(), "Method".into(), "Paid at".into()],
+                    {payment_rows.into_iter()}
+                }
+            }
+            if let Some(invoice) = selected() {
+                CollectModal {
+                    invoice: invoice.clone(),
+                    on_close: move |_| selected.set(None),
+                    on_collected: move |value: Receipt| {
+                        selected.set(None);
+                        receipt.set(Some(value));
+                        revision += 1;
+                    },
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn CollectModal(
+    invoice: InvoiceListItem,
+    on_close: EventHandler<()>,
+    on_collected: EventHandler<Receipt>,
+) -> Element {
+    let balance = invoice.total_minor - invoice.paid_minor;
+    let mut amount = use_signal(|| Money::from_minor(balance).minor().to_string());
+    let mut method = use_signal(|| "upi".to_string());
+    let mut reference = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+    let invoice_id = invoice.id.clone();
+
+    let submit = move |event: FormEvent| {
+        event.prevent_default();
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let invoice_id = invoice_id.clone();
+        spawn(async move {
+            let parsed = amount()
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| "Enter the amount in paise (for example 150000 = ₹1,500)".to_string());
+            match parsed {
+                Err(message) => error.set(Some(message)),
+                Ok(amount_minor) => {
+                    let input = CollectPaymentInput {
+                        invoice_id,
+                        amount_minor,
+                        method: method(),
+                        reference: {
+                            let value = reference();
+                            (!value.is_empty()).then_some(value)
+                        },
+                        notes: None,
+                        client_ref: None,
+                    };
+                    match api::fees_collect(input).await {
+                        Ok(receipt) => on_collected.call(receipt),
+                        Err(err) => error.set(Some(err.to_string())),
+                    }
+                }
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        ui::Modal { title: "Collect payment · {invoice.invoice_number}", open: true, onclose: move |_| on_close.call(()),
+            dl { class: "kv",
+                dt { "Student" } dd { "{invoice.student_name}" }
+                dt { "Outstanding" } dd { class: "num", {Money::from_minor(balance).format_inr()} }
+            }
+            form { onsubmit: submit,
+                div { class: "form-row", style: "margin-top:12px",
+                    ui::Field { label: "Amount (paise)", required: true, hint: Some("150000 paise = ₹1,500".into()),
+                        ui::TextInput { value: "{amount}", oninput: move |value| amount.set(value) }
+                    }
+                    ui::Field { label: "Method",
+                        ui::SelectInput {
+                            value: "{method}",
+                            options: vec![
+                                ("upi".into(), "UPI".into()),
+                                ("cash".into(), "Cash".into()),
+                                ("cheque".into(), "Cheque".into()),
+                                ("dd".into(), "Demand draft".into()),
+                                ("card".into(), "Card".into()),
+                                ("netbanking".into(), "Net banking".into()),
+                            ],
+                            onchange: move |value| method.set(value),
+                        }
+                    }
+                    ui::Field { label: "Reference",
+                        ui::TextInput { value: "{reference}", oninput: move |value| reference.set(value) }
+                    }
+                }
+                if let Some(message) = error() {
+                    div { class: "badge badge-danger", style: "margin-top:8px", "{message}" }
+                }
+                div { class: "row", style: "justify-content:flex-end;margin-top:16px",
+                    ui::Button { onclick: move |_| on_close.call(()), "Cancel" }
+                    ui::Button { variant: ui::ButtonVariant::Primary, disabled: busy(), "Record payment" }
+                }
+            }
         }
     }
 }

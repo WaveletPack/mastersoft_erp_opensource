@@ -7,27 +7,48 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
 
 jobs:
-  check:
+  quality:
+    name: fmt · clippy · test · build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: campus
+          POSTGRES_PASSWORD: campus
+          POSTGRES_DB: campus
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U campus -d campus"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://campus:campus@127.0.0.1:5433/campus
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: "1.100.0"
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
-      - name: Cache
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all -- --check
-      - name: Clippy (pure crates)
+      - name: Clippy (pure + data crates)
         run: cargo clippy -p campus-domain -p campus-db -p campus-ui --all-targets -- -D warnings
-      - name: Domain tests
-        run: cargo test -p campus-domain
-      - name: Web server build
+      - name: Clippy (fullstack)
+        run: cargo clippy -p campus-api -p campus-app -p campus-web --features server --all-targets -- -D warnings
+      - name: Tests
+        run: |
+          cargo test -p campus-domain
+          cargo test -p campus-db
+          cargo test -p campus-api --features server
+      - name: Build web server
         run: cargo check -p campus-web --features server
-      - name: Wasm client build
+      - name: Build wasm client
         run: cargo check -p campus-web --no-default-features --features web --target wasm32-unknown-unknown

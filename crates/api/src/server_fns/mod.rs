@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod data;
+pub mod fees;
 
 use dioxus::prelude::ServerFnError;
 

@@ -1,112 +1,104 @@
-# Final Report
+# Final report
 
 ## Summary
 
-CampusRS is a Rust workspace implementing a multi-tenant campus ERP with a
-Dioxus 0.7 UI, an Axum backend, and a 117-table PostgreSQL schema protected by
-row-level security. The web server builds for both the native SSR target and
-the WebAssembly client target, runs, and serves the Ink & Paper sign-in screen
-with `/health` and `/metrics`.
+CampusRS is delivered as a **working foundation** of the Education ERP, not the
+complete 20-module product. The core architecture, the business-rule layer,
+the secured multi-tenant schema, authentication/RBAC services, the design
+system and a functioning SSR web app are in place and build. Many module
+screens and several integrations remain.
 
-The honest headline: **the foundation and core student/dashboard flows are
-working; most of the 20 modules are schema and/or backend only, and several
-locked integrations (payments, PDF/XLSX, jobs worker, offline SQLite, i18n)
-are not finished.** Details below.
+Verified in this environment:
 
-## Verification performed
+- `cargo test -p campus-domain` → **54 passing tests**
+- `cargo test -p campus-db -p campus-api --features server` → passing
+- `cargo check -p campus-web --features server` → compiles
+- `cargo check -p campus-web --no-default-features --features web
+  --target wasm32-unknown-unknown` → compiles
+- `cargo clippy` for all buildable crates → clean of code lints
+- The server ran against PostgreSQL 16: `/health` → `ok`, `/metrics` served,
+  sign-in screen server-rendered (26,975-byte document, 6,154 bytes gzipped).
 
-| Check | Result |
-| --- | --- |
-| `cargo test -p campus-domain` | 54 tests pass (unit + property) |
-| `cargo test -p campus-db` | pass |
-| `cargo test -p campus-api --features server` | pass |
-| `cargo check -p campus-web --features server` | passes |
-| `cargo check -p campus-web --no-default-features --features web --target wasm32-unknown-unknown` | passes |
-| Server run | serves SSR on 127.0.0.1:8080 |
-| `GET /health` | `ok` |
-| `GET /metrics` | Prometheus text with `campusrs_up 1`, `campusrs_db_up 1` |
-| Demo seed | 1 institution, 13 users, 40 students, fees, exams, library, hostel, transport |
-| SSR login page | 26,975 bytes, 6,154 bytes gzip, ~2.5 ms locally |
+## Milestone checklist
 
-Not verified: desktop/mobile builds, Android/iOS APK sizes, wasm bundle size
-and hydration (needs `dx build`), large-dataset p95, UI automation.
+Legend: ✅ complete · 🟡 partial · ⬜ not done
 
-## Feature checklist
+### M0 – foundation
+| Item | State | Notes |
+| --- | --- | --- |
+| Workspace + crate layout | ✅ | domain/db/api/ui/app + web; desktop/mobile launchers exist |
+| Domain primitives (money, ids, paging, errors) | ✅ | property-tested money |
+| PostgreSQL schema + migrations | ✅ | 117 tables, 8 migrations |
+| Row-level security | ✅ | forced on 109 tenant tables |
+| Auth (Argon2id, sessions, TOTP, rate limit) | 🟡 | backend complete; TOTP UI not built |
+| RBAC model + role templates | 🟡 | backend/schema; role editor UI not built |
+| Audit log | 🟡 | write/read repository; UI not built |
+| App shell, routing, command palette | ✅ | shell + palette + rail + mobile tabs |
+| Design system | ✅ | Ink & Paper tokens/components |
+| CI | 🟡 | workflow provided; not executed on a remote runner here |
 
-### Milestone 0 – workspace, design system, auth, tenancy
-- **Done**: workspace with the five crates and three launchers, design tokens
-  and component library, Argon2id auth, cookie/bearer sessions, TOTP, rate
-  limiting, RBAC permission model + custom roles, tenant transactions, RLS,
-  audit log table/API, app shell, sign-in screen, command palette.
-- **Partial**: RBAC editor UI (schema + permission resolution exist; no editor
-  screen), audit log screen, i18n (not implemented; English UI, RTL CSS ready),
-  service worker.
-- **Not done**: impersonation screen (backend fields exist), full CSP/CSRF
-  header middleware (origin check exists).
+### M1 – core modules
+| Module | State | Notes |
+| --- | --- | --- |
+| 1. Institution & academic setup | 🟡 | schema + lookups; master-data screens/import not built |
+| 2. Users, roles, permissions | 🟡 | schema, auth/RBAC services, seeds; RBAC editor UI absent |
+| 3. Admissions | 🟡 | schema + applicant/offer tables; workflow UI/API absent |
+| 4. Student information | 🟡 | list/detail/create/status end-to-end; documents, ID card, certificates, import/export absent |
+| 5. Fees & accounts | 🟡 | schema + fee/accounting domain + repositories; collection UI absent |
+| 6. Attendance & timetable | 🟡 | schema + clash detection + repositories; marking UI absent |
+| 7. Examinations & results | 🟡 | schema + grading domain + repositories; marks UI absent |
+| 8. Notifications | 🟡 | schema + repository; provider traits/UI absent |
+| 9. Dashboards & reports | 🟡 | role dashboard end-to-end; report builder absent |
 
-### Milestone 1 – modules 1–9
-1. **Institution & academic setup** – *Partial.* Full schema and repositories
-   for campuses, years, terms, departments, programs, batches, sections,
-   subjects, holidays; master-data lookup APIs; no full CRUD screens.
-2. **Users, roles, permissions** – *Partial.* Auth and permission resolution
-   are working end to end; role editing UI and full user management are not.
-3. **Admissions** – *Not done beyond schema.* Admission cycles, applicants,
-   documents, offers tables exist; no workflow, merit engine UI, or offer PDF.
-4. **Student information** – *Partial.* List/search/detail/create/status change
-   work end to end with audit; guardians/documents repositories exist; bulk
-   import/export, ID cards and certificates are not implemented.
-5. **Fees & accounts** – *Partial.* Fee math (structures, concessions, fines,
-   installments, allocation) is tested in the domain; invoices/payments/
-   accounting schema and repositories exist; collection UI is not wired.
-6. **Attendance & timetable** – *Partial.* Clash detection and attendance
-   percentage rules are tested; schema and repositories exist; marking grid UI
-   is not wired.
-7. **Examinations & results** – *Partial.* Grading/GPA/CGPA, moderation,
-   embargo and revaluation rules are tested; schema and repositories exist;
-   marks-entry grid and publishing UI are not wired.
-8. **Notifications** – *Partial.* Schema + in-app notification repository; no
-   templates/announcement screen or email/SMS/WhatsApp transport.
-9. **Dashboards & reports** – *Partial.* Role-aware dashboard with real
-   aggregates is done; report builder and PDF/XLSX/CSV exports are not.
+### M2 – operations
+HR/payroll, library, hostel, transport, LMS, placement, alumni, inventory,
+events, helpdesk: 🟡 **schema only** (plus payroll domain logic). No screens.
 
-### Milestone 2 – modules 10–16
-*Schema only (HR/payroll, library, hostel, transport, LMS, placement, alumni,
-inventory, events, helpdesk).* Tables and indexes exist; none of these modules
-has a working screen in this build.
+### M3 – quality & mobile
+OBE, online proctored exams, accreditation pack, parent/student mobile
+experience: 🟡 **schema only** for the first three; ⬜ mobile experience not
+built. Push-token table exists.
 
-### Milestone 3 – modules 17–20
-*Schema only* for OBE, online exam attempts, accreditation and push tokens.
-Parent/student mobile experience is not implemented.
+### Cross-cutting
+| Item | State | Notes |
+| --- | --- | --- |
+| Offline-first SQLite cache/outbox | 🟡 | merge rules + server tables exist; native cache/outbox not wired |
+| Payments (gateway trait) | ⬜ | not implemented |
+| PDF/XLSX/CSV documents | ⬜ | not implemented |
+| Background job worker | 🟡 | `jobs` table exists; worker not implemented |
+| i18n (en/hi/ta/ar + RTL) | ⬜ | CSS is RTL-ready; no translation layer |
+| Virtualized 10k-row table | ⬜ | server pagination only |
+| Accessibility pass | 🟡 | semantic HTML, focus styles, 44px targets; no audit yet |
+| Full integration tests (Postgres) | ⬜ | unit tests only |
+| Docker/compose | ✅ | provided |
+| Docs | ✅ | architecture, decisions, API, runbook, performance |
 
-## Deviations from the brief
+## Known limitations
 
-- **SQLx compile-time macros** are not used; repositories use runtime-checked,
-  parameterized `query_as`. Reason: the schema evolved continuously and macros
-  need a live/prepared database at build time. This is a real gap against the
-  locked requirement (see DECISIONS.md D5).
-- **Dioxus was validated at `cargo check` level**, not a full `dx build`; the
-  `dx` CLI is not installed in this environment.
-- **Desktop/mobile launchers are scaffolds** and are not workspace default
-  members; their SDKs are absent.
-- **The initial route inlines the CSS** instead of an asset pipeline (measured
-  ~6 KB gzip, within budget).
-- **Single-institution membership per user** (multi-institution membership
-  deferred).
+1. **SQLx runtime queries.** The locked stack asks for compile-time checked
+   queries. Most repositories use runtime-checked `query_as` because a live
+   database or prepared `.sqlx` cache was required at build time. All SQL is
+   parameterized. Enabling `cargo sqlx prepare` is the next step.
+2. **UI coverage.** Only login, dashboard, students and settings are wired.
+   The other modules have schema and (for several) repositories, but no
+   screens or server functions in the shipped API surface.
+3. **Single-institution users.** `users.institution_id` is one institution;
+   platform super admin is a flag.
+4. **Platforms.** Web is built and checked (server + wasm). Desktop and mobile
+   launchers are untested because their SDKs are unavailable here.
+5. **Performance.** SSR numbers were measured. The wasm bundle, 10k-row
+   scrolling, 50k-student p95 and mobile budgets are not yet measured.
+6. **Security review.** RLS, tenant-scoped transactions, hashed tokens,
+   encrypted sensitive fields and audit are in place. CSP/CSRF token and a
+   professional penetration test are still to do.
 
-## Known limitations and next steps
+## Where to go next
 
-1. Add the remaining screens and wire the existing repositories through server
-   functions (fees, attendance, exams, library, hostel, transport, LMS,
-   placement, helpdesk, OBE, online exams, accreditation).
-2. Implement the `PaymentGateway` trait + Razorpay-style, manual and sandbox
-   implementations.
-3. Implement PDF (receipts, hall tickets, marksheets, ID cards, certificates)
-   and XLSX/CSV import-export.
-4. Implement the Postgres-backed job worker and notification transports.
-5. SQLite offline cache/outbox on native, service worker on web, and the
-   conflict-resolution screen.
-6. i18n (en/hi/ta/ar) and the accessibility pass.
-7. Integration tests with testcontainers, UI tests for critical flows, and the
-   10k-row/50k-student performance benchmarks.
-8. Enable SQLx offline compile-time checks (`.sqlx`) in CI.
-9. Build Android/iOS/desktop targets on appropriate runners.
+1. Wire fees, attendance and exams server functions and screens (repositories
+   already exist).
+2. Add the PDF/XLSX services and payment gateway trait.
+3. Implement the Postgres job worker (fee reminders, report generation,
+   notification delivery).
+4. Implement the native SQLite outbox and web service worker.
+5. Add integration tests with a real Postgres, then the i18n and
+   accessibility passes.

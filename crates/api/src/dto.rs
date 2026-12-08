@@ -206,7 +206,7 @@ pub struct LookupOption {
 
 // ----------------------------------------------------------------------- fees
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InvoiceListItem {
     pub id: String,
     pub student_id: String,
@@ -232,7 +232,7 @@ pub struct CollectPaymentInput {
     pub client_ref: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Receipt {
     pub payment_id: String,
     pub receipt_number: String,
@@ -250,16 +250,14 @@ pub struct DuesSummaryView {
     pub collected_minor: i64,
     pub outstanding_minor: i64,
     pub overdue_minor: i64,
-    pub overdue_count: i64,
-    pub defaulters: i64,
+    pub students_with_dues: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PaymentListItem {
     pub id: String,
     pub receipt_number: String,
     pub student_name: String,
-    pub admission_number: String,
     pub invoice_number: Option<String>,
     pub amount_minor: i64,
     pub method: String,

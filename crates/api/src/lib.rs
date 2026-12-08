@@ -15,4 +15,4 @@ pub mod server_fns;
 pub use dto::*;
 pub use error::ApiError;
 
-pub use server_fns::{auth::*, data::*};
+pub use server_fns::{auth::*, data::*, fees::*};

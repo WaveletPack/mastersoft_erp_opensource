@@ -8,7 +8,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - campus_pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U campus -d campus"]
       interval: 5s
@@ -22,8 +22,6 @@ services:
       CAMPUS_ENV: development
       CAMPUS_SEED_DEMO: "1"
       CAMPUS_COOKIE_SECURE: "false"
-      IP: 0.0.0.0
-      PORT: 8080
     ports:
       - "8080:8080"
     depends_on:
@@ -31,4 +29,4 @@ services:
         condition: service_healthy
 
 volumes:
-  campus_pgdata:
+  pgdata:
