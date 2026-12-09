@@ -112,14 +112,14 @@ async fn security_headers(
     let headers = response.headers_mut();
     let csp = if embeddable {
         format!(
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' {office_url}; \
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval' {office_url}; \
              style-src 'self' 'unsafe-inline' {office_url}; img-src 'self' data: {office_url}; \
              connect-src 'self' ws: wss: {office_url}; font-src 'self' data: {office_url}; \
              frame-src 'self' {office_url}; object-src 'none'; base-uri 'self'; \
              form-action 'self'; frame-ancestors 'self'"
         )
     } else {
-        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval'; \
          style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
          connect-src 'self' ws: wss:; font-src 'self' data:; \
          object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"

@@ -183,7 +183,25 @@ pub fn check_origin(headers: &HeaderMap, config: &Config) -> Result<(), ApiError
     if !host.is_empty() && origin_host.eq_ignore_ascii_case(host) {
         return Ok(());
     }
+    // A dev proxy can forward to an internal port, so compare hostnames too.
+    // Cookies are scoped by host, not port, so the port is not a CSRF
+    // boundary: the hostname is.
+    let origin_name = hostname(origin_host);
+    let host_name = hostname(host);
+    if !host_name.is_empty() && origin_name.eq_ignore_ascii_case(host_name) {
+        return Ok(());
+    }
     Err(ApiError::Forbidden)
+}
+
+/// `example.com:8080` -> `example.com`; `[::1]:8080` -> `[::1]`.
+fn hostname(host: &str) -> &str {
+    if let Some(rest) = host.strip_prefix('[')
+        && let Some((address, _)) = rest.split_once(']')
+    {
+        return &host[..address.len() + 2];
+    }
+    host.split(':').next().unwrap_or("")
 }
 
 pub fn set_session_cookie(token: &str, max_age_seconds: i64, secure: bool) {
@@ -799,5 +817,47 @@ pub async fn stop_impersonation() -> Result<SessionUser, ApiError> {
         Ok(context.to_session_user(None))
     } else {
         Ok(context.to_session_user(Some(token)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(host: &str, origin: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_str(host).unwrap());
+        if let Some(origin) = origin {
+            headers.insert(header::ORIGIN, HeaderValue::from_str(origin).unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn origin_must_match_the_host() {
+        let config = Config::default();
+        // No Origin (native clients, curl) is allowed.
+        assert!(check_origin(&headers("app.example", None), &config).is_ok());
+        // Exact match.
+        assert!(
+            check_origin(&headers("app.example:8090", Some("http://app.example:8090")), &config)
+                .is_ok()
+        );
+        // Same host, different port (dev proxy forwarding to an internal port).
+        assert!(
+            check_origin(&headers("127.0.0.1:45678", Some("http://127.0.0.1:8090")), &config)
+                .is_ok()
+        );
+        // Different host is rejected.
+        assert!(
+            check_origin(&headers("app.example", Some("http://evil.example")), &config).is_err()
+        );
+    }
+
+    #[test]
+    fn hostname_strips_ports() {
+        assert_eq!(hostname("example.com:8080"), "example.com");
+        assert_eq!(hostname("example.com"), "example.com");
+        assert_eq!(hostname("[::1]:8080"), "[::1]");
     }
 }

@@ -106,11 +106,18 @@ and fetch submissions. A double-submit token would add a second mechanism
 without covering a hole this leaves, so the `x-campus-csrf` header is reserved
 but not required.
 
+Origin validation compares the Origin host with the Host header, and
+falls back to comparing hostnames when a dev proxy changes the port.
+
 ## D17. CSP allows inline script and style
 
 The SSR document ships Dioxus' hydration bootstrap inline, and
 `document::eval` injects snippets at runtime, so `script-src` includes
-`'unsafe-inline'` (plus `'wasm-unsafe-eval'` for the wasm client). Everything
+`'unsafe-inline'` and `'unsafe-eval'` (plus `'wasm-unsafe-eval'` for the wasm
+client): the Dioxus interpreter evaluates the snippets handed to
+`document::eval` with `eval`, and without it hydration itself fails. Everything
+else is still locked down, and removing `document::eval` from the client would
+let a future deployment drop `'unsafe-eval'`. Everything
 else is locked to the app origin, with `object-src 'none'`,
 `frame-ancestors 'none'` and `base-uri 'self'`.
 
