@@ -160,3 +160,15 @@ the server's callback. The embedded page is branded ERP Office. The
 integration hides itself when `ERP_OFFICE_URL` is unset, and the existing
 download/upload revision flow remains the fallback.
 
+## D22. Accessible primitives are implemented in campus-ui rather than Dioxus Primitives
+
+The locked stack names Dioxus Primitives as the source of accessible
+components. `campus-ui` implements the primitives it needs directly against
+the WAI-ARIA patterns: buttons, fields, selects, a focus-managed modal, tables,
+the virtualised table and inline SVG charts, with component-level SSR
+accessibility tests in the crate. This keeps the dependency surface small and
+the components consistent with the Ink & Paper tokens; Dioxus Primitives can
+be adopted incrementally without changing the screens. Navigation icons are
+typographic glyphs rather than an icon font or an SVG sprite, which meets the
+performance intent (no icon font request) while keeping the app asset-free.
+

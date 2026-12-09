@@ -140,7 +140,10 @@ and the native SDKs.
 7. **The 150 KB initial route budget is not met** (1.11 MB gzip wasm at
    best). Closing it needs a substantially smaller client surface or
    per-route code splitting; it is not a tuning change.
-8. **Security review.** RLS, tenant-scoped transactions, hashed tokens,
+8. **UI primitives are hand-implemented.** Accessible components live in
+   `campus-ui` instead of Dioxus Primitives (D22), and nav icons are glyphs
+   rather than an SVG sprite.
+9. **Security review.** RLS, tenant-scoped transactions, hashed tokens,
    encrypted sensitive fields, audit, Origin validation and CSP hardening are
    in place, but no professional penetration test has been run.
 
