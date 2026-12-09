@@ -12,10 +12,15 @@ use dioxus::prelude::*;
 pub const APP_CSS: &str = include_str!("../../../assets/main.css");
 
 /// Injects the stylesheet once at the root of the app.
+///
+/// The CSS is written through `dangerous_inner_html` (it is a trusted
+/// compile-time constant): interpolating it as a text node makes SSR wrap it
+/// in hydration markers, and the leading `<!--node-id-->` would turn the
+/// `:root` token block into an invalid selector.
 #[allow(non_snake_case)]
 pub fn Stylesheet() -> Element {
     rsx! {
-        style { {APP_CSS} }
+        style { dangerous_inner_html: APP_CSS }
     }
 }
 
@@ -585,6 +590,16 @@ mod tests {
     fn button_variants_have_distinct_classes() {
         assert_ne!(ButtonVariant::Primary.class(), ButtonVariant::Ghost.class());
         assert_eq!(ButtonVariant::default(), ButtonVariant::Secondary);
+    }
+
+    #[test]
+    fn stylesheet_renders_without_hydration_markers() {
+        let html = dioxus_ssr::render_element(rsx! { Stylesheet {} });
+        assert!(html.contains(":root"));
+        assert!(html.contains("--paper"));
+        // Interpolated SSR text nodes get <!--node-id--> markers, which would
+        // turn `:root` into an invalid selector and drop every design token.
+        assert!(!html.contains("<!--"));
     }
 }
 
