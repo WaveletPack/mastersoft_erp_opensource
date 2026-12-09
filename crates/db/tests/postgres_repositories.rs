@@ -44,6 +44,28 @@ async fn core_repositories_work_against_postgres() {
         .await
         .unwrap();
     assert!(!permissions.is_empty(), "super admin role has permissions");
+    // Login bookkeeping (needs the failed-login counter column): a success
+    // clears the lockout, failures set it.
+    campus_db::auth::mark_login_success(&mut tx, admin.id)
+        .await
+        .unwrap();
+    let locked = campus_db::auth::register_failed_login(&mut tx, admin.id, 1)
+        .await
+        .unwrap();
+    assert!(locked);
+    let after_failure = campus_db::auth::find_user_by_id(&mut tx, admin.id)
+        .await
+        .unwrap()
+        .expect("admin");
+    assert!(after_failure.locked_until.is_some());
+    campus_db::auth::mark_login_success(&mut tx, admin.id)
+        .await
+        .unwrap();
+    let after_success = campus_db::auth::find_user_by_id(&mut tx, admin.id)
+        .await
+        .unwrap()
+        .expect("admin");
+    assert!(after_success.locked_until.is_none());
 
     // ------------------------------------------------------------ academic
     let programs = campus_db::academic::list_programs(&mut tx, tenant)
