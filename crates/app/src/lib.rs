@@ -52,6 +52,8 @@ struct SessionCtx(Signal<SessionState>);
 struct Prefs {
     theme: Signal<bool>, // true = dark
     dense: Signal<bool>,
+    /// Low-power mode: no non-essential animation and smaller list pages.
+    lite: Signal<bool>,
     locale: Signal<Locale>,
 }
 
@@ -62,6 +64,10 @@ impl Prefs {
 
     fn dense(&self) -> bool {
         (self.dense)()
+    }
+
+    fn lite(&self) -> bool {
+        (self.lite)()
     }
 }
 
@@ -82,11 +88,13 @@ pub fn App() -> Element {
     let session = use_signal(SessionState::default);
     let theme = use_signal(|| false);
     let dense = use_signal(|| false);
+    let lite = use_signal(|| false);
     let locale = use_signal(|| Locale::En);
     use_context_provider(|| SessionCtx(session));
     use_context_provider(|| Prefs {
         theme,
         dense,
+        lite,
         locale,
     });
 
@@ -96,6 +104,27 @@ pub fn App() -> Element {
             match api::current_user().await {
                 Ok(Some(user)) => session.set(SessionState::SignedIn(user)),
                 _ => session.set(SessionState::SignedOut),
+            }
+        });
+    });
+
+    // Lite mode turns itself on for constrained devices or Save-Data; the
+    // user can still toggle it.
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        spawn(async move {
+            let mut eval = dioxus::document::eval(
+                "const memory = navigator.deviceMemory || 8;\n\
+                 const cores = navigator.hardwareConcurrency || 8;\n\
+                 const saveData = !!(navigator.connection && navigator.connection.saveData);\n\
+                 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;\n\
+                 dioxus.send(saveData || memory <= 2 || cores <= 2 || reduced ? 'true' : 'false');",
+            );
+            if let Ok(value) = eval.recv::<String>().await {
+                if value == "true" {
+                    let mut lite = lite;
+                    lite.set(true);
+                }
             }
         });
     });
@@ -128,6 +157,7 @@ pub fn App() -> Element {
         div {
             "data-theme": if theme() { "dark" } else { "light" },
             "data-density": if dense() { "compact" } else { "comfortable" },
+            "data-lite": if lite() { "true" } else { "false" },
             dir: locale().direction(),
             {body}
         }
@@ -1191,6 +1221,16 @@ fn Shell() -> Element {
                             dense.toggle();
                         },
                         "≡"
+                    }
+                    button {
+                        class: "btn btn-icon btn-ghost",
+                        title: "Toggle lite mode",
+                        r#type: "button",
+                        onclick: move |_| {
+                            let mut lite = prefs.lite;
+                            lite.toggle();
+                        },
+                        if prefs.lite() { "⚡" } else { "☁" }
                     }
                     div { class: "row-tight",
                         ui::Avatar { name: user_name.clone() }
@@ -4142,8 +4182,9 @@ fn ModulePage(module: String) -> Element {
     use_effect(move || {
         let _ = revision();
         let key = module_key.clone();
+        let limit = if prefs.lite() { 25 } else { 100 };
         spawn(async move {
-            match api::module_overview(key, Some(100)).await {
+            match api::module_overview(key, Some(limit)).await {
                 Ok(data) => overview.set(Some(data)),
                 Err(err) => error.set(Some(err.to_string())),
             }
@@ -12091,6 +12132,19 @@ fn Settings() -> Element {
                                 },
                             }
                         }
+                        ui::Field { label: "Lite mode",
+                            ui::SelectInput {
+                                value: (if prefs.lite() { "on" } else { "off" }).to_string(),
+                                options: vec![
+                                    ("off".into(), t(locale, "Off").to_string()),
+                                    ("on".into(), t(locale, "On · reduced motion and smaller pages").to_string()),
+                                ],
+                                onchange: move |value| {
+                                    let mut lite = prefs.lite;
+                                    lite.set(value == "on");
+                                },
+                            }
+                        }
                         ui::Field { label: "Language",
                             ui::SelectInput {
                                 value: (prefs.locale)().code().to_string(),
@@ -12239,11 +12293,13 @@ mod ui_tests {
         let session = use_signal(SessionState::default);
         let theme = use_signal(|| false);
         let dense = use_signal(|| false);
+        let lite = use_signal(|| false);
         let locale_signal = use_signal(|| locale);
         use_context_provider(|| SessionCtx(session));
         use_context_provider(|| Prefs {
             theme,
             dense,
+            lite,
             locale: locale_signal,
         });
         rsx! { {children} }

@@ -906,6 +906,18 @@ button, input, select, textarea {
   }
 }
 
+/* ------------------------------------------------------------------ lite mode */
+/* Low-power mode: no non-essential animation or smooth scrolling. */
+[data-lite="true"] *,
+[data-lite="true"] *::before,
+[data-lite="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+[data-lite="true"] .skeleton { animation: none; opacity: 0.55; }
+
 /* -------------------------------------------------------------- RTL proof */
 [dir="rtl"] .rail { border-right: none; border-left: 1px solid var(--rule); }
 [dir="rtl"] .table th { text-align: right; }

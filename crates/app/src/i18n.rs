@@ -2490,6 +2490,22 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         (Locale::Ta, "Close editor") => Some("திருத்தியை மூடு"),
         (Locale::Ar, "Close editor") => Some("إغلاق المحرر"),
 
+        (Locale::Hi, "Lite mode") => Some("लाइट मोड"),
+        (Locale::Ta, "Lite mode") => Some("லைட் பயன்முறை"),
+        (Locale::Ar, "Lite mode") => Some("الوضع الخفيف"),
+
+        (Locale::Hi, "Off") => Some("बंद"),
+        (Locale::Ta, "Off") => Some("அணை"),
+        (Locale::Ar, "Off") => Some("إيقاف"),
+
+        (Locale::Hi, "On · reduced motion and smaller pages") => Some("चालू · कम एनिमेशन और छोटे पेज"),
+        (Locale::Ta, "On · reduced motion and smaller pages") => {
+            Some("இயக்கம் குறைவு · சிறிய பக்கங்கள்")
+        }
+        (Locale::Ar, "On · reduced motion and smaller pages") => {
+            Some("مفعّل · حركة أقل وصفحات أصغر")
+        }
+
         _ => None,
     };
     translated.unwrap_or(key)

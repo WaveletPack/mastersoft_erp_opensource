@@ -98,6 +98,7 @@ environment · ⬜ not done
 | Background job worker | ✅ | Postgres-backed tokio worker with notification/fee-reminder/attendance/push handlers |
 | i18n (en/hi/ta/ar + RTL) | ✅ | catalogs applied across screens, RTL layout, INR formatting |
 | Virtualized 10k-row table | ✅ | windowed rendering with tested range math |
+| Lite mode | ✅ | Auto-detects Save-Data, low memory/cores or reduced motion; manual toggle; no animation and smaller module pages |
 | Accessibility | 🟡 | WCAG AA contrast, semantic markup, focus rings, 44px targets, reduced motion, SSR component tests; no assistive-technology audit possible here |
 | Integration tests (real Postgres) | ✅ | every repository group plus RBAC/tenant isolation |
 | Docker/compose | ✅ | app + Postgres one-command start |
