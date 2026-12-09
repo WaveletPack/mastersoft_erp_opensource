@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: campusrs-backup-scripts
+  namespace: campusrs
+  labels:
+    app.kubernetes.io/name: campusrs
+    app.kubernetes.io/component: backup
+data:
+  # Dumps the database (custom format, verified) and archives the uploads
+  # volume, then prunes old files. Runs in a CronJob and on demand.
+  backup.sh: |
+    #!/bin/sh
+    set -eu
+    ts="$(date +%Y%m%d-%H%M%S)"
+    echo "backup $ts: database"
+    pg_dump -Fc --no-owner -d "$DATABASE_URL" -f "/backups/db-$ts.dump"
+    pg_restore -l "/backups/db-$ts.dump" > /dev/null
+    echo "backup $ts: uploads"
+    tar czf "/backups/uploads-$ts.tgz" -C /data uploads
+    sha256sum "/backups/db-$ts.dump" "/backups/uploads-$ts.tgz" > "/backups/checksums-$ts.txt"
+    echo "backup $ts: pruning files older than ${RETENTION_DAYS:-14} days"
+    find /backups -maxdepth 1 -type f -mtime +"${RETENTION_DAYS:-14}" -print -delete
+    ls -lh /backups | tail -n 6
+  # Restores one dump + its uploads archive. Invoked by scripts/restore.sh.
+  restore.sh: |
+    #!/bin/sh
+    set -eu
+    : "${RESTORE_DUMP:?RESTORE_DUMP is required}"
+    echo "restoring $RESTORE_DUMP"
+    pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" "/backups/$RESTORE_DUMP"
+    uploads="${RESTORE_UPLOADS:-}"
+    if [ -n "$uploads" ] && [ -f "/backups/$uploads" ]; then
+      echo "restoring $uploads"
+      rm -rf /data/uploads
+      tar xzf "/backups/$uploads" -C /data
+    fi
+    echo "restore complete"

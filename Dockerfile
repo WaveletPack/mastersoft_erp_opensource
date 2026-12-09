@@ -11,9 +11,12 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=builder /app/target/release/campusrs /usr/local/bin/campusrs
 # Dioxus serves static assets from ./public; SSR works with an empty directory.
-RUN mkdir -p /app/public
+RUN mkdir -p /app/public /data/uploads \
+    && useradd --system --uid 10001 --user-group --home-dir /app --shell /usr/sbin/nologin campus \
+    && chown -R campus:campus /app /data
 ENV IP=0.0.0.0 \
     PORT=8080 \
     CAMPUS_ENV=production
+USER campus
 EXPOSE 8080
 CMD ["campusrs"]

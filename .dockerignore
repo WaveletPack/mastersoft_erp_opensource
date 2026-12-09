@@ -1,0 +1,9 @@
+# Build context hygiene: the image only needs the workspace sources.
+target/
+data/
+qpms_reference/
+docs/
+Deployment/.env
+.git/
+.github/
+*.md

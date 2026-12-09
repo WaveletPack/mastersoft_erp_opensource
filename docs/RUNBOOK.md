@@ -46,6 +46,13 @@ here. The editor page is served at `/office/editor/{token}`, the document feed
 at `/office/files/{token}` and the save callback at `/office/callback/{token}`;
 all three use short-lived signed tokens.
 
+## Kubernetes deployment
+
+`Deployment/README.md` covers the full install on a fresh Ubuntu server:
+k3s, the app image, kustomize overlays, the daily backup CronJob and the
+restore script. The scripts are `Deployment/scripts/*.sh`; configuration is
+`Deployment/.env`.
+
 ## Local start
 
 ```bash

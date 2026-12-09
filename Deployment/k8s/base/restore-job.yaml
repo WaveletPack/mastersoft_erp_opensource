@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: campusrs-restore
+  namespace: campusrs
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: restore
+          image: postgres:16-alpine
+          command: ["/bin/sh", "/scripts/restore.sh"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: campusrs-secrets
+                  key: DATABASE_URL
+            - name: RESTORE_DUMP
+              value: "__DUMP__"
+            - name: RESTORE_UPLOADS
+              value: "__UPLOADS__"
+          volumeMounts:
+            - name: backups
+              mountPath: /backups
+            - name: uploads
+              mountPath: /data/uploads
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: campusrs-backups
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: campusrs-uploads
+        - name: scripts
+          configMap:
+            name: campusrs-backup-scripts

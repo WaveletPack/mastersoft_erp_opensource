@@ -17,3 +17,5 @@ node_modules
 data/
 # Reference material supplied for the question paper integration.
 qpms_reference/
+# Deployment secrets and rendered settings.
+Deployment/.env

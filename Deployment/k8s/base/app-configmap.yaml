@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: campusrs-config
+  namespace: campusrs
+  labels:
+    app.kubernetes.io/name: campusrs
+data:
+  # Production defaults. Everything secret lives in `campusrs-secrets`.
+  CAMPUS_ENV: "production"
+  CAMPUS_COOKIE_SECURE: "true"
+  CAMPUS_SEED_DEMO: "0"
+  IP: "0.0.0.0"
+  PORT: "8080"
+  CAMPUS_UPLOAD_DIR: "/data/uploads"

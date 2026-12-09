@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# ERP only, for a managed database: deploy.sh sets DATABASE_URL from
+# EXTERNAL_DATABASE_URL in Deployment/.env.
+namespace: campusrs
+resources:
+  - ../../base

@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Single-box install without an ingress: the app is exposed on NodePort 30080.
+namespace: campusrs
+resources:
+  - ../production
+patches:
+  - path: service-nodeport-patch.yaml

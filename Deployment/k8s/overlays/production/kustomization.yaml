@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Full single-server install: the ERP plus its in-cluster Postgres.
+namespace: campusrs
+resources:
+  - ../../base
+  - ../../components/postgres
